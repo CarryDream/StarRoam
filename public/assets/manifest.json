@@ -250,7 +250,7 @@
       "styleVersion": "1.0.0",
       "theme": "shared",
       "dimensions": [
-        2.5,
+        2.56,
         1.86,
         2.36
       ],
@@ -270,9 +270,9 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:2d9b9a9d52d08dfa0b54c4769ebedbf8724c0d16dcb6bedf336a5816e7754bba",
+      "checksum": "sha256:42f230237a176ad29a35ff9e16b9f458c5ffb0832de8b9a5e698ec18b5334afc",
       "triangleBudget": 1000,
-      "triangles": 982,
+      "triangles": 934,
       "blendSource": "public/assets/blend/checkpoint-beacon.blend",
       "notes": "统一复活检查点核心资产，含未激活青蓝态与已激活安全绿 #45E6A0 态切换及复生光柱特效挂点。"
     },
@@ -318,9 +318,9 @@
       "styleVersion": "1.0.0",
       "theme": "orbit",
       "dimensions": [
-        2.2378,
-        2.6551,
-        2.2114
+        2.9801,
+        3.0739,
+        2.5848
       ],
       "pivot": [
         0,
@@ -338,9 +338,9 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:934042651b30d7049edecdbe564699731d9838d85d4bb14358ac5ea72e512984",
+      "checksum": "sha256:a6c5712fcd3dca8cdbc1f1411146ce75da932be92ae7c4c4a20fc5c510bdd975",
       "triangleBudget": 1500,
-      "triangles": 234,
+      "triangles": 446,
       "blendSource": "public/assets/blend/decor-crystal-cluster.blend",
       "notes": "统一纯视觉宇宙晶族装饰，collisionProfile=none，不参与物理碰撞且不遮挡轨道。"
     },
@@ -352,9 +352,9 @@
       "styleVersion": "1.0.0",
       "theme": "orbit",
       "dimensions": [
-        7.5669,
-        6.5347,
-        5.9666
+        7.6132,
+        8.0224,
+        6.0072
       ],
       "pivot": [
         0,
@@ -372,9 +372,9 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:74cc0960388b055663c82f5d59852540451ac3e1afa7bd2afc960c961feaea04",
+      "checksum": "sha256:755f4d6f507c4e9f5f1d3e409d6a73644a9e29002c18ce327e1b489a4fe622db",
       "triangleBudget": 2500,
-      "triangles": 424,
+      "triangles": 602,
       "blendSource": "public/assets/blend/decor-floating-island.blend",
       "notes": "统一纯视觉浮空岩岛远景装饰，collisionProfile=none，用于营造深空层次。"
     },
@@ -386,9 +386,9 @@
       "styleVersion": "1.0.0",
       "theme": "orbit",
       "dimensions": [
-        6.78,
-        4.59,
-        1.02
+        7.3151,
+        4.6379,
+        1.06
       ],
       "pivot": [
         0,
@@ -406,9 +406,9 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:fa1eb01c853ea376a73ca38f441f5b39f6df9cc6f9a4728956ec76d0a2f381f2",
-      "triangleBudget": 2000,
-      "triangles": 1540,
+      "checksum": "sha256:442bfb4e10b4d3164b0a6aeae98dcfb118638695c4f4c3976196349a2515ea8f",
+      "triangleBudget": 2800,
+      "triangles": 2144,
       "blendSource": "public/assets/blend/decor-star-arch.blend",
       "notes": "统一纯视觉星环拱门跨道装饰，净宽 >6.4m 净高 >4.4m，不阻挡通行与跟随相机。"
     }

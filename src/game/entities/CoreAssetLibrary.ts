@@ -142,10 +142,30 @@ function tuneUnifiedContainerMaterials(assetId: CoreAssetId, container: AssetCon
       mat.clearCoat.intensity = 0.55;
       mat.clearCoat.roughness = 0.1;
     } else if (name.includes('crystal') || name.includes('energy_vein')) {
+      mat.metallic = 0.16;
+      mat.roughness = 0.16;
       mat.clearCoat.isEnabled = true;
-      mat.clearCoat.intensity = 0.88;
-      mat.clearCoat.roughness = 0.08;
-      mat.emissiveIntensity = 0.92;
+      mat.clearCoat.intensity = 1.0;
+      mat.clearCoat.roughness = 0.05;
+      mat.clearCoat.indexOfRefraction = 1.54;
+      mat.sheen.isEnabled = true;
+      mat.sheen.intensity = 0.68;
+      mat.sheen.roughness = 0.24;
+      mat.sheen.color =
+        name.includes('violet') || name.includes('vein')
+          ? Color3.FromHexString('#D896FF')
+          : Color3.FromHexString('#88F0FF');
+      mat.emissiveIntensity = name.includes('socket') ? 1.18 : 0.96;
+    } else if (name.includes('decor_rock') || name.includes('island_rock')) {
+      mat.emissiveIntensity = 0.24;
+    } else if (name.includes('arch_trim')) {
+      mat.metallic = 0.84;
+      mat.roughness = 0.28;
+      mat.clearCoat.isEnabled = true;
+      mat.clearCoat.intensity = 0.45;
+      mat.clearCoat.roughness = 0.14;
+    } else if (name.includes('arch_amber') || name.includes('cp_amber')) {
+      mat.emissiveIntensity = 1.28;
     }
   }
 

@@ -13,6 +13,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
+import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
@@ -77,7 +78,7 @@ export function resolveUnifiedThemePreset(themeId = 'orbit'): UnifiedThemePreset
 
 /**
  * 确定性程序化深空工作室反射立方体贴图（IBL）：
- * 提升金属装甲斜面、轨道钢甲、金色星球币与球体光滑透明玻璃外壳的环境反射亮度，避免金属表面陷入纯黑。
+ * 为金属装甲斜面、星环拱门钛银肋壳、晶簇刻面、金色星球币与主角球光滑玻璃外壳提供高对比冷青/银紫反射。
  */
 function createSpaceReflectionCubemap(scene: Scene, theme: UnifiedThemePreset): RawCubeTexture {
   const size = 64;
@@ -119,7 +120,7 @@ function createSpaceReflectionCubemap(scene: Scene, theme: UnifiedThemePreset): 
         const horizonBand = Math.exp(-((ny - 0.12) ** 2) / (2 * 0.28 * 0.28));
         const keyBroad = Math.max(0, nx * -0.35 + ny * 0.82 + nz * -0.45) ** 3;
         const keySpec = Math.max(0, nx * -0.35 + ny * 0.82 + nz * -0.45) ** 16;
-        const rimViolet = Math.max(0, nx * 0.72 + ny * 0.30 + nz * 0.62) ** 4;
+        const rimViolet = Math.max(0, nx * 0.72 + ny * 0.3 + nz * 0.62) ** 4;
         const rimCyan = Math.max(0, nx * -0.72 + ny * 0.24 + nz * 0.65) ** 4;
         const topSky = Math.max(0, ny);
         const underBounce = Math.max(0, -ny) * 0.18;
@@ -131,11 +132,11 @@ function createSpaceReflectionCubemap(scene: Scene, theme: UnifiedThemePreset): 
             0.11 +
               deep.r * 1.65 +
               violet.r * (0.48 * horizonBand + 0.62 * rimViolet) +
-              cyan.r * (0.30 * horizonBand + 0.68 * rimCyan) +
+              cyan.r * (0.3 * horizonBand + 0.68 * rimCyan) +
               0.52 * keyBroad +
               0.85 * keySpec +
               0.24 * topSky +
-              0.10 * underBounce,
+              0.1 * underBounce,
           ),
         );
         const g = Math.min(
@@ -144,11 +145,11 @@ function createSpaceReflectionCubemap(scene: Scene, theme: UnifiedThemePreset): 
             0,
             0.16 +
               deep.g * 1.75 +
-              violet.g * (0.40 * horizonBand + 0.50 * rimViolet) +
-              cyan.g * (0.50 * horizonBand + 0.86 * rimCyan) +
+              violet.g * (0.4 * horizonBand + 0.5 * rimViolet) +
+              cyan.g * (0.5 * horizonBand + 0.86 * rimCyan) +
               0.58 * keyBroad +
               0.92 * keySpec +
-              0.30 * topSky +
+              0.3 * topSky +
               0.15 * underBounce,
           ),
         );
@@ -192,7 +193,9 @@ function createSpaceReflectionCubemap(scene: Scene, theme: UnifiedThemePreset): 
 }
 
 /**
- * 统一深空蓝紫银河星云穹顶（层次化星尘云带 + 锐利微点星海，不含粗糙 2D 扁平行星与巨大十字星）
+ * 电影级深空蓝紫银河星云穹顶（参考 01/霓虹浮岛星际竞速冒险.png 与 06/科幻核心资产概念图 远景参考）：
+ * - 深邃天顶与斜向蓝紫-品红银河星尘云带 + 暗尘埃裂隙层次
+ * - 1,900 颗多色温锐利微点繁星与银河星团，不含粗糙扁平 2D 行星与大十字星
  */
 function createUnifiedSpaceSkybox(
   scene: Scene,
@@ -204,47 +207,48 @@ function createUnifiedSpaceSkybox(
   const ctx = tex.getContext();
 
   const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-  bgGrad.addColorStop(0.0, '#040818');
-  bgGrad.addColorStop(0.32, theme.whitelistOverrides.skyColors[0]);
-  bgGrad.addColorStop(0.54, '#131D46');
-  bgGrad.addColorStop(0.72, '#1C1747');
-  bgGrad.addColorStop(1.0, '#040818');
+  bgGrad.addColorStop(0.0, '#030614');
+  bgGrad.addColorStop(0.28, theme.whitelistOverrides.skyColors[0]);
+  bgGrad.addColorStop(0.52, '#101B44');
+  bgGrad.addColorStop(0.72, '#1A1446');
+  bgGrad.addColorStop(1.0, '#030614');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, w, h);
 
-  let seed = 202607;
+  let seed = 202609;
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
 
-  // 斜向银河主星云带（多层低不透明度有机星尘叠绘，营造深邃宇宙层次）
+  // 斜向银河主星云云带（蓝宝石/星云紫/电青/暗品红 60 层有机丝缕叠绘）
   const nebulaPalette = [
-    [34, 86, 186],
-    [98, 56, 198],
-    [136, 74, 232],
-    [38, 168, 224],
-    [68, 44, 152],
+    [28, 78, 188],
+    [104, 52, 206],
+    [152, 68, 232],
+    [34, 174, 234],
+    [72, 40, 156],
+    [186, 74, 214],
   ] as const;
 
-  for (let i = 0; i < 42; i += 1) {
-    const t = i / 42;
-    const cx = (t * 1.04 + (nextRand() - 0.5) * 0.08) * w;
-    const bandY = h * (0.48 + 0.14 * Math.sin(t * Math.PI * 2 + 0.6));
-    const cy = bandY + (nextRand() - 0.5) * h * 0.28;
-    const rx = 140 + nextRand() * 300;
-    const ry = rx * (0.42 + nextRand() * 0.34);
+  for (let i = 0; i < 60; i += 1) {
+    const t = i / 60;
+    const cx = (t * 1.04 + (nextRand() - 0.5) * 0.09) * w;
+    const bandY = h * (0.46 + 0.16 * Math.sin(t * Math.PI * 2 + 0.55));
+    const cy = bandY + (nextRand() - 0.5) * h * 0.24;
+    const rx = 120 + nextRand() * 290;
+    const ry = rx * (0.34 + nextRand() * 0.36);
     const col = nebulaPalette[i % nebulaPalette.length]!;
-    const alpha = 0.055 + nextRand() * 0.095;
+    const alpha = 0.055 + nextRand() * 0.105;
 
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(-0.28 + (nextRand() - 0.5) * 0.45);
+    ctx.rotate(-0.32 + (nextRand() - 0.5) * 0.42);
     ctx.scale(1, ry / rx);
-    const g = ctx.createRadialGradient(0, 0, rx * 0.05, 0, 0, rx);
+    const g = ctx.createRadialGradient(0, 0, rx * 0.04, 0, 0, rx);
     g.addColorStop(0, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${alpha.toFixed(3)})`);
-    g.addColorStop(0.55, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${(alpha * 0.35).toFixed(3)})`);
-    g.addColorStop(1, 'rgba(6, 10, 28, 0)');
+    g.addColorStop(0.5, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${(alpha * 0.34).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(4, 8, 24, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -252,47 +256,69 @@ function createUnifiedSpaceSkybox(
     ctx.restore();
   }
 
-  // 1,450 颗锐利精细微点繁星（沿银河带自然聚密，避免巨大模糊 + 字星）
-  for (let i = 0; i < 1450; i += 1) {
+  // 银河中心暗宇宙尘埃裂隙（增强蓝紫星云明暗对比）
+  for (let i = 0; i < 16; i += 1) {
+    const t = i / 16;
+    const cx = (t + (nextRand() - 0.5) * 0.06) * w;
+    const cy = h * (0.46 + 0.16 * Math.sin(t * Math.PI * 2 + 0.55)) + (nextRand() - 0.5) * 32;
+    const rx = 90 + nextRand() * 140;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.28 + (nextRand() - 0.5) * 0.25);
+    ctx.scale(1, 0.26);
+    const dg = ctx.createRadialGradient(0, 0, 4, 0, 0, rx);
+    dg.addColorStop(0, 'rgba(3, 6, 20, 0.34)');
+    dg.addColorStop(1, 'rgba(3, 6, 20, 0)');
+    ctx.fillStyle = dg;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 1,900 颗多色温锐利微点繁星 + 细腻星团光斑
+  for (let i = 0; i < 1900; i += 1) {
     const sx = nextRand() * w;
-    const alongBand = nextRand() < 0.45;
+    const alongBand = nextRand() < 0.52;
     const sy = alongBand
       ? Math.max(
           8,
           Math.min(
             h - 8,
-            h * (0.48 + 0.14 * Math.sin((sx / w) * Math.PI * 2 + 0.6)) +
-              (nextRand() + nextRand() - 1) * h * 0.22,
+            h * (0.46 + 0.16 * Math.sin((sx / w) * Math.PI * 2 + 0.55)) +
+              (nextRand() + nextRand() - 1) * h * 0.21,
           ),
         )
       : nextRand() * h;
 
     const sizeRoll = nextRand();
-    const radius = sizeRoll > 0.982 ? 1.45 : sizeRoll > 0.88 ? 0.95 : 0.58;
-    const alpha = 0.32 + nextRand() * 0.66;
+    const radius = sizeRoll > 0.985 ? 1.5 : sizeRoll > 0.89 ? 0.95 : 0.55;
+    const alpha = 0.28 + nextRand() * 0.7;
     const tintRoll = nextRand();
 
     if (sizeRoll > 0.982) {
-      const halo = ctx.createRadialGradient(sx, sy, 0.5, sx, sy, 5.2);
+      const halo = ctx.createRadialGradient(sx, sy, 0.4, sx, sy, 6.2);
       halo.addColorStop(
         0,
-        tintRoll > 0.5
-          ? `rgba(170, 236, 255, ${(alpha * 0.42).toFixed(2)})`
-          : `rgba(218, 198, 255, ${(alpha * 0.38).toFixed(2)})`,
+        tintRoll > 0.55
+          ? `rgba(162, 234, 255, ${(alpha * 0.46).toFixed(2)})`
+          : `rgba(218, 190, 255, ${(alpha * 0.42).toFixed(2)})`,
       );
-      halo.addColorStop(1, 'rgba(10, 18, 48, 0)');
+      halo.addColorStop(1, 'rgba(8, 14, 42, 0)');
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(sx, sy, 5.2, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 6.2, 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.fillStyle =
-      tintRoll > 0.8
-        ? `rgba(130, 234, 255, ${alpha.toFixed(2)})`
-        : tintRoll > 0.62
-          ? `rgba(202, 178, 255, ${alpha.toFixed(2)})`
-          : `rgba(240, 246, 255, ${alpha.toFixed(2)})`;
+      tintRoll > 0.78
+        ? `rgba(128, 234, 255, ${alpha.toFixed(2)})`
+        : tintRoll > 0.58
+          ? `rgba(208, 180, 255, ${alpha.toFixed(2)})`
+          : tintRoll > 0.45
+            ? `rgba(255, 240, 215, ${alpha.toFixed(2)})`
+            : `rgba(240, 247, 255, ${alpha.toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(sx, sy, radius, 0, Math.PI * 2);
     ctx.fill();
@@ -313,7 +339,7 @@ function createUnifiedSpaceSkybox(
 
   const skySphere = CreateSphere(
     'sr-space-skybox',
-    { diameter: 420, segments: 24, sideOrientation: Mesh.BACKSIDE },
+    { diameter: 440, segments: 24, sideOrientation: Mesh.BACKSIDE },
     scene,
   );
   skySphere.material = skyMat;
@@ -326,18 +352,21 @@ function createUnifiedSpaceSkybox(
 }
 
 /**
- * 远景真实 3D 受光巨型星环气态行星与冰蓝伴星：
- * - 开启真实 3D 光照（disableLighting = false）+ Fresnel 大气边缘辉光，呈现自然昼夜弯月明暗
- * - 开启行星球体深度写入（disableDepthWrite = false），使半透明精细多环带自动被行星背面遮挡、自然穿行于正面
+ * 电影级深空远景天体群（参考 06/科幻核心资产概念图 场景远景）：
+ * - 独立恒星主光 + 紫微边缘背光（脱离场景半球光冲淡），呈现极具戏剧张力的昼夜弯月明暗交界线
+ * - 1024x512 深海蓝紫星云气态冰巨星 + 双层体积大气散射光晕（边缘壳层 + 柔和外辉光盘）
+ * - 1024x1024 多带冰尘星环（C/B/卡西尼暗缝/A/恩克缝/F环 + 真实行星本影暗区 + 冰晶微闪）
+ * - 右上受光冰蓝陨坑伴星 + 5 颗远景逆光深空陨石带剪影，全面拉升宇宙景深与高级感
  */
 function createCosmicVistaPlanets(scene: Scene): {
   meshes: Mesh[];
+  litMeshes: Mesh[];
   materials: StandardMaterial[];
   textures: DynamicTexture[];
 } {
-  // 1. 气态巨行星等距柱状大气云带贴图（512x256，细腻柔和云纹 + 极冠加深，无粗糙色条）
-  const pw = 512;
-  const ph = 256;
+  // 1. 英雄星环气态巨行星等距柱状云带贴图（1024x512，深蓝宝石-紫罗兰-银青流云 + 细腻风暴涡旋）
+  const pw = 1024;
+  const ph = 512;
   const pTex = new DynamicTexture('sr-vista-planet-tex', { width: pw, height: ph }, scene, false);
   const pctx = pTex.getContext();
   const pImg = pctx.getImageData(0, 0, pw, ph);
@@ -346,29 +375,47 @@ function createCosmicVistaPlanets(scene: Scene): {
   for (let y = 0; y < ph; y += 1) {
     const v = y / (ph - 1);
     const lat = (v - 0.5) * Math.PI;
-    const polarDark = Math.cos(lat) ** 0.55;
+    const polarHood = 0.48 + 0.52 * Math.cos(lat) ** 0.65;
 
     for (let x = 0; x < pw; x += 1) {
       const u = x / pw;
       const lon = u * Math.PI * 2;
-      const turb =
-        0.018 * Math.sin(lon * 2 + v * 10.5) +
-        0.011 * Math.cos(lon * 4 - v * 17.0) +
-        0.006 * Math.sin(lon * 6 + v * 28.0);
-      const bandCoord = (v + turb) * Math.PI;
 
-      const belt1 = 0.5 + 0.5 * Math.sin(bandCoord * 6.0);
-      const belt2 = 0.5 + 0.5 * Math.cos(bandCoord * 13.0 + 1.1);
-      const fine = 0.5 + 0.5 * Math.sin(bandCoord * 25.0 + Math.cos(lon * 2) * 0.7);
-      const mix = belt1 * 0.56 + belt2 * 0.29 + fine * 0.15;
+      // 多频柔和气流扰动（平滑大气急流而非生硬波浪条）
+      const shear =
+        0.014 * Math.sin(lon * 2 + v * 9.5) +
+        0.008 * Math.cos(lon * 5 - v * 16.0) +
+        0.004 * Math.sin(lon * 9 + v * 28.0);
+      const bCoord = (v + shear) * Math.PI;
 
-      // 柔和风暴涡眼微点缀
-      const stormD = Math.hypot((u - 0.38) * 3.8, (v - 0.58) * 7.2);
-      const storm = Math.exp(-(stormD * stormD) * 2.2) * 0.18;
+      const bandMain = 0.5 + 0.5 * Math.sin(bCoord * 5.5 + 0.3);
+      const bandMid = 0.5 + 0.5 * Math.cos(bCoord * 12.5 - 0.8);
+      const bandFine = 0.5 + 0.5 * Math.sin(bCoord * 26.0 + Math.cos(lon * 3) * 0.55);
+      const wisp = Math.max(0, Math.sin(bCoord * 18.0 + Math.sin(lon * 4 + v * 8) * 1.2)) ** 3.2;
 
-      const r = Math.min(255, Math.round((46 + mix * 108 + storm * 90) * (0.45 + 0.55 * polarDark)));
-      const g = Math.min(255, Math.round((48 + mix * 94 + storm * 120) * (0.45 + 0.55 * polarDark)));
-      const b = Math.min(255, Math.round((118 + mix * 116 + storm * 85) * (0.52 + 0.48 * polarDark)));
+      // 细腻冷白/浅青高层冰云丝缕
+      const cloudMix = bandMain * 0.52 + bandMid * 0.32 + bandFine * 0.16;
+      const brightCloud = Math.max(0, cloudMix - 0.56) * 2.1 + wisp * 0.42;
+
+      // 椭圆反气旋风暴眼微细节
+      const sd1 = Math.hypot((u - 0.36) * 4.4, (v - 0.56) * 8.6);
+      const sd2 = Math.hypot((u - 0.68) * 5.8, (v - 0.42) * 10.2);
+      const storm = Math.exp(-(sd1 * sd1) * 2.6) * 0.28 + Math.exp(-(sd2 * sd2) * 3.0) * 0.2;
+
+      // 深蓝宝石基底 + 星云紫中层带 + 克制银青云纹（避免迎光面过曝，突出深邃宇宙行星质感）
+      const violetBelt = Math.exp(-(((v - 0.52) / 0.24) ** 2)) * (0.45 + 0.55 * bandMid);
+      const r = Math.min(
+        255,
+        Math.round((20 + cloudMix * 54 + violetBelt * 56 + brightCloud * 42 + storm * 48) * polarHood),
+      );
+      const g = Math.min(
+        255,
+        Math.round((36 + cloudMix * 74 + violetBelt * 24 + brightCloud * 64 + storm * 62) * polarHood),
+      );
+      const b = Math.min(
+        255,
+        Math.round((96 + cloudMix * 96 + violetBelt * 54 + brightCloud * 56 + storm * 60) * (0.56 + 0.44 * polarHood)),
+      );
 
       const idx = (y * pw + x) * 4;
       pData[idx] = r;
@@ -382,29 +429,79 @@ function createCosmicVistaPlanets(scene: Scene): {
 
   const planetMat = new StandardMaterial('sr-vista-planet-mat', scene);
   planetMat.diffuseTexture = pTex;
-  planetMat.specularColor = new Color3(0.05, 0.07, 0.12);
-  planetMat.specularPower = 24;
-  planetMat.ambientColor = new Color3(0.08, 0.1, 0.2);
-  planetMat.emissiveColor = new Color3(0.06, 0.06, 0.15);
+  planetMat.specularColor = new Color3(0.03, 0.05, 0.09);
+  planetMat.specularPower = 28;
+  planetMat.ambientColor = new Color3(0.02, 0.03, 0.08);
+  // 极低暗面宇宙星光底色 + 克制深海蓝边缘大气散射，绝不把暗面染成霓虹青环
+  planetMat.emissiveColor = new Color3(0.015, 0.022, 0.06);
   planetMat.emissiveFresnelParameters = new FresnelParameters();
-  planetMat.emissiveFresnelParameters.bias = 0.22;
-  planetMat.emissiveFresnelParameters.power = 3.2;
-  planetMat.emissiveFresnelParameters.leftColor = Color3.FromHexString('#7AD6FF');
+  planetMat.emissiveFresnelParameters.bias = 0.04;
+  planetMat.emissiveFresnelParameters.power = 5.2;
+  planetMat.emissiveFresnelParameters.leftColor = Color3.FromHexString('#368CE8');
   planetMat.emissiveFresnelParameters.rightColor = Color3.Black();
   planetMat.fogEnabled = false;
   planetMat.disableDepthWrite = false;
 
-  const planetPos = new Vector3(-68, -6, 142);
-  const planet = CreateSphere('sr-vista-ringed-planet', { diameter: 25, segments: 32 }, scene);
+  const planetPos = new Vector3(-66, -7, 144);
+  const planet = CreateSphere('sr-vista-ringed-planet', { diameter: 25.5, segments: 36 }, scene);
   planet.position.copyFrom(planetPos);
-  planet.rotation.set(0.18, 0.65, -0.26);
+  planet.rotation.set(0.22, 0.48, -0.28);
   planet.material = planetMat;
   planet.infiniteDistance = true;
   planet.isPickable = false;
   planet.applyFog = false;
 
-  // 2. 高精度多环带星环纹理（512x512，细腻冰尘同心细纹 + 清晰卡西尼暗缝 + 行星本影遮蔽）
-  const rSize = 512;
+  // 2. 无硬边高斯径向大气外辉光盘（严格位于行星背面球壳之后，仅在外缘向外散射柔和蓝紫星辉）
+  const coronaSize = 256;
+  const coronaTex = new DynamicTexture(
+    'sr-vista-corona-tex',
+    { width: coronaSize, height: coronaSize },
+    scene,
+    false,
+  );
+  const cctx = coronaTex.getContext();
+  cctx.clearRect(0, 0, coronaSize, coronaSize);
+  const cg = cctx.createRadialGradient(
+    coronaSize * 0.54,
+    coronaSize * 0.46,
+    coronaSize * 0.24,
+    coronaSize * 0.5,
+    coronaSize * 0.5,
+    coronaSize * 0.5,
+  );
+  cg.addColorStop(0.0, 'rgba(72, 182, 255, 0.36)');
+  cg.addColorStop(0.42, 'rgba(68, 124, 240, 0.22)');
+  cg.addColorStop(0.72, 'rgba(126, 82, 255, 0.09)');
+  cg.addColorStop(1.0, 'rgba(16, 24, 68, 0.0)');
+  cctx.fillStyle = cg;
+  cctx.fillRect(0, 0, coronaSize, coronaSize);
+  coronaTex.hasAlpha = true;
+  coronaTex.update(false);
+
+  const coronaMat = new StandardMaterial('sr-vista-corona-mat', scene);
+  coronaMat.disableLighting = true;
+  coronaMat.diffuseColor = Color3.Black();
+  coronaMat.specularColor = Color3.Black();
+  coronaMat.emissiveColor = Color3.Black();
+  coronaMat.emissiveTexture = coronaTex;
+  coronaMat.opacityTexture = coronaTex;
+  coronaMat.alpha = 0.72;
+  coronaMat.alphaMode = Constants.ALPHA_ADD;
+  coronaMat.backFaceCulling = false;
+  coronaMat.disableDepthWrite = true;
+  coronaMat.fogEnabled = false;
+
+  const corona = CreateDisc('sr-vista-planet-corona', { radius: 22.8, tessellation: 36 }, scene);
+  // 严格置于行星背面球壳之后（1.12 倍视距，退后 >17m > 12.75m 半径），绝不切入行星正面
+  corona.position.set(planetPos.x * 1.12, planetPos.y * 1.12, planetPos.z * 1.12);
+  corona.billboardMode = Mesh.BILLBOARDMODE_ALL;
+  corona.material = coronaMat;
+  corona.infiniteDistance = true;
+  corona.isPickable = false;
+  corona.applyFog = false;
+
+  // 3. 高精度 1024x1024 多带行星冰尘星环（C/B/卡西尼暗缝/A/恩克缝/F环 + 行星本影遮蔽 + 冰晶微闪）
+  const rSize = 1024;
   const rTex = new DynamicTexture('sr-vista-ring-tex', { width: rSize, height: rSize }, scene, false);
   const rctx = rTex.getContext();
   const rImg = rctx.getImageData(0, 0, rSize, rSize);
@@ -418,7 +515,7 @@ function createCosmicVistaPlanets(scene: Scene): {
       const dist = Math.hypot(dx, dy);
       const idx = (y * rSize + x) * 4;
 
-      if (dist < 0.52 || dist > 0.985) {
+      if (dist < 0.50 || dist > 0.985) {
         rData[idx] = 0;
         rData[idx + 1] = 0;
         rData[idx + 2] = 0;
@@ -426,31 +523,45 @@ function createCosmicVistaPlanets(scene: Scene): {
         continue;
       }
 
-      const t = (dist - 0.52) / (0.985 - 0.52);
-      const innerFade = Math.min(1, t / 0.12);
-      const outerFade = Math.min(1, (1 - t) / 0.14);
-      const cassiniGap = 1.0 - 0.88 * Math.exp(-(((t - 0.58) / 0.042) ** 2));
-      const innerGap = 1.0 - 0.45 * Math.exp(-(((t - 0.24) / 0.022) ** 2));
-      const ringlets =
-        0.58 +
-        0.24 * Math.sin(t * 78.0) +
-        0.14 * Math.cos(t * 165.0) +
-        0.08 * Math.sin(t * 310.0);
+      const t = (dist - 0.50) / (0.985 - 0.50);
+      const innerFade = Math.min(1, t / 0.1);
+      const outerFade = Math.min(1, (1 - t) / 0.08);
 
+      // 多层真实星环区带：薄透 C 环 -> 璀璨冰晶 B 环 -> 卡西尼暗缝 -> 紫青 A 环 -> 恩克细缝 -> 外缘 F 丝环
+      const cRing = t < 0.22 ? 0.34 + 0.66 * (t / 0.22) : 1.0;
+      const cassiniGap = 1.0 - 0.92 * Math.exp(-(((t - 0.60) / 0.036) ** 2));
+      const enckeGap = 1.0 - 0.72 * Math.exp(-(((t - 0.84) / 0.014) ** 2));
+      const fRingBoost = Math.exp(-(((t - 0.945) / 0.011) ** 2)) * 0.45;
+      const ringlets =
+        0.54 +
+        0.22 * Math.sin(t * 92.0) +
+        0.14 * Math.cos(t * 210.0) +
+        0.08 * Math.sin(t * 420.0);
+
+      // 行星本影投射在背向左下方的环面上，形成清晰震撼的明暗切割
       const angle = Math.atan2(dy, dx);
-      const eclipseShade = 1.0 - 0.58 * Math.exp(-(((angle + 2.35) / 0.55) ** 2));
+      const shadowAngleDiff = Math.atan2(Math.sin(angle - 2.38), Math.cos(angle - 2.38));
+      const umbra = 1.0 - 0.80 * Math.exp(-((shadowAngleDiff / 0.38) ** 4));
+      // 迎光右侧弧段略微增强冰晶散射高光
+      const sunAngleDiff = Math.atan2(Math.sin(angle + 0.78), Math.cos(angle + 0.78));
+      const sunlitBoost = 1.0 + 0.32 * Math.exp(-((sunAngleDiff / 0.95) ** 2));
+
+      // 细微冰尘星点微闪
+      const sparkleHash = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+      const sparkleFrac = sparkleHash - Math.floor(sparkleHash);
+      const sparkle = sparkleFrac > 0.9965 ? 0.42 : 0.0;
 
       const density = Math.max(
         0,
-        Math.min(1, innerFade * outerFade * cassiniGap * innerGap * ringlets * 0.72),
+        Math.min(1, (innerFade * outerFade * cRing * cassiniGap * enckeGap * ringlets + fRingBoost) * 0.80),
       );
-      const shade = eclipseShade * (0.78 + 0.22 * ringlets);
-      const cyanMix = 1.0 - t * 0.65;
+      const shade = umbra * sunlitBoost * (0.76 + 0.24 * ringlets);
+      const cyanMix = 1.0 - t * 0.58;
 
-      rData[idx] = Math.min(255, Math.round((135 + 45 * (1 - cyanMix)) * shade));
-      rData[idx + 1] = Math.min(255, Math.round((152 + 65 * cyanMix) * shade));
-      rData[idx + 2] = Math.min(255, Math.round((238 + 16 * cyanMix) * shade));
-      rData[idx + 3] = Math.min(255, Math.round(density * 255));
+      rData[idx] = Math.min(255, Math.round((130 + 62 * (1 - cyanMix) + sparkle * 120) * shade));
+      rData[idx + 1] = Math.min(255, Math.round((168 + 64 * cyanMix + sparkle * 120) * shade));
+      rData[idx + 2] = Math.min(255, Math.round((244 + 10 * cyanMix + sparkle * 90) * shade));
+      rData[idx + 3] = Math.min(255, Math.round(Math.min(1, density * (0.45 + 0.55 * umbra)) * 255));
     }
   }
   rctx.putImageData(rImg, 0, 0);
@@ -464,20 +575,20 @@ function createCosmicVistaPlanets(scene: Scene): {
   ringMat.emissiveColor = Color3.Black();
   ringMat.emissiveTexture = rTex;
   ringMat.opacityTexture = rTex;
-  ringMat.alpha = 0.88;
+  ringMat.alpha = 0.9;
   ringMat.backFaceCulling = false;
   ringMat.fogEnabled = false;
   ringMat.disableDepthWrite = true;
 
-  const ring = CreateDisc('sr-vista-planet-ring', { radius: 27, tessellation: 48 }, scene);
+  const ring = CreateDisc('sr-vista-planet-ring', { radius: 29.5, tessellation: 60 }, scene);
   ring.position.copyFrom(planetPos);
-  ring.rotation.set(Math.PI * 0.38, 0.14, -0.28);
+  ring.rotation.set(Math.PI * 0.375, 0.14, -0.28);
   ring.material = ringMat;
   ring.infiniteDistance = true;
   ring.isPickable = false;
   ring.applyFog = false;
 
-  // 3. 右上远景真实 3D 受光冰蓝伴星（柔和冰月海与陨坑斑驳纹理 + 冷青大气边缘辉光）
+  // 4. 右上远景真实 3D 受光冰蓝伴星（柔和月海与环形山肌理 + 弯月阴影 + 冷青大气微晕）
   const mw = 256;
   const mh = 128;
   const mTex = new DynamicTexture('sr-vista-moon-tex', { width: mw, height: mh }, scene, false);
@@ -485,13 +596,13 @@ function createCosmicVistaPlanets(scene: Scene): {
   const mImg = mctx.getImageData(0, 0, mw, mh);
   const mData = mImg.data;
   const craters: Array<[number, number, number, number]> = [
-    [0.24, 0.42, 0.12, -0.22],
-    [0.52, 0.56, 0.16, -0.18],
-    [0.68, 0.36, 0.10, -0.20],
-    [0.36, 0.66, 0.09, -0.15],
-    [0.78, 0.62, 0.13, -0.16],
-    [0.14, 0.58, 0.08, 0.14],
-    [0.44, 0.30, 0.11, 0.12],
+    [0.24, 0.42, 0.12, -0.24],
+    [0.52, 0.56, 0.16, -0.2],
+    [0.68, 0.36, 0.1, -0.22],
+    [0.36, 0.66, 0.09, -0.16],
+    [0.78, 0.62, 0.13, -0.18],
+    [0.14, 0.58, 0.08, 0.15],
+    [0.44, 0.3, 0.11, 0.14],
   ];
   for (let y = 0; y < mh; y += 1) {
     const v = y / (mh - 1);
@@ -500,8 +611,8 @@ function createCosmicVistaPlanets(scene: Scene): {
     for (let x = 0; x < mw; x += 1) {
       const u = x / mw;
       let maria =
-        0.52 +
-        0.10 * Math.sin(u * Math.PI * 2 + 0.7) * Math.cos(v * Math.PI * 3) +
+        0.54 +
+        0.11 * Math.sin(u * Math.PI * 2 + 0.7) * Math.cos(v * Math.PI * 3) +
         0.07 * Math.cos(u * Math.PI * 4 - 1.2) * Math.sin(v * Math.PI * 5);
       for (const [cu, cv, cr, delta] of craters) {
         const du = Math.min(Math.abs(u - cu), 1 - Math.abs(u - cu));
@@ -510,11 +621,11 @@ function createCosmicVistaPlanets(scene: Scene): {
           maria += delta * Math.exp(-(d * d) * 2.4);
         }
       }
-      const n = Math.max(0.18, Math.min(0.92, maria * polarCap));
+      const n = Math.max(0.16, Math.min(0.92, maria * polarCap));
       const idx = (y * mw + x) * 4;
-      mData[idx] = Math.round(54 + n * 76);
-      mData[idx + 1] = Math.round(104 + n * 102);
-      mData[idx + 2] = Math.round(166 + n * 82);
+      mData[idx] = Math.round(48 + n * 86);
+      mData[idx + 1] = Math.round(98 + n * 116);
+      mData[idx + 2] = Math.round(166 + n * 84);
       mData[idx + 3] = 255;
     }
   }
@@ -524,26 +635,74 @@ function createCosmicVistaPlanets(scene: Scene): {
   const moonMat = new StandardMaterial('sr-vista-moon-mat', scene);
   moonMat.diffuseTexture = mTex;
   moonMat.specularColor = new Color3(0.08, 0.14, 0.2);
-  moonMat.emissiveColor = new Color3(0.04, 0.09, 0.18);
+  moonMat.ambientColor = new Color3(0.02, 0.04, 0.1);
+  moonMat.emissiveColor = new Color3(0.02, 0.05, 0.12);
   moonMat.emissiveFresnelParameters = new FresnelParameters();
-  moonMat.emissiveFresnelParameters.bias = 0.25;
-  moonMat.emissiveFresnelParameters.power = 3.0;
-  moonMat.emissiveFresnelParameters.leftColor = Color3.FromHexString('#5CE4FF');
+  moonMat.emissiveFresnelParameters.bias = 0.2;
+  moonMat.emissiveFresnelParameters.power = 3.2;
+  moonMat.emissiveFresnelParameters.leftColor = Color3.FromHexString('#5CE6FF');
   moonMat.emissiveFresnelParameters.rightColor = Color3.Black();
   moonMat.fogEnabled = false;
   moonMat.disableDepthWrite = false;
 
-  const moon = CreateSphere('sr-vista-cyan-moon', { diameter: 10.5, segments: 24 }, scene);
-  moon.position.set(66, -12, 142);
+  const moon = CreateSphere('sr-vista-cyan-moon', { diameter: 11.2, segments: 28 }, scene);
+  moon.position.set(66, -10, 144);
   moon.material = moonMat;
   moon.infiniteDistance = true;
   moon.isPickable = false;
   moon.applyFog = false;
 
+  // 伴星柔和青蓝外辉光（严格置于伴星背面球壳之后）
+  const moonCorona = CreateDisc('sr-vista-moon-corona', { radius: 10.2, tessellation: 28 }, scene);
+  moonCorona.position.set(66 * 1.09, -10 * 1.09, 144 * 1.09);
+  moonCorona.billboardMode = Mesh.BILLBOARDMODE_ALL;
+  moonCorona.material = coronaMat;
+  moonCorona.infiniteDistance = true;
+  moonCorona.isPickable = false;
+  moonCorona.applyFog = false;
+
+  // 5. 5 颗远景深空陨石带逆光剪影（点缀行星天际线，营造深邃宇宙尺度）
+  const asteroidMat = new StandardMaterial('sr-vista-asteroid-mat', scene);
+  asteroidMat.diffuseColor = Color3.FromHexString('#39467A');
+  asteroidMat.specularColor = new Color3(0.06, 0.09, 0.16);
+  asteroidMat.emissiveColor = new Color3(0.03, 0.04, 0.09);
+  asteroidMat.emissiveFresnelParameters = new FresnelParameters();
+  asteroidMat.emissiveFresnelParameters.bias = 0.24;
+  asteroidMat.emissiveFresnelParameters.power = 2.8;
+  asteroidMat.emissiveFresnelParameters.leftColor = Color3.FromHexString('#6BC8FF');
+  asteroidMat.emissiveFresnelParameters.rightColor = Color3.Black();
+  asteroidMat.fogEnabled = false;
+  asteroidMat.disableDepthWrite = false;
+
+  const asteroidSpecs: Array<[string, [number, number, number], [number, number, number], [number, number, number]]> = [
+    ['sr-vista-ast-1', [-84, -22, 130], [2.4, 1.7, 2.0], [0.4, 0.8, 0.2]],
+    ['sr-vista-ast-2', [-44, -26, 132], [1.6, 1.2, 1.4], [1.1, 0.3, 0.7]],
+    ['sr-vista-ast-3', [-76, 14, 134], [1.5, 1.1, 1.3], [0.2, 1.5, 0.9]],
+    ['sr-vista-ast-4', [52, -24, 132], [1.8, 1.3, 1.5], [0.6, 0.5, 1.2]],
+    ['sr-vista-ast-5', [80, 6, 134], [1.4, 1.0, 1.2], [1.4, 0.9, 0.3]],
+  ];
+
+  const asteroidMeshes: Mesh[] = [];
+  for (const [name, pos, rad, rot] of asteroidSpecs) {
+    const ast = CreateIcoSphere(
+      name,
+      { radiusX: rad[0], radiusY: rad[1], radiusZ: rad[2], flat: true, subdivisions: 1 },
+      scene,
+    );
+    ast.position.set(pos[0], pos[1], pos[2]);
+    ast.rotation.set(rot[0], rot[1], rot[2]);
+    ast.material = asteroidMat;
+    ast.infiniteDistance = true;
+    ast.isPickable = false;
+    ast.applyFog = false;
+    asteroidMeshes.push(ast);
+  }
+
   return {
-    meshes: [planet, ring, moon],
-    materials: [planetMat, ringMat, moonMat],
-    textures: [pTex, rTex, mTex],
+    meshes: [planet, corona, ring, moon, moonCorona, ...asteroidMeshes],
+    litMeshes: [planet, moon, ...asteroidMeshes],
+    materials: [planetMat, coronaMat, ringMat, moonMat, asteroidMat],
+    textures: [pTex, coronaTex, rTex, mTex],
   };
 }
 
@@ -557,7 +716,7 @@ export function applyUnifiedSceneEnvironment(
   scene.imageProcessingConfiguration.toneMappingEnabled = true;
   scene.imageProcessingConfiguration.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
   scene.imageProcessingConfiguration.exposure = 1.12;
-  scene.imageProcessingConfiguration.contrast = 1.06;
+  scene.imageProcessingConfiguration.contrast = 1.07;
 
   scene.fogMode = Scene.FOGMODE_EXP2;
   scene.fogColor = Color3.FromHexString(theme.whitelistOverrides.fogColor);
@@ -565,7 +724,7 @@ export function applyUnifiedSceneEnvironment(
 
   const environmentTexture = createSpaceReflectionCubemap(scene, theme);
   scene.environmentTexture = environmentTexture;
-  scene.environmentIntensity = 1.45;
+  scene.environmentIntensity = 1.46;
 
   const hemiLight = new HemisphericLight('sr-hemi-light', new Vector3(0.2, 1, -0.25), scene);
   hemiLight.intensity = 0.92;
@@ -574,15 +733,13 @@ export function applyUnifiedSceneEnvironment(
 
   const keyLight = new DirectionalLight('sr-key-light', new Vector3(-0.42, -1, 0.52), scene);
   keyLight.position = new Vector3(8, 18, -10);
-  keyLight.intensity = 1.55;
+  keyLight.intensity = 1.56;
   keyLight.diffuse = Color3.FromHexString('#F2FAFF');
 
   const rimLight = new DirectionalLight('sr-rim-light', new Vector3(0.62, -0.32, -0.72), scene);
   rimLight.position = new Vector3(-10, 10, 14);
-  rimLight.intensity = 0.76;
+  rimLight.intensity = 0.78;
   rimLight.diffuse = Color3.FromHexString('#B595FF');
-
-  const lights: Light[] = [hemiLight, keyLight, rimLight];
 
   const glowLayer = new GlowLayer('sr-unified-glow', scene, {
     mainTextureFixedSize: 512,
@@ -597,6 +754,31 @@ export function applyUnifiedSceneEnvironment(
   for (const vistaMesh of vista.meshes) {
     glowLayer.addExcludedMesh(vistaMesh);
   }
+
+  // 将远景天体与场景半球光隔离，改由专属星光主光与微弱紫背光塑形，呈现锐利电影感昼夜弯月明暗交界线
+  hemiLight.excludedMeshes.push(...vista.litMeshes);
+  keyLight.excludedMeshes.push(...vista.litMeshes);
+  rimLight.excludedMeshes.push(...vista.litMeshes);
+
+  const vistaSunLight = new DirectionalLight(
+    'sr-vista-sun-light',
+    new Vector3(-0.62, -0.40, 0.24),
+    scene,
+  );
+  vistaSunLight.intensity = 1.48;
+  vistaSunLight.diffuse = Color3.FromHexString('#E4F4FF');
+  vistaSunLight.includedOnlyMeshes = [...vista.litMeshes];
+
+  const vistaRimLight = new DirectionalLight(
+    'sr-vista-rim-light',
+    new Vector3(0.76, 0.24, -0.6),
+    scene,
+  );
+  vistaRimLight.intensity = 0.28;
+  vistaRimLight.diffuse = Color3.FromHexString('#8A6BFF');
+  vistaRimLight.includedOnlyMeshes = [...vista.litMeshes];
+
+  const lights: Light[] = [hemiLight, keyLight, rimLight, vistaSunLight, vistaRimLight];
 
   const setReducedMotion = (reduced: boolean) => {
     glowLayer.intensity = reduced ? 0.2 : 0.45;

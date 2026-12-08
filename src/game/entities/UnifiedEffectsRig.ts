@@ -126,17 +126,26 @@ export class UnifiedEffectsRig {
     this.scene = scene;
     this.qualityPreset = quality;
 
-    // 1. 蓝紫渐变发光拖尾纹理（使用 unlit PBRMaterial 实现真正的颜色乘法着色，避免 StandardMaterial 叠加洗白）
-    this.trailTexture = new DynamicTexture('sr-vfx-trail-tex', { width: 128, height: 32 }, scene, false);
+    // 1. 纵深能量彗尾纹理：Babylon TrailMesh 的 V 轴沿拖尾长度（y=0/v=1 贴近球尾，y=128/v=0 末端羽化消散）
+    this.trailTexture = new DynamicTexture('sr-vfx-trail-tex', { width: 64, height: 128 }, scene, false);
     const tctx = this.trailTexture.getContext();
-    const grad = tctx.createLinearGradient(0, 0, 128, 0);
-    grad.addColorStop(0.0, 'rgba(220, 245, 255, 0.82)');
-    grad.addColorStop(0.35, 'rgba(145, 196, 255, 0.46)');
-    grad.addColorStop(0.75, 'rgba(145, 101, 255, 0.18)');
+    tctx.clearRect(0, 0, 64, 128);
+    const grad = tctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0.0, 'rgba(235, 248, 255, 0.78)');
+    grad.addColorStop(0.18, 'rgba(165, 224, 255, 0.52)');
+    grad.addColorStop(0.55, 'rgba(145, 130, 255, 0.20)');
     grad.addColorStop(1.0, 'rgba(145, 101, 255, 0.0)');
-    tctx.clearRect(0, 0, 128, 32);
     tctx.fillStyle = grad;
-    tctx.fillRect(0, 0, 128, 32);
+    tctx.fillRect(0, 0, 64, 128);
+    // 叠加细腻纵向光丝增强能量流质感
+    for (const sx of [10, 24, 38, 54]) {
+      const sGrad = tctx.createLinearGradient(0, 0, 0, 110);
+      sGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.45)');
+      sGrad.addColorStop(0.5, 'rgba(190, 240, 255, 0.14)');
+      sGrad.addColorStop(1.0, 'rgba(145, 101, 255, 0.0)');
+      tctx.fillStyle = sGrad;
+      tctx.fillRect(sx, 0, 3, 110);
+    }
     this.trailTexture.hasAlpha = true;
     this.trailTexture.update(false);
 
@@ -145,7 +154,7 @@ export class UnifiedEffectsRig {
     this.trailMaterial.albedoTexture = this.trailTexture;
     this.trailMaterial.opacityTexture = this.trailTexture;
     this.trailMaterial.albedoColor = Color3.FromHexString(resolveBallSkinPreset(this.skinId).energyHex);
-    this.trailMaterial.alpha = 0.62;
+    this.trailMaterial.alpha = 0.5;
     this.trailMaterial.alphaMode = Constants.ALPHA_ADD;
     this.trailMaterial.backFaceCulling = false;
     this.trailMaterial.disableDepthWrite = true;
@@ -232,10 +241,10 @@ export class UnifiedEffectsRig {
     const profile = QUALITY_PROFILES[this.qualityPreset];
     const trailEnabled = profile.trailEnabled && !this.reducedMotion;
     const trail = new TrailMesh('sr-ball-energy-trail', anchor, this.scene, {
-      diameter: 0.34,
+      diameter: 0.21,
       length: profile.trailLength,
       segments: profile.trailLength,
-      sections: 4,
+      sections: 6,
       doNotTaper: false,
       autoStart: trailEnabled,
     });
@@ -307,7 +316,7 @@ export class UnifiedEffectsRig {
     }
     const speedRatio = Math.max(0.18, Math.min(1, horizontalSpeed / 6.5));
     const comboBoost = this.comboCount >= 10 ? 1.2 : this.comboCount >= 3 ? 1.08 : 1.0;
-    this.trailMaterial.alpha = this.reducedMotion ? 0.2 * speedRatio : 0.62 * speedRatio * comboBoost;
+    this.trailMaterial.alpha = this.reducedMotion ? 0.18 * speedRatio : 0.52 * speedRatio * comboBoost;
 
     if (this.comboHaloMesh && this.comboHaloMaterial && this.comboCount >= 3) {
       this.comboHaloMesh.setEnabled(true);
@@ -416,6 +425,22 @@ export class UnifiedEffectsRig {
         : Math.min(budget, Math.round(12 + impact * 2));
       this.collisionSystem.start();
     }
+  }
+
+  public spawnHazardBurst(position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.triggerRing(position, ART_PALETTE.danger, 0.55, 2.8, this.reducedMotion ? 0.24 : 0.42, 0.92);
+    this.spawnCollisionSparks(position, 6.0);
+  }
+
+  public spawnPortalFlash(from: Vec3, to: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.triggerRing(from, ART_PALETTE.edge, 0.65, 2.7, this.reducedMotion ? 0.22 : 0.38, 0.88);
+    this.triggerRing(to, '#B56BFF', 0.55, 2.9, this.reducedMotion ? 0.24 : 0.44, 0.9);
   }
 
   public spawnCoinBurst(position: Vec3, comboCount = this.comboCount): void {
