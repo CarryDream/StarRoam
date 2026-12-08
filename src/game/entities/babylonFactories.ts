@@ -335,8 +335,9 @@ export function createMovingPlatformEntity(
     scene,
   );
   aggregate.body.setMotionType(PhysicsMotionType.ANIMATED);
-  aggregate.body.setPrestepType(PhysicsPrestepType.ACTION);
-  aggregate.body.disablePreStep = false;
+  // 运动学平台由 update() 显式调用 setTargetTransform 驱动，必须禁用 pre-step，
+  // 避免 executeStep() 用未更新的网格旧变换覆盖目标位姿（尤其在 reset() 之后导致卡死）
+  aggregate.body.setPrestepType(PhysicsPrestepType.DISABLED);
   aggregates.push(aggregate);
 
   movingPlatformVelocities?.set(aggregate.body, [...initialKin.velocity]);
@@ -361,7 +362,7 @@ export function createMovingPlatformEntity(
     havokPlugin.setPhysicsBodyTransformation(body, collider);
     body.setLinearVelocity(Vector3.Zero());
     body.setAngularVelocity(Vector3.Zero());
-    body.setPrestepType(PhysicsPrestepType.ACTION);
+    body.setPrestepType(PhysicsPrestepType.DISABLED);
     movingPlatformVelocities?.set(body, [...kin0.velocity]);
   };
 
@@ -485,16 +486,18 @@ export function createSpinnerObstacleEntity(
     scene,
   );
   armAggregate.body.setMotionType(PhysicsMotionType.ANIMATED);
-  armAggregate.body.setPrestepType(PhysicsPrestepType.ACTION);
-  armAggregate.body.disablePreStep = false;
+  // 旋转扫杆由 update() 显式调用 setTargetTransform 驱动，必须禁用 pre-step，
+  // 否则 executeStep() 的 ACTION pre-step 会每帧用网格旧角度覆写目标角，导致重开后彻底停转
+  armAggregate.body.setPrestepType(PhysicsPrestepType.DISABLED);
   aggregates.push(armAggregate);
 
+  const pivotPos = new Vector3(px, py, pz);
   const targetQuat = new Quaternion();
 
   const update = (elapsedSec: number) => {
     const angle = config.initialAngle + config.angularSpeed * elapsedSec;
     Quaternion.RotationAxisToRef(Vector3.Up(), angle, targetQuat);
-    armAggregate.body.setTargetTransform(armCollider.position, targetQuat);
+    armAggregate.body.setTargetTransform(pivotPos, targetQuat);
   };
 
   const reset = () => {
@@ -506,7 +509,7 @@ export function createSpinnerObstacleEntity(
     havokPlugin.setPhysicsBodyTransformation(body, armCollider);
     body.setLinearVelocity(Vector3.Zero());
     body.setAngularVelocity(Vector3.Zero());
-    body.setPrestepType(PhysicsPrestepType.ACTION);
+    body.setPrestepType(PhysicsPrestepType.DISABLED);
   };
 
   return {
