@@ -113,6 +113,8 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private qualityPreset: QualityPreset = 'high';
   private reducedMotion = false;
   private ballSkinId: string = DEFAULT_BALL_SKIN_ID;
+  private ballSquashAmount = 0;
+  private currentCameraFov = CAMERA_DEFAULTS.fovRadians;
 
   private releaseEngineTracker: (() => void) | null = null;
   private releaseLoopTracker: (() => void) | null = null;
@@ -121,6 +123,9 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private readonly rayFrom = new Vector3();
   private readonly rayTo = new Vector3();
   private readonly rayResult = new PhysicsRaycastResult();
+  private readonly shadowRayFrom = new Vector3();
+  private readonly shadowRayTo = new Vector3();
+  private readonly shadowRayResult = new PhysicsRaycastResult();
   private readonly cameraRayFrom = new Vector3();
   private readonly cameraRayTo = new Vector3();
   private readonly cameraRayResult = new PhysicsRaycastResult();
@@ -326,7 +331,15 @@ export class BabylonWorldAdapter implements WorldAdapter {
       this.ballAggregate.body.getLinearVelocityToRef(this.velocityScratch);
       const speed = Math.hypot(this.velocityScratch.x, this.velocityScratch.z);
       const pos = this.ballMesh.position;
-      this.effectsRig?.syncBallPosition([pos.x, pos.y, pos.z], speed, clampedDt);
+      const ballPos: Vec3 = [pos.x, pos.y, pos.z];
+      this.effectsRig?.syncBallPosition(ballPos, speed, clampedDt);
+
+      // 向下投射实时落点圆晕与接触阴影，辅助跳跃判断落点是否在平台上
+      const shadowHit = this.castGroundShadowRay(pos);
+      this.effectsRig?.updateGroundShadow(ballPos, shadowHit.surfaceY, shadowHit.grounded);
+
+      // 纯视觉球体弹性微形变弹簧（绝不影响物理球体半径）
+      this.stepBallSquashVisual(clampedDt);
     }
 
     this.effectsRig?.update(clampedDt);
@@ -354,12 +367,36 @@ export class BabylonWorldAdapter implements WorldAdapter {
     if (this.disposed || impact < 1.0) {
       return;
     }
+    if (!this.reducedMotion) {
+      this.ballSquashAmount = -Math.min(0.16, impact * 0.024);
+    }
     const endScale = Math.min(2.05, 1.15 + impact * 0.12);
     this.effectsRig?.spawnPulseRing(
       [position[0], Math.max(0.05, position[1] - SCALE_STANDARDS.ballPhysicsRadius + 0.04), position[2]],
       ART_PALETTE.edge,
       endScale,
     );
+  }
+
+  public triggerCollisionSparks(position: Vec3, impact: number): void {
+    if (this.disposed) {
+      return;
+    }
+    if (!this.reducedMotion) {
+      this.ballSquashAmount = -Math.min(0.14, impact * 0.02);
+    }
+    this.effectsRig?.spawnCollisionSparks(position, impact);
+  }
+
+  public updateCameraSpeedFov(horizontalSpeed: number): void {
+    if (!this.camera || this.disposed) {
+      return;
+    }
+    const speedRatio = Math.max(0, Math.min(1, horizontalSpeed / DEFAULT_PLAYER_PHYSICS_CONFIG.maxGroundSpeed));
+    const maxFovBoost = this.reducedMotion ? 0 : (5 * Math.PI) / 180;
+    const targetFov = CAMERA_DEFAULTS.fovRadians + speedRatio * maxFovBoost;
+    this.currentCameraFov += (targetFov - this.currentCameraFov) * 0.12;
+    this.camera.fov = this.currentCameraFov;
   }
 
   public triggerComboVisual(count: number, _multiplier: number): void {
@@ -471,6 +508,9 @@ export class BabylonWorldAdapter implements WorldAdapter {
     body.applyImpulse(this.impulseScratch, this.ballMesh.position);
 
     if (jy > 2.5) {
+      if (!this.reducedMotion) {
+        this.ballSquashAmount = 0.13;
+      }
       this.effectsRig?.spawnPulseRing(
         [
           this.ballMesh.position.x,
@@ -761,6 +801,43 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
     this.effectsRig?.setBallSkin(this.ballSkinId);
     this.effectsRig?.attachBallEffects(spawn);
+  }
+
+  private castGroundShadowRay(pos: Vector3): { surfaceY: number | null; grounded: boolean } {
+    if (!this.havokPlugin || !this.ballAggregate || this.disposed) {
+      return { surfaceY: null, grounded: false };
+    }
+    this.shadowRayFrom.set(pos.x, pos.y, pos.z);
+    this.shadowRayTo.set(pos.x, pos.y - 12.0, pos.z);
+    this.shadowRayResult.reset(this.shadowRayFrom, this.shadowRayTo);
+    this.havokPlugin.raycast(this.shadowRayFrom, this.shadowRayTo, this.shadowRayResult, {
+      ignoreBody: this.ballAggregate.body,
+      shouldHitTriggers: false,
+    });
+    if (!this.shadowRayResult.hasHit || this.shadowRayResult.hitNormalWorld.y < GROUND_NORMAL_MIN_Y) {
+      return { surfaceY: null, grounded: false };
+    }
+    const dist = this.shadowRayResult.hitDistance;
+    return {
+      surfaceY: this.shadowRayResult.hitPointWorld.y,
+      grounded: dist <= SCALE_STANDARDS.ballPhysicsRadius + GROUND_RAY_MARGIN,
+    };
+  }
+
+  private stepBallSquashVisual(dtSec: number): void {
+    if (!this.ballVisualInstance || this.ballVisualInstance.root.isDisposed()) {
+      return;
+    }
+    if (this.reducedMotion || Math.abs(this.ballSquashAmount) < 0.002) {
+      this.ballSquashAmount = 0;
+      this.ballVisualInstance.root.scaling.set(1, 1, 1);
+      return;
+    }
+    const decay = Math.exp(-14 * dtSec);
+    this.ballSquashAmount *= decay;
+    const sy = 1 + this.ballSquashAmount;
+    const sxz = 1 - this.ballSquashAmount * 0.5;
+    this.ballVisualInstance.root.scaling.set(sxz, sy, sxz);
   }
 
   private applyQualityAndMotionSettings(): void {

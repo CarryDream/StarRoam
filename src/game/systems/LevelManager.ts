@@ -40,6 +40,7 @@ export class LevelManager {
   private deaths = 0;
   private rawScore = 0;
   private completed = false;
+  private currentProgress = 0;
 
   public constructor(initialConfigs: readonly unknown[] = []) {
     for (const raw of initialConfigs) {
@@ -153,6 +154,7 @@ export class LevelManager {
     const collectedCoins: CollectedCoinFact[] = [];
     const reachedCheckpoints: string[] = [];
     const roundedTimeMs = Math.round(elapsedMs);
+    this.currentProgress = this.computeProgress(ballPosition);
 
     // 1. 金币采集（严格按 ID 去重）
     for (const coin of level.coins) {
@@ -198,6 +200,7 @@ export class LevelManager {
     const goalDist = distance3D(ballPosition, level.goal.position);
     if (goalDist <= level.goal.radius + ballRadius) {
       this.completed = true;
+      this.currentProgress = 1;
       completion = {
         timeMs: roundedTimeMs,
         coins: this.collectedCoinIds.size,
@@ -228,6 +231,8 @@ export class LevelManager {
       rawScore: this.rawScore,
       completed: this.completed,
       spawnPosition: [...this.activeRespawnPosition],
+      progress: this.currentProgress,
+      checkpointProgresses: level.checkpoints.map((cp) => this.computeProgress(cp.position)),
     };
   }
 
@@ -239,6 +244,7 @@ export class LevelManager {
     this.deaths = 0;
     this.rawScore = 0;
     this.completed = false;
+    this.currentProgress = 0;
   }
 }
 

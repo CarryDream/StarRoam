@@ -72,27 +72,27 @@
       "id": "d-arch-start",
       "assetId": "decor-star-arch",
       "position": [0, 0, 14.2],
-      "scale": 1.0
+      "scale": 0.96
     },
     {
       "id": "d-arch-plaza",
       "assetId": "decor-star-arch",
       "position": [0, 0, 41.2],
-      "scale": 1.12
+      "scale": 1.26
     },
     {
       "id": "d-island-left-1",
       "assetId": "decor-floating-island",
-      "position": [-11.5, 0.4, 16],
+      "position": [-11.8, -1.6, 18.5],
       "rotation": [0, 0.45, 0],
-      "scale": 1.15
+      "scale": 1.08
     },
     {
       "id": "d-island-right-1",
       "assetId": "decor-floating-island",
-      "position": [12.8, 1.2, 27],
+      "position": [11.6, 0.7, 26.5],
       "rotation": [0, -0.8, 0],
-      "scale": 1.25
+      "scale": 1.18
     },
     {
       "id": "d-island-left-2",
@@ -125,16 +125,16 @@
     {
       "id": "d-crystal-left-1",
       "assetId": "decor-crystal-cluster",
-      "position": [-6.2, -1.1, 9.5],
+      "position": [-5.5, -0.8, 9.8],
       "rotation": [0, 0.3, 0],
-      "scale": 0.95
+      "scale": 0.92
     },
     {
       "id": "d-crystal-right-1",
       "assetId": "decor-crystal-cluster",
-      "position": [6.4, -1.0, 13.0],
+      "position": [5.7, -0.7, 13.0],
       "rotation": [0, -0.5, 0],
-      "scale": 0.9
+      "scale": 0.88
     },
     {
       "id": "d-crystal-left-2",

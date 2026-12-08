@@ -1,13 +1,22 @@
-import type { AudioSettings, Locale } from '@/game/contracts';
+import {
+  BALL_SKIN_PRESETS,
+  type AudioSettings,
+  type Locale,
+  type QualityPreset,
+} from '@/game/contracts';
 
 export interface AudioSettingsPanelProps {
   open: boolean;
   audioSettings: AudioSettings;
+  qualityPreset: QualityPreset;
+  ballSkinId: string;
   screenShakeEnabled: boolean;
   hapticsEnabled: boolean;
   hapticsSupported: boolean;
   locale: Locale;
   onUpdateAudio: (partial: Partial<AudioSettings>) => void;
+  onSelectQuality: (preset: QualityPreset) => void;
+  onSelectBallSkin: (skinId: string) => void;
   onToggleScreenShake: () => void;
   onToggleHaptics: () => void;
   onToggleLocale: () => void;
@@ -22,6 +31,12 @@ interface VolumeSliderRowProps {
   disabled?: boolean;
   onChange: (next: number) => void;
 }
+
+const QUALITY_OPTIONS: ReadonlyArray<{ id: QualityPreset; label: string }> = [
+  { id: 'low', label: '低画质' },
+  { id: 'medium', label: '中画质' },
+  { id: 'high', label: '高画质' },
+];
 
 function VolumeSliderRow({ id, label, value, disabled, onChange }: VolumeSliderRowProps) {
   const pct = Math.round(value * 100);
@@ -46,16 +61,20 @@ function VolumeSliderRow({ id, label, value, disabled, onChange }: VolumeSliderR
 }
 
 /**
- * 音画与情绪反馈设置抽屉（四路音量、静音、语音开关、镜头震动、触屏震动、中英切换）
+ * 统一音画与个性化设置抽屉（6 款皮肤色卡、三档画质、四路音量、静音/语音/震屏/触屏/双语切换）
  */
 export function AudioSettingsPanel({
   open,
   audioSettings,
+  qualityPreset,
+  ballSkinId,
   screenShakeEnabled,
   hapticsEnabled,
   hapticsSupported,
   locale,
   onUpdateAudio,
+  onSelectQuality,
+  onSelectBallSkin,
   onToggleScreenShake,
   onToggleHaptics,
   onToggleLocale,
@@ -73,7 +92,7 @@ export function AudioSettingsPanel({
       aria-label="音效与反馈设置"
     >
       <div className="sr-settings-header">
-        <span className="sr-settings-title">音效与情绪反馈</span>
+        <span className="sr-settings-title">音画与情绪设置</span>
         <button
           type="button"
           className="sr-toggle-btn"
@@ -85,6 +104,52 @@ export function AudioSettingsPanel({
         >
           收起
         </button>
+      </div>
+
+      <div className="sr-settings-section">
+        <span className="sr-settings-subtitle">能量球皮肤（统一 GLB 实时切换）</span>
+        <div className="sr-skin-grid">
+          {BALL_SKIN_PRESETS.map((skin) => (
+            <button
+              key={skin.id}
+              type="button"
+              className={`sr-skin-card ${ballSkinId === skin.id ? 'sr-skin-card-active' : ''}`}
+              data-testid={`skin-option-${skin.id}`}
+              aria-pressed={ballSkinId === skin.id}
+              onClick={() => {
+                onInteraction();
+                onSelectBallSkin(skin.id);
+              }}
+            >
+              <span
+                className="sr-skin-swatch"
+                style={{ backgroundColor: skin.energyHex }}
+                aria-hidden="true"
+              />
+              <span>{skin.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="sr-settings-section">
+        <span className="sr-settings-subtitle">画面品质预设</span>
+        <div className="sr-quality-segmented">
+          {QUALITY_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className={`sr-toggle-btn ${qualityPreset === opt.id ? 'sr-toggle-btn-active' : ''}`}
+              aria-pressed={qualityPreset === opt.id}
+              onClick={() => {
+                onInteraction();
+                onSelectQuality(opt.id);
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="sr-settings-sliders">

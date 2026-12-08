@@ -85,6 +85,7 @@ export class GameEngine {
   private previousVelocityY = 0;
   private respawnCount = 0;
   private lastHorizontalSpeed = 0;
+  private lastCollisionEventMs = -1000;
   private respawnMode: RespawnMode = 'auto';
   private qualityPreset: QualityPreset = 'high';
   private reducedMotion = false;
@@ -395,6 +396,7 @@ export class GameEngine {
     this.clock.reset();
     this.respawnCount = 0;
     this.lastHorizontalSpeed = 0;
+    this.lastCollisionEventMs = -1000;
     this.playerController.reset();
     this.inputSystem.clear();
     this.resetLandingTracker();
@@ -414,11 +416,13 @@ export class GameEngine {
     );
     this.effectManager.resetComboState();
     this.emotionManager.resetForLevel(false);
+    this.audioManager.setRollingState(0, false);
     this.cameraController.setShakeOffset([0, 0, 0]);
     this.world.resetEntities();
     this.clock.reset();
     this.respawnCount = 0;
     this.lastHorizontalSpeed = 0;
+    this.lastCollisionEventMs = -1000;
     this.playerController.reset();
     this.inputSystem.clear();
     this.resetLandingTracker();
@@ -605,6 +609,11 @@ export class GameEngine {
 
     this.world.updateLevelEntities?.(this.clock.getElapsedMs() / 1000);
 
+    const expectedVx =
+      ballBefore.linearVelocity[0] + stepResult.impulse[0] / this.playerController.config.mass;
+    const expectedVz =
+      ballBefore.linearVelocity[2] + stepResult.impulse[2] / this.playerController.config.mass;
+
     this.world.stepPhysics(fixedStepSec);
     this.checkLandingTransition();
 
@@ -613,6 +622,22 @@ export class GameEngine {
       ballAfter.linearVelocity[0],
       ballAfter.linearVelocity[2],
     );
+
+    // 真实旋转障碍/硬碰壁速度突变检测 -> 触发撞击火花、碰撞金属声与轻震屏
+    const shockDelta = Math.hypot(
+      ballAfter.linearVelocity[0] - expectedVx,
+      ballAfter.linearVelocity[2] - expectedVz,
+    );
+    const nowElapsedMs = this.clock.getElapsedMs();
+    if (shockDelta >= 2.8 && nowElapsedMs - this.lastCollisionEventMs >= 280) {
+      this.lastCollisionEventMs = nowElapsedMs;
+      const impact = Number(shockDelta.toFixed(3));
+      this.world.triggerCollisionSparks?.(ballAfter.position, impact);
+      this.events.emit('player:collision', {
+        impact,
+        position: [...ballAfter.position],
+      });
+    }
 
     const evalResult = this.levelManager.evaluateStep(
       ballAfter.position,
@@ -659,6 +684,8 @@ export class GameEngine {
       this.world.castCameraRay ? (from, to) => this.world.castCameraRay!(from, to) : undefined,
     );
     this.world.setCameraPose?.(cameraPose);
+    this.world.updateCameraSpeedFov?.(this.lastHorizontalSpeed);
+    this.audioManager.setRollingState(this.lastHorizontalSpeed, ballAfter.grounded);
   }
 
   private checkLandingTransition(): void {

@@ -210,10 +210,15 @@ describe('P6 EmotionManager, Bilingual Message Pool & EffectManager', () => {
       .map((s) => s.options?.pitchRate ?? 1);
     expect(coinPitches[2]).toBeGreaterThan(coinPitches[0]!);
 
-    // 重着陆触发镜头微震
+    // 重着陆与障碍撞击触发镜头微震与碰撞金属音
     events.emit('player:land', { impact: 5.2 });
     const shakeOffset = effect.stepShake(0.016);
     expect(Math.hypot(shakeOffset[0], shakeOffset[1])).toBeGreaterThan(0);
+
+    events.emit('player:collision', { impact: 4.5, position: [0, 0.5, 48] });
+    expect(backend.playedSfx.some((s) => s.id === 'collision')).toBe(true);
+    const collisionShake = effect.stepShake(0.016);
+    expect(Math.hypot(collisionShake[0], collisionShake[1])).toBeGreaterThan(0);
 
     // 关闭震屏或开启减少动态效果后震动立刻归零
     effect.setScreenShakeEnabled(false);

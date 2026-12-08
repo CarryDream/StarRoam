@@ -48,6 +48,7 @@ interface AppState {
   errorMessage: string | null;
   levelProgress: LevelProgressSnapshot | null;
   scoreHud: ScoreHudSnapshot;
+  scoreGainSeq: number;
   robotMessage: RobotMessage | null;
   respawnMode: RespawnMode;
   landingCount: number;
@@ -95,6 +96,7 @@ export const useAppStore = create<AppState>((set) => ({
   errorMessage: null,
   levelProgress: null,
   scoreHud: INITIAL_SCORE_HUD,
+  scoreGainSeq: 0,
   robotMessage: null,
   respawnMode: 'auto',
   landingCount: 0,
@@ -125,7 +127,8 @@ export const useAppStore = create<AppState>((set) => ({
         state.levelProgress?.activeCheckpointId === snapshot.levelProgress?.activeCheckpointId &&
         state.levelProgress?.deaths === snapshot.levelProgress?.deaths &&
         state.levelProgress?.rawScore === snapshot.levelProgress?.rawScore &&
-        state.levelProgress?.completed === snapshot.levelProgress?.completed;
+        state.levelProgress?.completed === snapshot.levelProgress?.completed &&
+        state.levelProgress?.progress === snapshot.levelProgress?.progress;
 
       const sameScore =
         state.scoreHud.score === snapshot.scoreHud.score &&
@@ -155,6 +158,9 @@ export const useAppStore = create<AppState>((set) => ({
         return state;
       }
 
+      const gained = snapshot.scoreHud.score > state.scoreHud.score && snapshot.scoreHud.lastGain > 0;
+      const resetScore = snapshot.scoreHud.score === 0 && state.scoreHud.score > 0;
+
       return {
         phase: snapshot.phase,
         levelId: snapshot.levelId,
@@ -162,6 +168,7 @@ export const useAppStore = create<AppState>((set) => ({
         errorMessage: snapshot.errorMessage,
         levelProgress: snapshot.levelProgress,
         scoreHud: snapshot.scoreHud,
+        scoreGainSeq: resetScore ? 0 : gained ? state.scoreGainSeq + 1 : state.scoreGainSeq,
         robotMessage: nextRobot,
       };
     }),

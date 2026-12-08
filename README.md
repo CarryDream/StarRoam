@@ -2,7 +2,7 @@
 
 浏览器端第三人称 3D 太空滚球闯关游戏。玩家控制能量球在悬浮模块化轨道上收集金币、避开机关、跨越平台并抵达传送门。
 
-> 当前进度：**P6 音效与情绪**（已实现原创 Web Audio API 合成音频后端 `WebAudioBackend` 与 `AudioManager`、四路音量 `master/music/sfx/voice` 与全局静音、首次用户交互解锁 `AudioContext`、切后台暂停、金币连击升调并封顶、同类并发限制与语音压低背景音乐；实现优先级调度与冷却防刷屏的 `EmotionManager`、36 条中英双语情绪文案池、视听/可关闭镜头微震/可选触屏震动编排器 `EffectManager` 与 `HapticsController`，以及机器人向导轻量气泡 `RobotGuideToast` 与音画设置抽屉 `AudioSettingsPanel`；通过 63 项单元测试与 11 项真实 Chromium E2E 验收；扩充五关与新机关将于 P7 实施）。详见 [docs/PROGRESS.md](docs/PROGRESS.md)。
+> 当前进度：**P6.5 综合体验与性能打磨**（已完成 P0–P6 全链路及 P7 前专项优化：单行精简 HUD 顶栏、含检查点刻度的实时赛道进度条、得分飘字与一站式音画皮肤设置抽屉；实时球体地面接触阴影与空中落点定位环、无畸变 3D 远景行星、漂浮星尘、纯视觉弹性形变与速度动态 FOV；下落手感增强、真实水平撞击火花/音效/微震联动；四小节宇宙和弦配乐与地面滚速低鸣；`AssetShowcasePage` 懒加载与 Vite 8 Rolldown 长效缓存分包，业务入口降至 `172.4 kB / gzip 50.6 kB`；12 项核心 GLB 全量 `approved`，通过 63 项单元测试与 11 项真实 Chromium E2E 验收；扩充五关与新机关将于 P7 实施）。详见 [docs/PROGRESS.md](docs/PROGRESS.md)。
 
 ## 核心规范与设计入口
 

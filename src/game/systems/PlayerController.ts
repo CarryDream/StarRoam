@@ -149,6 +149,10 @@ export class PlayerController {
       jumped = true;
     } else if (vy < -this.config.maxFallSpeed) {
       impulseY = (-this.config.maxFallSpeed - vy) * this.config.mass;
+    } else if (!ground.grounded && vy < -0.15) {
+      // 下落阶段轻度重力增强（约 1.19x），减少空中发飘并保持起跳高度与跨距稳定
+      const nextVy = Math.max(-this.config.maxFallSpeed, vy - 1.85 * fixedStepSec);
+      impulseY = (nextVy - vy) * this.config.mass;
     }
 
     const impulseX = (nextVx - vx) * this.config.mass;

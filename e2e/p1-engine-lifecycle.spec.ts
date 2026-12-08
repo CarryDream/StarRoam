@@ -96,6 +96,8 @@ test.describe('P1 Engine & Havok Physics Lifecycle', () => {
   test('repeats exit and enter engine 10 times with no duplicate loops or listener leaks', async ({
     page,
   }) => {
+    // 10 次完整 WebGL + PBR GLB + Havok 重建在 CPU SwiftShader 下需预留充裕预算
+    test.setTimeout(60_000);
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 

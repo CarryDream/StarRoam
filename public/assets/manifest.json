@@ -46,8 +46,8 @@
       "styleVersion": "1.0.0",
       "theme": "shared",
       "dimensions": [
-        4.03,
-        0.5375,
+        4.06,
+        0.608,
         4
       ],
       "pivot": [
@@ -66,7 +66,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:a109d8fb84623683f0a0ca452d9507c03cbf6052453264f9914ad2a501d342a4",
+      "checksum": "sha256:ec62e4ce201badbce5270abc920d7d098046583f9608773c2972989b4f426184",
       "triangleBudget": 1000,
       "triangles": 760,
       "blendSource": "public/assets/blend/track-straight-4m.blend",
@@ -100,7 +100,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:cee6f9b3cb0d8ebf44001f82889ab9909479dc90fdabc0546a88973d7d7dc871",
+      "checksum": "sha256:b780b98c2b00f41919e805b127852a078924acdf61880539f6f79cd08da27e66",
       "triangleBudget": 1000,
       "triangles": 276,
       "blendSource": "public/assets/blend/platform-ramp-4m.blend",
@@ -134,7 +134,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:6355d6467b80f3b9bc8d9709bff5eb8b2b36f41fb389a3c58a15633e05fd5b2d",
+      "checksum": "sha256:b69bcce2eaf4c1f325ab04125f6a7e571a4af6bca315c116643e98c1ee00f04a",
       "triangleBudget": 1000,
       "triangles": 376,
       "blendSource": "public/assets/blend/platform-moving-4m.blend",
@@ -148,9 +148,9 @@
       "styleVersion": "1.0.0",
       "theme": "shared",
       "dimensions": [
-        0.752,
-        0.752,
-        0.17
+        0.762,
+        0.7504,
+        0.155
       ],
       "pivot": [
         0,
@@ -168,9 +168,9 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:da236046fd0c71c0410ac2f403ec2701d72fb4d644dbf90f9ec90bb51dbf73b5",
+      "checksum": "sha256:9f3dd87082ee45ac767c88b02d5f3ca9b935f728c703b86ce1638f66eedd97ba",
       "triangleBudget": 500,
-      "triangles": 448,
+      "triangles": 492,
       "blendSource": "public/assets/blend/coin-star.blend",
       "notes": "统一金色星球收集币，锁定奖励语义色 #FFD35A，所有正式关卡复用同一 GLB。"
     },
@@ -202,7 +202,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:714f74cdf0d5c081023cfc366cae968a0e92722dd072bdd5c305d0638f34e015",
+      "checksum": "sha256:df9bd7598d66b9721ce591b923dbab0ccc802e9921bae9e4f8c65194b3f66469",
       "triangleBudget": 1000,
       "triangles": 788,
       "blendSource": "public/assets/blend/obstacle-spinner.blend",
@@ -236,7 +236,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:98ab22b197054c8da628ab78b5db7c83ff912cd0c4bba0dda257189316b8b050",
+      "checksum": "sha256:9b88172ce722d04906f5c20766692c7ca4900edc0827b02ab087813aff5d1333",
       "triangleBudget": 1000,
       "triangles": 424,
       "blendSource": "public/assets/blend/obstacle-laser-gate.blend",
@@ -250,8 +250,8 @@
       "styleVersion": "1.0.0",
       "theme": "shared",
       "dimensions": [
-        2.48,
-        2.07,
+        2.5,
+        1.86,
         2.36
       ],
       "pivot": [
@@ -270,7 +270,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:a5fad156e9d4093419f36757289188c3d3ec9116aba000a1f8d3faff42e43714",
+      "checksum": "sha256:2d9b9a9d52d08dfa0b54c4769ebedbf8724c0d16dcb6bedf336a5816e7754bba",
       "triangleBudget": 1000,
       "triangles": 982,
       "blendSource": "public/assets/blend/checkpoint-beacon.blend",
@@ -304,7 +304,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:3362051e7565fd3e08b54a80afdc86a80838118dd01d8800983729bec4cbe42c",
+      "checksum": "sha256:b355cfc3a47129f51dae2e7b88fc2064fc7a2e683c39c5247c25270498e063b6",
       "triangleBudget": 2000,
       "triangles": 1656,
       "blendSource": "public/assets/blend/portal-goal.blend",
@@ -318,9 +318,9 @@
       "styleVersion": "1.0.0",
       "theme": "orbit",
       "dimensions": [
-        2.1138,
-        2.6452,
-        2.0269
+        2.2378,
+        2.6551,
+        2.2114
       ],
       "pivot": [
         0,
@@ -338,7 +338,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:d6eceea323c56b0788afa0ea3848450c86d11a58c82e0c56f13cf8e2d3fac203",
+      "checksum": "sha256:934042651b30d7049edecdbe564699731d9838d85d4bb14358ac5ea72e512984",
       "triangleBudget": 1500,
       "triangles": 234,
       "blendSource": "public/assets/blend/decor-crystal-cluster.blend",
@@ -352,9 +352,9 @@
       "styleVersion": "1.0.0",
       "theme": "orbit",
       "dimensions": [
-        5.4793,
-        5.9283,
-        5.4294
+        7.5669,
+        6.5347,
+        5.9666
       ],
       "pivot": [
         0,
@@ -372,9 +372,9 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:2c4daf603ceac2a8cb83bc11ba3d7cfcb8fbe8965c87bc7e20436ebad7143981",
+      "checksum": "sha256:74cc0960388b055663c82f5d59852540451ac3e1afa7bd2afc960c961feaea04",
       "triangleBudget": 2500,
-      "triangles": 170,
+      "triangles": 424,
       "blendSource": "public/assets/blend/decor-floating-island.blend",
       "notes": "统一纯视觉浮空岩岛远景装饰，collisionProfile=none，用于营造深空层次。"
     },
@@ -386,9 +386,9 @@
       "styleVersion": "1.0.0",
       "theme": "orbit",
       "dimensions": [
-        8.18,
-        5.455,
-        1.1
+        6.78,
+        4.59,
+        1.02
       ],
       "pivot": [
         0,
@@ -406,9 +406,9 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:e99afe9d9dcd4b1ce8b443a23b8657202e6be014b3779413154feb64b042495c",
+      "checksum": "sha256:fa1eb01c853ea376a73ca38f441f5b39f6df9cc6f9a4728956ec76d0a2f381f2",
       "triangleBudget": 2000,
-      "triangles": 1188,
+      "triangles": 1540,
       "blendSource": "public/assets/blend/decor-star-arch.blend",
       "notes": "统一纯视觉星环拱门跨道装饰，净宽 >6.4m 净高 >4.4m，不阻挡通行与跟随相机。"
     }

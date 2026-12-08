@@ -28,5 +28,8 @@ export default defineConfig({
     url: E2E_BASE_URL,
     reuseExistingServer: false,
     timeout: 60_000,
+    env: {
+      STARROAM_DISABLE_HMR: '1',
+    },
   },
 });

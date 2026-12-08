@@ -159,6 +159,18 @@ export class EffectManager {
     );
 
     this.unsubscribers.push(
+      this.events.on('player:collision', ({ impact }) => {
+        const volumeScale = Math.max(0.45, Math.min(1.0, impact / 6.0));
+        this.audio.playSfx('collision', { volumeScale });
+        this.triggerShake(
+          Math.min(0.2, 0.09 + impact * 0.015),
+          160,
+        );
+        this.haptics.pulse(Math.min(35, Math.round(14 + impact * 2.5)));
+      }),
+    );
+
+    this.unsubscribers.push(
       this.events.on('player:failed', ({ reason }) => {
         this.audio.playSfx(reason === 'hazard' ? 'collision' : 'fail');
         this.triggerShake(

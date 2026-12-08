@@ -135,6 +135,7 @@ export interface AudioBackend {
   setChannelGains(gains: { master: number; music: number; sfx: number; voice: number }): void;
   setMusicPlaying(playing: boolean): void;
   setMusicDuckFactor(factor: number): void;
+  setRollingSpeed?(speedRatio: number, grounded: boolean): void;
   playSynthSfx(id: SoundEffectId, options?: AudioPlayOptions): number;
   playVoiceChirp(mood: RobotMood, durationMs?: number): number;
   dispose(): void;

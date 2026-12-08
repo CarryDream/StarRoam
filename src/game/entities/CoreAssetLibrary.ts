@@ -77,9 +77,9 @@ function tuneUnifiedContainerMaterials(assetId: CoreAssetId, container: AssetCon
     if (assetId === CORE_ASSET_IDS.ballCore) {
       if (name.includes('mat_ball_glass_shell')) {
         mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
-        mat.alpha = 0.22;
+        mat.alpha = 0.2;
         mat.metallic = 0.04;
-        mat.roughness = 0.05;
+        mat.roughness = 0.04;
         mat.indexOfRefraction = 1.48;
         mat.backFaceCulling = true;
         mat.needDepthPrePass = false;
@@ -88,7 +88,7 @@ function tuneUnifiedContainerMaterials(assetId: CoreAssetId, container: AssetCon
         mat.emissiveIntensity = 0.14;
         mat.clearCoat.isEnabled = true;
         mat.clearCoat.intensity = 1.0;
-        mat.clearCoat.roughness = 0.04;
+        mat.clearCoat.roughness = 0.03;
         mat.clearCoat.indexOfRefraction = 1.52;
       } else if (name.includes('mat_ball_armor')) {
         // 显式使用 ALPHATEST 镂空装甲窗，避免与外层透明玻璃球发生同心半透明深度排序冲突
@@ -96,48 +96,56 @@ function tuneUnifiedContainerMaterials(assetId: CoreAssetId, container: AssetCon
         mat.alphaCutOff = 0.48;
         mat.useAlphaFromAlbedoTexture = true;
         mat.backFaceCulling = false;
-        mat.metallic = 0.86;
-        mat.roughness = 0.34;
-        mat.emissiveIntensity = 1.25;
+        mat.metallic = 0.88;
+        mat.roughness = 0.3;
+        mat.emissiveIntensity = 1.18;
         mat.clearCoat.isEnabled = true;
-        mat.clearCoat.intensity = 0.6;
-        mat.clearCoat.roughness = 0.12;
+        mat.clearCoat.intensity = 0.65;
+        mat.clearCoat.roughness = 0.1;
       } else if (name.includes('mat_ball_honeycomb')) {
         mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST;
         mat.alphaCutOff = 0.42;
         mat.useAlphaFromAlbedoTexture = true;
         mat.backFaceCulling = false;
         mat.metallic = 0.44;
-        mat.roughness = 0.40;
-        mat.emissiveIntensity = 1.18;
+        mat.roughness = 0.38;
+        mat.emissiveIntensity = 1.15;
       } else if (name.includes('mat_ball_core')) {
         mat.transparencyMode = PBRMaterial.PBRMATERIAL_OPAQUE;
-        mat.emissiveIntensity = 1.55;
-      } else if (name.includes('mat_ball_bezel_glow')) {
         mat.emissiveIntensity = 1.45;
+      } else if (name.includes('mat_ball_bezel_glow')) {
+        mat.emissiveIntensity = 1.35;
       }
       continue;
     }
 
-    if (name.includes('portal_vortex') || name.includes('cp_holo')) {
+    if (name.includes('portal_vortex')) {
       mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
       mat.backFaceCulling = false;
       mat.needDepthPrePass = false;
-      mat.emissiveIntensity = 1.65;
+      mat.emissiveIntensity = 1.18;
+    } else if (name.includes('cp_holo')) {
+      mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+      mat.backFaceCulling = false;
+      mat.needDepthPrePass = false;
+      mat.emissiveIntensity = 1.35;
     } else if (name.includes('coin_planet_emblem')) {
       mat.backFaceCulling = false;
-      mat.emissiveIntensity = 1.65;
+      mat.emissiveIntensity = 1.28;
     } else if (name.includes('danger') || name.includes('beam')) {
-      mat.emissiveIntensity = 1.85;
+      mat.emissiveIntensity = 1.55;
     } else if (name.includes('coin_gold')) {
       mat.metallic = 0.88;
-      mat.roughness = 0.35;
-      mat.emissiveIntensity = 0.35;
-    } else if (name.includes('crystal')) {
+      mat.roughness = 0.28;
+      mat.emissiveIntensity = 0.44;
       mat.clearCoat.isEnabled = true;
-      mat.clearCoat.intensity = 0.75;
+      mat.clearCoat.intensity = 0.55;
       mat.clearCoat.roughness = 0.1;
-      mat.emissiveIntensity = 1.35;
+    } else if (name.includes('crystal') || name.includes('energy_vein')) {
+      mat.clearCoat.isEnabled = true;
+      mat.clearCoat.intensity = 0.88;
+      mat.clearCoat.roughness = 0.08;
+      mat.emissiveIntensity = 0.92;
     }
   }
 

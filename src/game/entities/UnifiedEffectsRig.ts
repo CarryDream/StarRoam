@@ -5,6 +5,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TrailMesh } from '@babylonjs/core/Meshes/trailMesh';
@@ -54,6 +55,35 @@ function createSoftSparkTexture(scene: Scene): DynamicTexture {
   return tex;
 }
 
+function createContactShadowTexture(scene: Scene): DynamicTexture {
+  const size = 128;
+  const tex = new DynamicTexture('sr-vfx-shadow-tex', { width: size, height: size }, scene, false);
+  const ctx = tex.getContext();
+  const half = size / 2;
+  ctx.clearRect(0, 0, size, size);
+
+  // 柔和深空接触暗影核心
+  const shadowGrad = ctx.createRadialGradient(half, half, 6, half, half, half * 0.82);
+  shadowGrad.addColorStop(0.0, 'rgba(4, 8, 22, 0.72)');
+  shadowGrad.addColorStop(0.55, 'rgba(8, 13, 32, 0.36)');
+  shadowGrad.addColorStop(1.0, 'rgba(8, 13, 32, 0.0)');
+  ctx.fillStyle = shadowGrad;
+  ctx.beginPath();
+  ctx.arc(half, half, half * 0.82, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 外缘克制青蓝落点定位环（跳跃滞空时清晰指示球体正下方落点）
+  ctx.strokeStyle = 'rgba(57, 223, 255, 0.58)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(half, half, half * 0.84, 0, Math.PI * 2);
+  ctx.stroke();
+
+  tex.hasAlpha = true;
+  tex.update(false);
+  return tex;
+}
+
 /**
  * 统一核心视觉特效配置（参考 05_effects_robot/霓虹科幻特效素材图鉴.png）：
  * - 非旋转独立锚点驱动 TrailMesh，避免球体滚动时能量拖尾螺旋扭曲，并随皮肤色与连击倍率实时呼应
@@ -67,17 +97,24 @@ export class UnifiedEffectsRig {
   private readonly pillarTexture: DynamicTexture;
   private readonly pillarMaterial: PBRMaterial;
   private readonly sparkTexture: DynamicTexture;
+  private readonly shadowTexture: DynamicTexture;
+  private readonly shadowMaterial: PBRMaterial;
   private readonly ringPool: TransientRingEffect[] = [];
   private readonly activePillars: CheckpointPillarEffect[] = [];
 
   private trailAnchor: TransformNode | null = null;
   private trailMesh: TrailMesh | null = null;
+  private contactShadowMesh: Mesh | null = null;
   private comboHaloMesh: Mesh | null = null;
   private comboHaloMaterial: StandardMaterial | null = null;
   private coinBurstEmitter: TransformNode | null = null;
   private coinBurstSystem: ParticleSystem | null = null;
+  private collisionEmitter: TransformNode | null = null;
+  private collisionSystem: ParticleSystem | null = null;
   private celebrationEmitter: TransformNode | null = null;
   private celebrationSystem: ParticleSystem | null = null;
+  private ambientDustEmitter: TransformNode | null = null;
+  private ambientDustSystem: ParticleSystem | null = null;
 
   private qualityPreset: QualityPreset = 'high';
   private reducedMotion = false;
@@ -166,8 +203,18 @@ export class UnifiedEffectsRig {
       });
     }
 
-    // 4. 池化金币与通关火花粒子系统（纯程序化纹理，0 外部网络请求）
+    // 4. 池化金币、撞击火花、通关与环境星尘粒子系统（纯程序化纹理，0 外部网络请求）
     this.sparkTexture = createSoftSparkTexture(scene);
+    this.shadowTexture = createContactShadowTexture(scene);
+    this.shadowMaterial = new PBRMaterial('sr-vfx-shadow-mat', scene);
+    this.shadowMaterial.unlit = true;
+    this.shadowMaterial.albedoTexture = this.shadowTexture;
+    this.shadowMaterial.opacityTexture = this.shadowTexture;
+    this.shadowMaterial.albedoColor = Color3.White();
+    this.shadowMaterial.alpha = 0.86;
+    this.shadowMaterial.backFaceCulling = false;
+    this.shadowMaterial.disableDepthWrite = true;
+
     this.buildPooledParticles();
   }
 
@@ -216,6 +263,36 @@ export class UnifiedEffectsRig {
     halo.position.set(0, -0.26, 0);
     halo.setEnabled(false);
     this.comboHaloMesh = halo;
+
+    // 球体正下方实时接触投影圆晕与跳跃落点定位环
+    const shadow = CreateDisc('sr-ball-contact-shadow', { radius: 0.62, tessellation: 24 }, this.scene);
+    shadow.rotation.x = Math.PI / 2;
+    shadow.position.set(initialPosition[0], Math.max(0.03, initialPosition[1] - 0.44), initialPosition[2]);
+    shadow.material = this.shadowMaterial;
+    shadow.isPickable = false;
+    this.contactShadowMesh = shadow;
+  }
+
+  public updateGroundShadow(ballPos: Vec3, surfaceY: number | null, grounded: boolean): void {
+    if (this.disposed || !this.contactShadowMesh || this.contactShadowMesh.isDisposed()) {
+      return;
+    }
+    if (surfaceY === null) {
+      this.contactShadowMesh.setEnabled(false);
+      return;
+    }
+    const heightAbove = Math.max(0, ballPos[1] - 0.45 - surfaceY);
+    if (heightAbove > 10) {
+      this.contactShadowMesh.setEnabled(false);
+      return;
+    }
+    this.contactShadowMesh.setEnabled(true);
+    this.contactShadowMesh.position.set(ballPos[0], surfaceY + 0.025, ballPos[2]);
+    const scale = grounded ? 0.92 : Math.max(0.52, 1.05 - heightAbove * 0.09);
+    this.contactShadowMesh.scaling.set(scale, scale, scale);
+    this.shadowMaterial.alpha = grounded
+      ? 0.72
+      : Math.max(0.28, 0.88 - heightAbove * 0.09);
   }
 
   public syncBallPosition(position: Vec3, horizontalSpeed: number, dtSec: number): void {
@@ -224,6 +301,9 @@ export class UnifiedEffectsRig {
     }
     if (this.trailAnchor && !this.trailAnchor.isDisposed()) {
       this.trailAnchor.position.set(position[0], position[1], position[2]);
+    }
+    if (this.ambientDustEmitter && !this.ambientDustEmitter.isDisposed()) {
+      this.ambientDustEmitter.position.set(position[0], position[1] + 2.2, position[2] + 8.5);
     }
     const speedRatio = Math.max(0.18, Math.min(1, horizontalSpeed / 6.5));
     const comboBoost = this.comboCount >= 10 ? 1.2 : this.comboCount >= 3 ? 1.08 : 1.0;
@@ -274,6 +354,12 @@ export class UnifiedEffectsRig {
       this.comboHaloMaterial.dispose(false, true);
       this.comboHaloMaterial = null;
     }
+    if (this.contactShadowMesh) {
+      if (!this.contactShadowMesh.isDisposed()) {
+        this.contactShadowMesh.dispose(false, false);
+      }
+      this.contactShadowMesh = null;
+    }
     if (this.trailAnchor) {
       if (!this.trailAnchor.isDisposed()) {
         this.trailAnchor.dispose(false, false);
@@ -311,6 +397,25 @@ export class UnifiedEffectsRig {
   public setReducedMotion(reduced: boolean): void {
     this.reducedMotion = reduced;
     this.syncTrailState();
+    this.syncAmbientDustState();
+  }
+
+  public spawnCollisionSparks(position: Vec3, impact = 3.5): void {
+    if (this.disposed) {
+      return;
+    }
+    if (!this.reducedMotion) {
+      const endScale = Math.min(2.4, 1.2 + impact * 0.14);
+      this.triggerRing(position, ART_PALETTE.danger, 0.42, endScale, 0.28, 0.88);
+    }
+    if (this.collisionEmitter && this.collisionSystem) {
+      this.collisionEmitter.position.set(position[0], position[1], position[2]);
+      const budget = QUALITY_PROFILES[this.qualityPreset].particleBudget;
+      this.collisionSystem.manualEmitCount = this.reducedMotion
+        ? Math.min(6, budget)
+        : Math.min(budget, Math.round(12 + impact * 2));
+      this.collisionSystem.start();
+    }
   }
 
   public spawnCoinBurst(position: Vec3, comboCount = this.comboCount): void {
@@ -470,7 +575,24 @@ export class UnifiedEffectsRig {
     this.trailTexture.dispose();
     this.pillarMaterial.dispose(false, true);
     this.pillarTexture.dispose();
+    this.shadowMaterial.dispose(false, true);
+    this.shadowTexture.dispose();
     this.sparkTexture.dispose();
+  }
+
+  private syncAmbientDustState(): void {
+    if (!this.ambientDustSystem) {
+      return;
+    }
+    const shouldEmit = !this.disposed && !this.reducedMotion && this.qualityPreset !== 'low';
+    if (shouldEmit) {
+      this.ambientDustSystem.emitRate = this.qualityPreset === 'high' ? 14 : 8;
+      if (!this.ambientDustSystem.isStarted()) {
+        this.ambientDustSystem.start();
+      }
+    } else {
+      this.ambientDustSystem.emitRate = 0;
+    }
   }
 
   private syncTrailState(): void {
@@ -508,6 +630,25 @@ export class UnifiedEffectsRig {
     coinSys.emitRate = 0;
     coinSys.blendMode = ParticleSystem.BLENDMODE_ADD;
 
+    const collisionEmitter = new TransformNode('sr-vfx-collision-emitter', this.scene);
+    const collisionSys = new ParticleSystem('sr-vfx-collision-sparks', capacity, this.scene);
+    collisionSys.particleTexture = this.sparkTexture;
+    collisionSys.emitter = collisionEmitter as unknown as Vector3;
+    collisionSys.minSize = 0.08;
+    collisionSys.maxSize = 0.2;
+    collisionSys.minLifeTime = 0.16;
+    collisionSys.maxLifeTime = 0.34;
+    collisionSys.minEmitPower = 2.6;
+    collisionSys.maxEmitPower = 5.4;
+    collisionSys.direction1 = new Vector3(-1.4, 0.4, -1.4);
+    collisionSys.direction2 = new Vector3(1.4, 2.0, 1.4);
+    collisionSys.gravity = new Vector3(0, -8.5, 0);
+    collisionSys.color1 = Color4.FromHexString(`${ART_PALETTE.danger}FF`);
+    collisionSys.color2 = Color4.FromHexString(`${ART_PALETTE.reward}FF`);
+    collisionSys.colorDead = new Color4(1, 0.27, 0.42, 0);
+    collisionSys.emitRate = 0;
+    collisionSys.blendMode = ParticleSystem.BLENDMODE_ADD;
+
     const celebEmitter = new TransformNode('sr-vfx-goal-emitter', this.scene);
     const celebSys = new ParticleSystem('sr-vfx-goal-celebration', capacity, this.scene);
     celebSys.particleTexture = this.sparkTexture;
@@ -527,10 +668,37 @@ export class UnifiedEffectsRig {
     celebSys.emitRate = 0;
     celebSys.blendMode = ParticleSystem.BLENDMODE_ADD;
 
+    const dustCapacity = this.qualityPreset === 'high' ? 48 : this.qualityPreset === 'medium' ? 28 : 8;
+    const dustEmitter = new TransformNode('sr-vfx-dust-emitter', this.scene);
+    dustEmitter.position.set(0, 3, 12);
+    const dustSys = new ParticleSystem('sr-vfx-ambient-dust', dustCapacity, this.scene);
+    dustSys.particleTexture = this.sparkTexture;
+    dustSys.emitter = dustEmitter as unknown as Vector3;
+    dustSys.minEmitBox = new Vector3(-14, -2.5, -14);
+    dustSys.maxEmitBox = new Vector3(14, 6.5, 22);
+    dustSys.minSize = 0.07;
+    dustSys.maxSize = 0.16;
+    dustSys.minLifeTime = 2.8;
+    dustSys.maxLifeTime = 4.6;
+    dustSys.minEmitPower = 0.15;
+    dustSys.maxEmitPower = 0.45;
+    dustSys.direction1 = new Vector3(-0.3, 0.15, -0.3);
+    dustSys.direction2 = new Vector3(0.3, 0.55, 0.3);
+    dustSys.gravity = new Vector3(0, 0, 0);
+    dustSys.color1 = Color4.FromHexString('#39DFFF70');
+    dustSys.color2 = Color4.FromHexString('#9165FF70');
+    dustSys.colorDead = new Color4(0.22, 0.87, 1, 0);
+    dustSys.blendMode = ParticleSystem.BLENDMODE_ADD;
+
     this.coinBurstEmitter = coinEmitter;
     this.coinBurstSystem = coinSys;
+    this.collisionEmitter = collisionEmitter;
+    this.collisionSystem = collisionSys;
     this.celebrationEmitter = celebEmitter;
     this.celebrationSystem = celebSys;
+    this.ambientDustEmitter = dustEmitter;
+    this.ambientDustSystem = dustSys;
+    this.syncAmbientDustState();
   }
 
   private disposePooledParticles(): void {
@@ -541,12 +709,26 @@ export class UnifiedEffectsRig {
     }
     this.coinBurstEmitter = null;
 
+    this.collisionSystem?.dispose(false);
+    this.collisionSystem = null;
+    if (this.collisionEmitter && !this.collisionEmitter.isDisposed()) {
+      this.collisionEmitter.dispose(false, false);
+    }
+    this.collisionEmitter = null;
+
     this.celebrationSystem?.dispose(false);
     this.celebrationSystem = null;
     if (this.celebrationEmitter && !this.celebrationEmitter.isDisposed()) {
       this.celebrationEmitter.dispose(false, false);
     }
     this.celebrationEmitter = null;
+
+    this.ambientDustSystem?.dispose(false);
+    this.ambientDustSystem = null;
+    if (this.ambientDustEmitter && !this.ambientDustEmitter.isDisposed()) {
+      this.ambientDustEmitter.dispose(false, false);
+    }
+    this.ambientDustEmitter = null;
   }
 
   private triggerRing(

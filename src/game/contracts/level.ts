@@ -207,6 +207,8 @@ export interface LevelProgressSnapshot {
   rawScore: number;
   completed: boolean;
   spawnPosition: Vec3;
+  progress?: number;
+  checkpointProgresses?: number[];
 }
 
 export class LevelValidationError extends Error {

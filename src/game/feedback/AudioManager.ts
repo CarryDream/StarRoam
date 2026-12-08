@@ -135,6 +135,9 @@ export class AudioManager {
         partial.voiceEnabled !== undefined ? partial.voiceEnabled : this.settings.voiceEnabled,
     };
     this.syncChannelGains();
+    if (this.settings.muted) {
+      this.backend.setRollingSpeed?.(0, false);
+    }
     this.syncMusicState();
   }
 
@@ -144,6 +147,9 @@ export class AudioManager {
     }
     this.backgroundPaused = hidden;
     this.backend.setSuspended(hidden);
+    if (hidden) {
+      this.backend.setRollingSpeed?.(0, false);
+    }
     this.syncMusicState();
   }
 
@@ -152,7 +158,25 @@ export class AudioManager {
       return;
     }
     this.gameplayActive = active;
+    if (!active) {
+      this.backend.setRollingSpeed?.(0, false);
+    }
     this.syncMusicState();
+  }
+
+  public setRollingState(horizontalSpeed: number, grounded: boolean): void {
+    if (
+      this.disposed ||
+      !this.backend.isUnlocked() ||
+      this.backgroundPaused ||
+      !this.gameplayActive ||
+      this.settings.muted
+    ) {
+      this.backend.setRollingSpeed?.(0, false);
+      return;
+    }
+    const ratio = Math.max(0, Math.min(1, horizontalSpeed / 7));
+    this.backend.setRollingSpeed?.(ratio, grounded);
   }
 
   public computeCoinPitchRate(comboCount: number): number {

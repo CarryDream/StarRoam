@@ -9,7 +9,17 @@ interface WebkitAudioWindow extends Window {
   webkitAudioContext?: typeof AudioContext;
 }
 
-const AMBIENT_NOTES_HZ = [130.81, 196.0, 246.94, 293.66, 220.0, 329.63, 261.63, 196.0] as const;
+// 四小节星际和弦进行：Am9 -> Fmaj7 -> Cmaj7 -> G6（温暖深空电子氛围）
+const AMBIENT_CHORD_PROGRESSION: ReadonlyArray<readonly [number, number, number, number]> = [
+  [110.0, 164.81, 246.94, 329.63], // Am9
+  [110.0, 164.81, 261.63, 392.0],  // Am7
+  [87.31, 130.81, 220.0, 329.63],  // Fmaj7
+  [87.31, 130.81, 261.63, 329.63], // Fmaj7 (upper)
+  [130.81, 196.0, 246.94, 329.63], // Cmaj7
+  [130.81, 196.0, 293.66, 392.0],  // Cadd9
+  [98.0, 146.83, 246.94, 329.63],  // G6
+  [98.0, 146.83, 220.0, 293.66],   // Gsus2
+];
 
 /**
  * 原创 Web Audio API 合成音频后端（零外部音频 404 请求）：
@@ -24,6 +34,9 @@ export class WebAudioBackend implements AudioBackend {
   private musicDuckGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private voiceGain: GainNode | null = null;
+  private rollingOsc: OscillatorNode | null = null;
+  private rollingFilter: BiquadFilterNode | null = null;
+  private rollingGain: GainNode | null = null;
 
   private unlocked = false;
   private suspended = false;
@@ -57,12 +70,29 @@ export class WebAudioBackend implements AudioBackend {
         voice.connect(master);
         master.connect(ctx.destination);
 
+        // 连续低频球体滚动能量共鸣（默认静音，随地面滚速平滑呼吸）
+        const rollingOsc = ctx.createOscillator();
+        const rollingFilter = ctx.createBiquadFilter();
+        const rollingGain = ctx.createGain();
+        rollingOsc.type = 'triangle';
+        rollingOsc.frequency.setValueAtTime(84, ctx.currentTime);
+        rollingFilter.type = 'lowpass';
+        rollingFilter.frequency.setValueAtTime(210, ctx.currentTime);
+        rollingGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        rollingOsc.connect(rollingFilter);
+        rollingFilter.connect(rollingGain);
+        rollingGain.connect(sfx);
+        rollingOsc.start();
+
         this.ctx = ctx;
         this.masterGain = master;
         this.musicGain = music;
         this.musicDuckGain = musicDuck;
         this.sfxGain = sfx;
         this.voiceGain = voice;
+        this.rollingOsc = rollingOsc;
+        this.rollingFilter = rollingFilter;
+        this.rollingGain = rollingGain;
         this.applyGains();
       } catch {
         return false;
@@ -126,6 +156,22 @@ export class WebAudioBackend implements AudioBackend {
       this.musicDuckGain.gain.cancelScheduledValues(now);
       this.musicDuckGain.gain.setTargetAtTime(this.musicDuckFactor, now, 0.04);
     }
+  }
+
+  public setRollingSpeed(speedRatio: number, grounded: boolean): void {
+    if (!this.ctx || !this.rollingOsc || !this.rollingFilter || !this.rollingGain || this.disposed) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const clamped = Math.max(0, Math.min(1, speedRatio));
+    const active = this.unlocked && !this.suspended && grounded && clamped > 0.08 && this.gains.master > 0.001 && this.gains.sfx > 0.001;
+    const targetGain = active ? 0.008 + clamped * 0.052 : 0.0001;
+    const targetHz = 82 + clamped * 76;
+    const targetCutoff = 180 + clamped * 260;
+
+    this.rollingGain.gain.setTargetAtTime(targetGain, now, 0.06);
+    this.rollingOsc.frequency.setTargetAtTime(targetHz, now, 0.08);
+    this.rollingFilter.frequency.setTargetAtTime(targetCutoff, now, 0.08);
   }
 
   public playSynthSfx(id: SoundEffectId, options: AudioPlayOptions = {}): number {
@@ -283,6 +329,16 @@ export class WebAudioBackend implements AudioBackend {
     }
     this.disposed = true;
     this.stopMusicTimer();
+    if (this.rollingOsc) {
+      try {
+        this.rollingOsc.stop();
+      } catch {
+        // 已停止忽略
+      }
+      this.rollingOsc = null;
+      this.rollingFilter = null;
+      this.rollingGain = null;
+    }
     if (this.ctx) {
       const ctx = this.ctx;
       this.ctx = null;
@@ -353,12 +409,19 @@ export class WebAudioBackend implements AudioBackend {
     if (!this.ctx || !this.musicGain || this.suspended || !this.musicPlaying || this.disposed) {
       return;
     }
-    const rootHz = AMBIENT_NOTES_HZ[this.musicStepIndex % AMBIENT_NOTES_HZ.length] ?? 196.0;
+    const chord =
+      AMBIENT_CHORD_PROGRESSION[this.musicStepIndex % AMBIENT_CHORD_PROGRESSION.length] ??
+      AMBIENT_CHORD_PROGRESSION[0]!;
+    const [rootHz, fifthHz, upperHz, shimmerHz] = chord;
     this.musicStepIndex += 1;
     const t0 = this.ctx.currentTime;
-    // 柔和低通深空五度和声垫音，不抢占主音效与人耳中高频
-    this.scheduleTone(this.musicGain, 'sine', rootHz, rootHz * 1.002, t0, 1.35, 0.12, 720);
-    this.scheduleTone(this.musicGain, 'triangle', rootHz * 1.5, rootHz * 1.5, t0 + 0.08, 1.15, 0.055, 900);
+    // 温暖低通深空和弦垫音 + 轻量星光分解音，层次更丰富且绝不刺耳
+    this.scheduleTone(this.musicGain, 'sine', rootHz, rootHz * 1.002, t0, 1.38, 0.11, 620);
+    this.scheduleTone(this.musicGain, 'triangle', fifthHz, fifthHz, t0 + 0.06, 1.24, 0.05, 820);
+    this.scheduleTone(this.musicGain, 'sine', upperHz, upperHz, t0 + 0.34, 0.82, 0.042, 1100);
+    if (this.musicStepIndex % 2 === 1) {
+      this.scheduleTone(this.musicGain, 'triangle', shimmerHz, shimmerHz, t0 + 0.68, 0.56, 0.028, 1400);
+    }
   }
 
   private scheduleChord(

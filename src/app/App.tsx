@@ -1,8 +1,13 @@
-import { useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { ErrorBoundary } from '@/app/components/ErrorBoundary';
-import { AssetShowcasePage } from '@/app/pages/AssetShowcasePage';
 import { GamePage, type GamePageProps } from '@/app/pages/GamePage';
 import type { AssetShowcasePreset } from '@/game/core';
+
+const LazyAssetShowcasePage = lazy(() =>
+  import('@/app/pages/AssetShowcasePage').then((mod) => ({
+    default: mod.AssetShowcasePage,
+  })),
+);
 
 function readShowcasePreset(): AssetShowcasePreset | null {
   if (typeof window === 'undefined') {
@@ -44,11 +49,23 @@ export function App(props: GamePageProps = {}) {
   return (
     <ErrorBoundary>
       {showcasePreset ? (
-        <AssetShowcasePage
-          preset={showcasePreset}
-          onChangePreset={(next) => handleSelectShowcase(next)}
-          onExit={() => handleSelectShowcase(null)}
-        />
+        <Suspense
+          fallback={
+            <main className="sr-viewport">
+              <div className="sr-hud-layer">
+                <section className="sr-center-card sr-compact-card">
+                  <h1 className="sr-card-title">正在按需加载核心资产展台…</h1>
+                </section>
+              </div>
+            </main>
+          }
+        >
+          <LazyAssetShowcasePage
+            preset={showcasePreset}
+            onChangePreset={(next) => handleSelectShowcase(next)}
+            onExit={() => handleSelectShowcase(null)}
+          />
+        </Suspense>
       ) : (
         <GamePage {...props} onOpenShowcase={() => handleSelectShowcase('board')} />
       )}

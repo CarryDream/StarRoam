@@ -4,6 +4,7 @@ import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import type { Light } from '@babylonjs/core/Lights/light';
 import { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
+import { FresnelParameters } from '@babylonjs/core/Materials/fresnelParameters';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
@@ -11,6 +12,7 @@ import { RawCubeTexture } from '@babylonjs/core/Materials/Textures/rawCubeTextur
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
@@ -75,7 +77,7 @@ export function resolveUnifiedThemePreset(themeId = 'orbit'): UnifiedThemePreset
 
 /**
  * 确定性程序化深空工作室反射立方体贴图（IBL）：
- * 为球体光滑透明玻璃外壳、抛光金属装甲带与金色收集币提供真实星光/蓝紫高光反射，零外链依赖。
+ * 提升金属装甲斜面、轨道钢甲、金色星球币与球体光滑透明玻璃外壳的环境反射亮度，避免金属表面陷入纯黑。
  */
 function createSpaceReflectionCubemap(scene: Scene, theme: UnifiedThemePreset): RawCubeTexture {
   const size = 64;
@@ -114,43 +116,54 @@ function createSpaceReflectionCubemap(scene: Scene, theme: UnifiedThemePreset): 
         const ny = dy / len;
         const nz = dz / len;
 
-        const horizonBand = Math.exp(-((ny - 0.14) ** 2) / (2 * 0.24 * 0.24));
-        const keySoftbox = Math.max(0, nx * -0.4 + ny * 0.8 + nz * -0.45) ** 6;
-        const rimSoftbox = Math.max(0, nx * 0.72 + ny * 0.35 + nz * 0.58) ** 5;
-        const cyanSide = Math.max(0, nx * -0.7 + ny * 0.25 + nz * 0.65) ** 4;
+        const horizonBand = Math.exp(-((ny - 0.12) ** 2) / (2 * 0.28 * 0.28));
+        const keyBroad = Math.max(0, nx * -0.35 + ny * 0.82 + nz * -0.45) ** 3;
+        const keySpec = Math.max(0, nx * -0.35 + ny * 0.82 + nz * -0.45) ** 16;
+        const rimViolet = Math.max(0, nx * 0.72 + ny * 0.30 + nz * 0.62) ** 4;
+        const rimCyan = Math.max(0, nx * -0.72 + ny * 0.24 + nz * 0.65) ** 4;
         const topSky = Math.max(0, ny);
+        const underBounce = Math.max(0, -ny) * 0.18;
 
         const r = Math.min(
           1,
           Math.max(
             0,
-            deep.r * 1.45 +
-              violet.r * (0.42 * horizonBand + 0.55 * rimSoftbox) +
-              cyan.r * (0.28 * horizonBand + 0.75 * cyanSide) +
-              0.95 * keySoftbox +
-              0.16 * topSky,
+            0.11 +
+              deep.r * 1.65 +
+              violet.r * (0.48 * horizonBand + 0.62 * rimViolet) +
+              cyan.r * (0.30 * horizonBand + 0.68 * rimCyan) +
+              0.52 * keyBroad +
+              0.85 * keySpec +
+              0.24 * topSky +
+              0.10 * underBounce,
           ),
         );
         const g = Math.min(
           1,
           Math.max(
             0,
-            deep.g * 1.5 +
-              violet.g * (0.36 * horizonBand + 0.45 * rimSoftbox) +
-              cyan.g * (0.45 * horizonBand + 0.85 * cyanSide) +
-              0.98 * keySoftbox +
-              0.22 * topSky,
+            0.16 +
+              deep.g * 1.75 +
+              violet.g * (0.40 * horizonBand + 0.50 * rimViolet) +
+              cyan.g * (0.50 * horizonBand + 0.86 * rimCyan) +
+              0.58 * keyBroad +
+              0.92 * keySpec +
+              0.30 * topSky +
+              0.15 * underBounce,
           ),
         );
         const b = Math.min(
           1,
           Math.max(
             0,
-            deep.b * 1.7 +
-              violet.b * (0.55 * horizonBand + 0.7 * rimSoftbox) +
-              cyan.b * (0.52 * horizonBand + 0.92 * cyanSide) +
-              1.05 * keySoftbox +
-              0.34 * topSky,
+            0.28 +
+              deep.b * 1.95 +
+              violet.b * (0.62 * horizonBand + 0.78 * rimViolet) +
+              cyan.b * (0.58 * horizonBand + 0.96 * rimCyan) +
+              0.66 * keyBroad +
+              1.0 * keySpec +
+              0.44 * topSky +
+              0.28 * underBounce,
           ),
         );
 
@@ -179,7 +192,7 @@ function createSpaceReflectionCubemap(scene: Scene, theme: UnifiedThemePreset): 
 }
 
 /**
- * 统一深空蓝紫星云穹顶与远景星环行星（呼应星球漫游蓝紫科幻素材总览）
+ * 统一深空蓝紫银河星云穹顶（层次化星尘云带 + 锐利微点星海，不含粗糙 2D 扁平行星与巨大十字星）
  */
 function createUnifiedSpaceSkybox(
   scene: Scene,
@@ -191,110 +204,98 @@ function createUnifiedSpaceSkybox(
   const ctx = tex.getContext();
 
   const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-  bgGrad.addColorStop(0.0, theme.whitelistOverrides.skyColors[0]);
-  bgGrad.addColorStop(0.42, theme.whitelistOverrides.skyColors[1]);
-  bgGrad.addColorStop(0.66, theme.whitelistOverrides.skyColors[2]);
-  bgGrad.addColorStop(1.0, theme.whitelistOverrides.skyColors[0]);
+  bgGrad.addColorStop(0.0, '#040818');
+  bgGrad.addColorStop(0.32, theme.whitelistOverrides.skyColors[0]);
+  bgGrad.addColorStop(0.54, '#131D46');
+  bgGrad.addColorStop(0.72, '#1C1747');
+  bgGrad.addColorStop(1.0, '#040818');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, w, h);
 
-  const nebulaBlobs: Array<[number, number, number, string]> = [
-    [w * 0.25, h * 0.34, 480, 'rgba(145, 101, 255, 0.30)'],
-    [w * 0.44, h * 0.28, 440, 'rgba(57, 223, 255, 0.22)'],
-    [w * 0.62, h * 0.40, 520, 'rgba(165, 92, 255, 0.26)'],
-    [w * 0.78, h * 0.32, 400, 'rgba(57, 223, 255, 0.20)'],
-    [w * 0.14, h * 0.50, 420, 'rgba(110, 74, 224, 0.22)'],
-    [w * 0.52, h * 0.52, 460, 'rgba(38, 92, 188, 0.24)'],
-  ];
-  for (const [cx, cy, rad, col] of nebulaBlobs) {
-    const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, rad);
-    g.addColorStop(0, col);
-    g.addColorStop(1, 'rgba(8, 13, 32, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 远景巨型紫色星环行星（对准第三人称俯视视野前方左上方天际）
-  const px = w * 0.21;
-  const py = h * 0.52;
-  const pr = 92;
-  const planetGrad = ctx.createRadialGradient(px - 36, py - 36, 12, px, py, pr);
-  planetGrad.addColorStop(0, '#9E85E6');
-  planetGrad.addColorStop(0.55, '#4A3984');
-  planetGrad.addColorStop(1, '#141534');
-  ctx.fillStyle = planetGrad;
-  ctx.beginPath();
-  ctx.arc(px, py, pr, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.save();
-  ctx.translate(px, py);
-  ctx.rotate(-0.26);
-  ctx.save();
-  ctx.scale(1.9, 0.42);
-  ctx.strokeStyle = 'rgba(168, 216, 255, 0.52)';
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.arc(0, 0, pr, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-  ctx.save();
-  ctx.scale(2.15, 0.48);
-  ctx.strokeStyle = 'rgba(145, 101, 255, 0.38)';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.arc(0, 0, pr, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-  ctx.restore();
-
-  // 右上远景青蓝小星球
-  const p2x = w * 0.68;
-  const p2y = h * 0.53;
-  const p2r = 44;
-  const p2Grad = ctx.createRadialGradient(p2x - 16, p2y - 16, 6, p2x, p2y, p2r);
-  p2Grad.addColorStop(0, '#72E6FF');
-  p2Grad.addColorStop(0.6, '#284C8F');
-  p2Grad.addColorStop(1, '#0F1836');
-  ctx.fillStyle = p2Grad;
-  ctx.beginPath();
-  ctx.arc(p2x, p2y, p2r, 0, Math.PI * 2);
-  ctx.fill();
-
-  let seed = 1337;
+  let seed = 202607;
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
 
-  for (let i = 0; i < 780; i += 1) {
+  // 斜向银河主星云带（多层低不透明度有机星尘叠绘，营造深邃宇宙层次）
+  const nebulaPalette = [
+    [34, 86, 186],
+    [98, 56, 198],
+    [136, 74, 232],
+    [38, 168, 224],
+    [68, 44, 152],
+  ] as const;
+
+  for (let i = 0; i < 42; i += 1) {
+    const t = i / 42;
+    const cx = (t * 1.04 + (nextRand() - 0.5) * 0.08) * w;
+    const bandY = h * (0.48 + 0.14 * Math.sin(t * Math.PI * 2 + 0.6));
+    const cy = bandY + (nextRand() - 0.5) * h * 0.28;
+    const rx = 140 + nextRand() * 300;
+    const ry = rx * (0.42 + nextRand() * 0.34);
+    const col = nebulaPalette[i % nebulaPalette.length]!;
+    const alpha = 0.055 + nextRand() * 0.095;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.28 + (nextRand() - 0.5) * 0.45);
+    ctx.scale(1, ry / rx);
+    const g = ctx.createRadialGradient(0, 0, rx * 0.05, 0, 0, rx);
+    g.addColorStop(0, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${alpha.toFixed(3)})`);
+    g.addColorStop(0.55, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${(alpha * 0.35).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(6, 10, 28, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 1,450 颗锐利精细微点繁星（沿银河带自然聚密，避免巨大模糊 + 字星）
+  for (let i = 0; i < 1450; i += 1) {
     const sx = nextRand() * w;
-    const sy = nextRand() * h;
-    const radius = nextRand() > 0.94 ? 2.0 : nextRand() > 0.72 ? 1.2 : 0.8;
-    const alpha = 0.38 + nextRand() * 0.62;
+    const alongBand = nextRand() < 0.45;
+    const sy = alongBand
+      ? Math.max(
+          8,
+          Math.min(
+            h - 8,
+            h * (0.48 + 0.14 * Math.sin((sx / w) * Math.PI * 2 + 0.6)) +
+              (nextRand() + nextRand() - 1) * h * 0.22,
+          ),
+        )
+      : nextRand() * h;
+
+    const sizeRoll = nextRand();
+    const radius = sizeRoll > 0.982 ? 1.45 : sizeRoll > 0.88 ? 0.95 : 0.58;
+    const alpha = 0.32 + nextRand() * 0.66;
     const tintRoll = nextRand();
+
+    if (sizeRoll > 0.982) {
+      const halo = ctx.createRadialGradient(sx, sy, 0.5, sx, sy, 5.2);
+      halo.addColorStop(
+        0,
+        tintRoll > 0.5
+          ? `rgba(170, 236, 255, ${(alpha * 0.42).toFixed(2)})`
+          : `rgba(218, 198, 255, ${(alpha * 0.38).toFixed(2)})`,
+      );
+      halo.addColorStop(1, 'rgba(10, 18, 48, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.fillStyle =
-      tintRoll > 0.78
-        ? `rgba(110, 232, 255, ${alpha.toFixed(2)})`
-        : tintRoll > 0.58
-          ? `rgba(195, 165, 255, ${alpha.toFixed(2)})`
-          : `rgba(235, 245, 255, ${alpha.toFixed(2)})`;
+      tintRoll > 0.8
+        ? `rgba(130, 234, 255, ${alpha.toFixed(2)})`
+        : tintRoll > 0.62
+          ? `rgba(202, 178, 255, ${alpha.toFixed(2)})`
+          : `rgba(240, 246, 255, ${alpha.toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(sx, sy, radius, 0, Math.PI * 2);
     ctx.fill();
-
-    if (radius > 1.7 && nextRand() > 0.5) {
-      ctx.strokeStyle = `rgba(190, 240, 255, ${(alpha * 0.55).toFixed(2)})`;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(sx - 8, sy);
-      ctx.lineTo(sx + 8, sy);
-      ctx.moveTo(sx, sy - 8);
-      ctx.lineTo(sx, sy + 8);
-      ctx.stroke();
-    }
   }
 
   tex.update(false);
@@ -312,7 +313,7 @@ function createUnifiedSpaceSkybox(
 
   const skySphere = CreateSphere(
     'sr-space-skybox',
-    { diameter: 240, segments: 24, sideOrientation: Mesh.BACKSIDE },
+    { diameter: 420, segments: 24, sideOrientation: Mesh.BACKSIDE },
     scene,
   );
   skySphere.material = skyMat;
@@ -324,6 +325,228 @@ function createUnifiedSpaceSkybox(
   return { mesh: skySphere, material: skyMat, texture: tex };
 }
 
+/**
+ * 远景真实 3D 受光巨型星环气态行星与冰蓝伴星：
+ * - 开启真实 3D 光照（disableLighting = false）+ Fresnel 大气边缘辉光，呈现自然昼夜弯月明暗
+ * - 开启行星球体深度写入（disableDepthWrite = false），使半透明精细多环带自动被行星背面遮挡、自然穿行于正面
+ */
+function createCosmicVistaPlanets(scene: Scene): {
+  meshes: Mesh[];
+  materials: StandardMaterial[];
+  textures: DynamicTexture[];
+} {
+  // 1. 气态巨行星等距柱状大气云带贴图（512x256，细腻柔和云纹 + 极冠加深，无粗糙色条）
+  const pw = 512;
+  const ph = 256;
+  const pTex = new DynamicTexture('sr-vista-planet-tex', { width: pw, height: ph }, scene, false);
+  const pctx = pTex.getContext();
+  const pImg = pctx.getImageData(0, 0, pw, ph);
+  const pData = pImg.data;
+
+  for (let y = 0; y < ph; y += 1) {
+    const v = y / (ph - 1);
+    const lat = (v - 0.5) * Math.PI;
+    const polarDark = Math.cos(lat) ** 0.55;
+
+    for (let x = 0; x < pw; x += 1) {
+      const u = x / pw;
+      const lon = u * Math.PI * 2;
+      const turb =
+        0.018 * Math.sin(lon * 2 + v * 10.5) +
+        0.011 * Math.cos(lon * 4 - v * 17.0) +
+        0.006 * Math.sin(lon * 6 + v * 28.0);
+      const bandCoord = (v + turb) * Math.PI;
+
+      const belt1 = 0.5 + 0.5 * Math.sin(bandCoord * 6.0);
+      const belt2 = 0.5 + 0.5 * Math.cos(bandCoord * 13.0 + 1.1);
+      const fine = 0.5 + 0.5 * Math.sin(bandCoord * 25.0 + Math.cos(lon * 2) * 0.7);
+      const mix = belt1 * 0.56 + belt2 * 0.29 + fine * 0.15;
+
+      // 柔和风暴涡眼微点缀
+      const stormD = Math.hypot((u - 0.38) * 3.8, (v - 0.58) * 7.2);
+      const storm = Math.exp(-(stormD * stormD) * 2.2) * 0.18;
+
+      const r = Math.min(255, Math.round((46 + mix * 108 + storm * 90) * (0.45 + 0.55 * polarDark)));
+      const g = Math.min(255, Math.round((48 + mix * 94 + storm * 120) * (0.45 + 0.55 * polarDark)));
+      const b = Math.min(255, Math.round((118 + mix * 116 + storm * 85) * (0.52 + 0.48 * polarDark)));
+
+      const idx = (y * pw + x) * 4;
+      pData[idx] = r;
+      pData[idx + 1] = g;
+      pData[idx + 2] = b;
+      pData[idx + 3] = 255;
+    }
+  }
+  pctx.putImageData(pImg, 0, 0);
+  pTex.update(false);
+
+  const planetMat = new StandardMaterial('sr-vista-planet-mat', scene);
+  planetMat.diffuseTexture = pTex;
+  planetMat.specularColor = new Color3(0.05, 0.07, 0.12);
+  planetMat.specularPower = 24;
+  planetMat.ambientColor = new Color3(0.08, 0.1, 0.2);
+  planetMat.emissiveColor = new Color3(0.06, 0.06, 0.15);
+  planetMat.emissiveFresnelParameters = new FresnelParameters();
+  planetMat.emissiveFresnelParameters.bias = 0.22;
+  planetMat.emissiveFresnelParameters.power = 3.2;
+  planetMat.emissiveFresnelParameters.leftColor = Color3.FromHexString('#7AD6FF');
+  planetMat.emissiveFresnelParameters.rightColor = Color3.Black();
+  planetMat.fogEnabled = false;
+  planetMat.disableDepthWrite = false;
+
+  const planetPos = new Vector3(-68, -6, 142);
+  const planet = CreateSphere('sr-vista-ringed-planet', { diameter: 25, segments: 32 }, scene);
+  planet.position.copyFrom(planetPos);
+  planet.rotation.set(0.18, 0.65, -0.26);
+  planet.material = planetMat;
+  planet.infiniteDistance = true;
+  planet.isPickable = false;
+  planet.applyFog = false;
+
+  // 2. 高精度多环带星环纹理（512x512，细腻冰尘同心细纹 + 清晰卡西尼暗缝 + 行星本影遮蔽）
+  const rSize = 512;
+  const rTex = new DynamicTexture('sr-vista-ring-tex', { width: rSize, height: rSize }, scene, false);
+  const rctx = rTex.getContext();
+  const rImg = rctx.getImageData(0, 0, rSize, rSize);
+  const rData = rImg.data;
+  const half = rSize * 0.5;
+
+  for (let y = 0; y < rSize; y += 1) {
+    const dy = (y - half) / half;
+    for (let x = 0; x < rSize; x += 1) {
+      const dx = (x - half) / half;
+      const dist = Math.hypot(dx, dy);
+      const idx = (y * rSize + x) * 4;
+
+      if (dist < 0.52 || dist > 0.985) {
+        rData[idx] = 0;
+        rData[idx + 1] = 0;
+        rData[idx + 2] = 0;
+        rData[idx + 3] = 0;
+        continue;
+      }
+
+      const t = (dist - 0.52) / (0.985 - 0.52);
+      const innerFade = Math.min(1, t / 0.12);
+      const outerFade = Math.min(1, (1 - t) / 0.14);
+      const cassiniGap = 1.0 - 0.88 * Math.exp(-(((t - 0.58) / 0.042) ** 2));
+      const innerGap = 1.0 - 0.45 * Math.exp(-(((t - 0.24) / 0.022) ** 2));
+      const ringlets =
+        0.58 +
+        0.24 * Math.sin(t * 78.0) +
+        0.14 * Math.cos(t * 165.0) +
+        0.08 * Math.sin(t * 310.0);
+
+      const angle = Math.atan2(dy, dx);
+      const eclipseShade = 1.0 - 0.58 * Math.exp(-(((angle + 2.35) / 0.55) ** 2));
+
+      const density = Math.max(
+        0,
+        Math.min(1, innerFade * outerFade * cassiniGap * innerGap * ringlets * 0.72),
+      );
+      const shade = eclipseShade * (0.78 + 0.22 * ringlets);
+      const cyanMix = 1.0 - t * 0.65;
+
+      rData[idx] = Math.min(255, Math.round((135 + 45 * (1 - cyanMix)) * shade));
+      rData[idx + 1] = Math.min(255, Math.round((152 + 65 * cyanMix) * shade));
+      rData[idx + 2] = Math.min(255, Math.round((238 + 16 * cyanMix) * shade));
+      rData[idx + 3] = Math.min(255, Math.round(density * 255));
+    }
+  }
+  rctx.putImageData(rImg, 0, 0);
+  rTex.hasAlpha = true;
+  rTex.update(false);
+
+  const ringMat = new StandardMaterial('sr-vista-ring-mat', scene);
+  ringMat.disableLighting = true;
+  ringMat.diffuseColor = Color3.Black();
+  ringMat.specularColor = Color3.Black();
+  ringMat.emissiveColor = Color3.Black();
+  ringMat.emissiveTexture = rTex;
+  ringMat.opacityTexture = rTex;
+  ringMat.alpha = 0.88;
+  ringMat.backFaceCulling = false;
+  ringMat.fogEnabled = false;
+  ringMat.disableDepthWrite = true;
+
+  const ring = CreateDisc('sr-vista-planet-ring', { radius: 27, tessellation: 48 }, scene);
+  ring.position.copyFrom(planetPos);
+  ring.rotation.set(Math.PI * 0.38, 0.14, -0.28);
+  ring.material = ringMat;
+  ring.infiniteDistance = true;
+  ring.isPickable = false;
+  ring.applyFog = false;
+
+  // 3. 右上远景真实 3D 受光冰蓝伴星（柔和冰月海与陨坑斑驳纹理 + 冷青大气边缘辉光）
+  const mw = 256;
+  const mh = 128;
+  const mTex = new DynamicTexture('sr-vista-moon-tex', { width: mw, height: mh }, scene, false);
+  const mctx = mTex.getContext();
+  const mImg = mctx.getImageData(0, 0, mw, mh);
+  const mData = mImg.data;
+  const craters: Array<[number, number, number, number]> = [
+    [0.24, 0.42, 0.12, -0.22],
+    [0.52, 0.56, 0.16, -0.18],
+    [0.68, 0.36, 0.10, -0.20],
+    [0.36, 0.66, 0.09, -0.15],
+    [0.78, 0.62, 0.13, -0.16],
+    [0.14, 0.58, 0.08, 0.14],
+    [0.44, 0.30, 0.11, 0.12],
+  ];
+  for (let y = 0; y < mh; y += 1) {
+    const v = y / (mh - 1);
+    const lat = (v - 0.5) * Math.PI;
+    const polarCap = 0.72 + 0.28 * Math.cos(lat);
+    for (let x = 0; x < mw; x += 1) {
+      const u = x / mw;
+      let maria =
+        0.52 +
+        0.10 * Math.sin(u * Math.PI * 2 + 0.7) * Math.cos(v * Math.PI * 3) +
+        0.07 * Math.cos(u * Math.PI * 4 - 1.2) * Math.sin(v * Math.PI * 5);
+      for (const [cu, cv, cr, delta] of craters) {
+        const du = Math.min(Math.abs(u - cu), 1 - Math.abs(u - cu));
+        const d = Math.hypot(du * 1.4, v - cv) / cr;
+        if (d < 1.35) {
+          maria += delta * Math.exp(-(d * d) * 2.4);
+        }
+      }
+      const n = Math.max(0.18, Math.min(0.92, maria * polarCap));
+      const idx = (y * mw + x) * 4;
+      mData[idx] = Math.round(54 + n * 76);
+      mData[idx + 1] = Math.round(104 + n * 102);
+      mData[idx + 2] = Math.round(166 + n * 82);
+      mData[idx + 3] = 255;
+    }
+  }
+  mctx.putImageData(mImg, 0, 0);
+  mTex.update(false);
+
+  const moonMat = new StandardMaterial('sr-vista-moon-mat', scene);
+  moonMat.diffuseTexture = mTex;
+  moonMat.specularColor = new Color3(0.08, 0.14, 0.2);
+  moonMat.emissiveColor = new Color3(0.04, 0.09, 0.18);
+  moonMat.emissiveFresnelParameters = new FresnelParameters();
+  moonMat.emissiveFresnelParameters.bias = 0.25;
+  moonMat.emissiveFresnelParameters.power = 3.0;
+  moonMat.emissiveFresnelParameters.leftColor = Color3.FromHexString('#5CE4FF');
+  moonMat.emissiveFresnelParameters.rightColor = Color3.Black();
+  moonMat.fogEnabled = false;
+  moonMat.disableDepthWrite = false;
+
+  const moon = CreateSphere('sr-vista-cyan-moon', { diameter: 10.5, segments: 24 }, scene);
+  moon.position.set(66, -12, 142);
+  moon.material = moonMat;
+  moon.infiniteDistance = true;
+  moon.isPickable = false;
+  moon.applyFog = false;
+
+  return {
+    meshes: [planet, ring, moon],
+    materials: [planetMat, ringMat, moonMat],
+    textures: [pTex, rTex, mTex],
+  };
+}
+
 export function applyUnifiedSceneEnvironment(
   scene: Scene,
   themeId = 'orbit',
@@ -333,8 +556,8 @@ export function applyUnifiedSceneEnvironment(
   scene.clearColor = Color4.FromHexString(`${theme.whitelistOverrides.skyColors[0]}FF`);
   scene.imageProcessingConfiguration.toneMappingEnabled = true;
   scene.imageProcessingConfiguration.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-  scene.imageProcessingConfiguration.exposure = 1.15;
-  scene.imageProcessingConfiguration.contrast = 1.08;
+  scene.imageProcessingConfiguration.exposure = 1.12;
+  scene.imageProcessingConfiguration.contrast = 1.06;
 
   scene.fogMode = Scene.FOGMODE_EXP2;
   scene.fogColor = Color3.FromHexString(theme.whitelistOverrides.fogColor);
@@ -342,40 +565,56 @@ export function applyUnifiedSceneEnvironment(
 
   const environmentTexture = createSpaceReflectionCubemap(scene, theme);
   scene.environmentTexture = environmentTexture;
-  scene.environmentIntensity = 1.15;
+  scene.environmentIntensity = 1.45;
 
   const hemiLight = new HemisphericLight('sr-hemi-light', new Vector3(0.2, 1, -0.25), scene);
-  hemiLight.intensity = 0.85;
-  hemiLight.diffuse = Color3.FromHexString('#C8E2FF');
-  hemiLight.groundColor = Color3.FromHexString('#1E1740');
+  hemiLight.intensity = 0.92;
+  hemiLight.diffuse = Color3.FromHexString('#D4EAFF');
+  hemiLight.groundColor = Color3.FromHexString('#2E2B5C');
 
   const keyLight = new DirectionalLight('sr-key-light', new Vector3(-0.42, -1, 0.52), scene);
   keyLight.position = new Vector3(8, 18, -10);
-  keyLight.intensity = 1.45;
-  keyLight.diffuse = Color3.FromHexString('#EDF8FF');
+  keyLight.intensity = 1.55;
+  keyLight.diffuse = Color3.FromHexString('#F2FAFF');
 
   const rimLight = new DirectionalLight('sr-rim-light', new Vector3(0.62, -0.32, -0.72), scene);
   rimLight.position = new Vector3(-10, 10, 14);
-  rimLight.intensity = 0.62;
-  rimLight.diffuse = Color3.FromHexString('#9A7BFF');
+  rimLight.intensity = 0.76;
+  rimLight.diffuse = Color3.FromHexString('#B595FF');
 
   const lights: Light[] = [hemiLight, keyLight, rimLight];
 
   const glowLayer = new GlowLayer('sr-unified-glow', scene, {
     mainTextureFixedSize: 512,
-    blurKernelSize: 32,
+    blurKernelSize: 28,
   });
-  glowLayer.intensity = 0.55;
+  glowLayer.intensity = 0.45;
 
   const sky = createUnifiedSpaceSkybox(scene, theme);
   glowLayer.addExcludedMesh(sky.mesh);
 
+  const vista = createCosmicVistaPlanets(scene);
+  for (const vistaMesh of vista.meshes) {
+    glowLayer.addExcludedMesh(vistaMesh);
+  }
+
   const setReducedMotion = (reduced: boolean) => {
-    glowLayer.intensity = reduced ? 0.25 : 0.55;
+    glowLayer.intensity = reduced ? 0.2 : 0.45;
   };
 
   const dispose = () => {
     glowLayer.dispose();
+    for (const vistaMesh of vista.meshes) {
+      if (!vistaMesh.isDisposed()) {
+        vistaMesh.dispose(false, false);
+      }
+    }
+    for (const vistaMat of vista.materials) {
+      vistaMat.dispose(false, true);
+    }
+    for (const vistaTex of vista.textures) {
+      vistaTex.dispose();
+    }
     if (!sky.mesh.isDisposed()) {
       sky.mesh.dispose(false, false);
     }

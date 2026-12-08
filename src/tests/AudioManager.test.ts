@@ -15,6 +15,7 @@ class MockAudioBackend implements AudioBackend {
   public gains = { master: 0, music: 0, sfx: 0, voice: 0 };
   public playedSfx: Array<{ id: SoundEffectId; options?: AudioPlayOptions }> = [];
   public playedVoices: RobotMood[] = [];
+  public rollingCalls: Array<{ ratio: number; grounded: boolean }> = [];
   public disposed = false;
 
   public unlock(): boolean {
@@ -43,6 +44,9 @@ class MockAudioBackend implements AudioBackend {
   }
   public setMusicDuckFactor(factor: number): void {
     this.duckFactor = factor;
+  }
+  public setRollingSpeed(speedRatio: number, grounded: boolean): void {
+    this.rollingCalls.push({ ratio: speedRatio, grounded });
   }
   public playSynthSfx(id: SoundEffectId, options?: AudioPlayOptions): number {
     this.playedSfx.push({ id, options });
@@ -176,6 +180,14 @@ describe('P6 AudioManager: unlock, 4-channel mix, coin combo pitch, concurrency,
     audio.setBackgroundPaused(false);
     expect(backend.suspended).toBe(false);
     expect(backend.musicPlaying).toBe(true);
+
+    // 地面滚动速度共鸣音：在地面快速滚动时开启，腾空或静音时自动静音
+    audio.setRollingState(7.0, true);
+    expect(backend.rollingCalls.at(-1)).toEqual({ ratio: 1, grounded: true });
+    audio.setRollingState(7.0, false);
+    expect(backend.rollingCalls.at(-1)).toEqual({ ratio: 1, grounded: false });
+    audio.updateSettings({ muted: true });
+    expect(backend.rollingCalls.at(-1)).toEqual({ ratio: 0, grounded: false });
 
     audio.dispose();
   });

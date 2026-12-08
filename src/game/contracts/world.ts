@@ -27,9 +27,11 @@ export interface WorldAdapter {
   triggerCoinEffect?(position: Vec3, comboCount: number): void;
   triggerJumpEffect?(position: Vec3): void;
   triggerLandEffect?(position: Vec3, impact: number): void;
+  triggerCollisionSparks?(position: Vec3, impact: number): void;
   triggerCheckpointEffect?(position: Vec3): void;
   triggerComboVisual?(count: number, multiplier: number): void;
   triggerGoalCelebration?(position: Vec3): void;
+  updateCameraSpeedFov?(horizontalSpeed: number): void;
   getAssetLoadSummary?(): AssetLoadSummary;
   resetEntities(): void;
   stepPhysics(fixedStepSec: number): void;

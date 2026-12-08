@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_LEVEL_ID } from '@/content/levels';
 import {
   BALL_SKIN_PRESETS,
+  STYLE_VERSION,
   type AudioSettings,
   type QualityPreset,
   type SessionDiagnostics,
@@ -73,6 +74,7 @@ export function GamePage({
   const errorMessage = useAppStore((state) => state.errorMessage);
   const levelProgress = useAppStore((state) => state.levelProgress);
   const scoreHud = useAppStore((state) => state.scoreHud);
+  const scoreGainSeq = useAppStore((state) => state.scoreGainSeq);
   const robotMessage = useAppStore((state) => state.robotMessage);
   const respawnMode = useAppStore((state) => state.respawnMode);
   const landingCount = useAppStore((state) => state.landingCount);
@@ -354,33 +356,19 @@ export function GamePage({
           elapsedMs={elapsedMs}
           levelProgress={levelProgress}
           scoreHud={scoreHud}
-          landingCount={landingCount}
-          jumpCount={jumpCount}
-          respawnCount={respawnCount}
-          touchVisible={touchVisible}
+          scoreGainSeq={scoreGainSeq}
           qualityPreset={qualityPreset}
           ballSkinId={ballSkinId}
           reducedMotion={reducedMotion}
           muted={audioSettings.muted}
           settingsOpen={settingsOpen}
-          respawnMode={respawnMode}
-          onToggleTouch={() => {
-            sessionRef.current?.playUiClick?.();
-            setTouchVisible((prev) => !prev);
-          }}
           onCycleQuality={handleCycleQuality}
           onCycleBallSkin={handleCycleBallSkin}
-          onToggleReducedMotion={() => {
-            sessionRef.current?.playUiClick?.();
-            setReducedMotion(!reducedMotion);
-          }}
           onToggleMute={handleToggleMute}
           onToggleSettings={() => {
             sessionRef.current?.playUiClick?.();
             setSettingsOpen((prev) => !prev);
           }}
-          onToggleRespawnMode={handleToggleRespawnMode}
-          onOpenShowcase={onOpenShowcase}
         />
 
         {canvasMounted && (
@@ -390,11 +378,15 @@ export function GamePage({
         <AudioSettingsPanel
           open={settingsOpen}
           audioSettings={audioSettings}
+          qualityPreset={qualityPreset}
+          ballSkinId={ballSkinId}
           screenShakeEnabled={screenShakeEnabled}
           hapticsEnabled={hapticsEnabled}
           hapticsSupported={hapticsSupported}
           locale={locale}
           onUpdateAudio={handleUpdateAudio}
+          onSelectQuality={(preset) => setQualityPreset(preset)}
+          onSelectBallSkin={(skinId) => setBallSkinId(skinId)}
           onToggleScreenShake={() => setScreenShakeEnabled(!screenShakeEnabled)}
           onToggleHaptics={() => setHapticsEnabled(!hapticsEnabled)}
           onToggleLocale={() => setLocale(locale === 'zh-CN' ? 'en-US' : 'zh-CN')}
@@ -551,8 +543,66 @@ export function GamePage({
             >
               {canvasMounted ? '退出引擎' : '进入引擎'}
             </button>
-            <span className="sr-control-hint" aria-label="键位提示">
-              WASD / 方向键移动 · Space 跳跃 · Esc/P 暂停
+            <span className="sr-control-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className="sr-dock-chip"
+              data-testid="toggle-respawn-mode-btn"
+              title="切换跌落处理模式：无缝重生或弹出失败结算"
+              aria-pressed={respawnMode === 'prompt'}
+              onClick={(event) => {
+                event.currentTarget.blur();
+                handleToggleRespawnMode();
+              }}
+            >
+              {respawnMode === 'prompt' ? '失败：结算弹窗' : '失败：无缝重生'}
+            </button>
+            <button
+              type="button"
+              className="sr-dock-chip"
+              data-testid="toggle-touch-btn"
+              aria-pressed={touchVisible}
+              onClick={(event) => {
+                event.currentTarget.blur();
+                sessionRef.current?.playUiClick?.();
+                setTouchVisible((prev) => !prev);
+              }}
+            >
+              {touchVisible ? '触控：开' : '触控：关'}
+            </button>
+            <button
+              type="button"
+              className="sr-dock-chip"
+              data-testid="toggle-reduced-motion-btn"
+              aria-pressed={reducedMotion}
+              onClick={(event) => {
+                event.currentTarget.blur();
+                sessionRef.current?.playUiClick?.();
+                setReducedMotion(!reducedMotion);
+              }}
+            >
+              {reducedMotion ? '动态效果：已减弱' : '动态效果：标准'}
+            </button>
+            {onOpenShowcase && (
+              <button
+                type="button"
+                className="sr-dock-chip"
+                data-testid="open-showcase-btn"
+                title="打开固定相机核心资产验收展台"
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  sessionRef.current?.playUiClick?.();
+                  onOpenShowcase();
+                }}
+              >
+                资产展台
+              </button>
+            )}
+            <span className="sr-dock-telemetry" aria-label="物理遥测">
+              <span data-testid="landing-counter">着陆 {landingCount}</span>
+              <span data-testid="jump-counter">跳跃 {jumpCount}</span>
+              <span data-testid="respawn-counter">重生 {respawnCount}</span>
+              <span>Style v{STYLE_VERSION}</span>
             </span>
           </div>
         </footer>

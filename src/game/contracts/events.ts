@@ -1,10 +1,11 @@
-import type { FailReason, Phase } from './types';
+import type { FailReason, Phase, Vec3 } from './types';
 
 export interface GameEvents {
   'coin:collected': { id: string; value: number; timeMs: number };
   'combo:changed': { count: number; multiplier: number };
   'player:jump': { timeMs: number };
   'player:land': { impact: number };
+  'player:collision': { impact: number; position: Vec3 };
   'player:failed': { reason: FailReason; progress: number };
   'player:respawned': { position: [number, number, number]; respawnCount: number };
   'checkpoint:reached': { id: string };
