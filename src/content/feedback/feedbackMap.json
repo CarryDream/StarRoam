@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "coinPitch": {
+    "baseRate": 1.0,
+    "stepPerCombo": 0.045,
+    "maxRate": 1.6
+  },
+  "concurrency": {
+    "coin": 3,
+    "jump": 2,
+    "land": 2,
+    "collision": 2,
+    "fail": 1,
+    "respawn": 1,
+    "checkpoint": 1,
+    "portal": 1,
+    "button": 2,
+    "combo": 1,
+    "record": 1,
+    "complete": 1
+  },
+  "ducking": {
+    "musicFactor": 0.35,
+    "holdMs": 650
+  },
+  "emotion": {
+    "normalCooldownMs": 8000,
+    "messageDurationMs": 3200,
+    "retryTriggerStreaks": [2, 4],
+    "minProgressDelta": 0.08
+  },
+  "shake": {
+    "heavyLandImpactThreshold": 4.2,
+    "heavyLandAmplitude": 0.12,
+    "heavyLandDurationMs": 140,
+    "failAmplitude": 0.22,
+    "failDurationMs": 220,
+    "checkpointAmplitude": 0.08,
+    "checkpointDurationMs": 120
+  },
+  "haptics": {
+    "coinMs": 12,
+    "jumpMs": 10,
+    "checkpointMs": 24,
+    "failMs": 45,
+    "completePattern": [25, 40, 45]
+  }
+}

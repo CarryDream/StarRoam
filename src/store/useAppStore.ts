@@ -1,13 +1,17 @@
 import { create } from 'zustand';
 import {
+  DEFAULT_AUDIO_SETTINGS,
   DEFAULT_BALL_SKIN_ID,
   DEFAULT_COMBO_WINDOW_MS,
+  DEFAULT_FEEDBACK_SETTINGS,
+  type AudioSettings,
   type GameSessionSnapshot,
   type LevelProgressSnapshot,
   type Locale,
   type Phase,
   type QualityPreset,
   type RespawnMode,
+  type RobotMessage,
   type ScoreHudSnapshot,
 } from '@/game/contracts';
 
@@ -44,6 +48,7 @@ interface AppState {
   errorMessage: string | null;
   levelProgress: LevelProgressSnapshot | null;
   scoreHud: ScoreHudSnapshot;
+  robotMessage: RobotMessage | null;
   respawnMode: RespawnMode;
   landingCount: number;
   lastLandingImpact: number;
@@ -53,6 +58,9 @@ interface AppState {
   qualityPreset: QualityPreset;
   ballSkinId: string;
   reducedMotion: boolean;
+  audioSettings: AudioSettings;
+  screenShakeEnabled: boolean;
+  hapticsEnabled: boolean;
   capabilities: RuntimeCapabilities;
   canvasSize: CanvasSize;
   applySessionSnapshot: (snapshot: GameSessionSnapshot) => void;
@@ -66,6 +74,9 @@ interface AppState {
   setQualityPreset: (preset: QualityPreset) => void;
   setBallSkinId: (skinId: string) => void;
   setReducedMotion: (enabled: boolean) => void;
+  updateAudioSettings: (partial: Partial<AudioSettings>) => void;
+  setScreenShakeEnabled: (enabled: boolean) => void;
+  setHapticsEnabled: (enabled: boolean) => void;
   setCapabilities: (capabilities: RuntimeCapabilities) => void;
   setCanvasSize: (size: CanvasSize) => void;
 }
@@ -84,15 +95,19 @@ export const useAppStore = create<AppState>((set) => ({
   errorMessage: null,
   levelProgress: null,
   scoreHud: INITIAL_SCORE_HUD,
+  robotMessage: null,
   respawnMode: 'auto',
   landingCount: 0,
   lastLandingImpact: 0,
   jumpCount: 0,
   respawnCount: 0,
-  locale: 'zh-CN',
+  locale: DEFAULT_FEEDBACK_SETTINGS.locale,
   qualityPreset: 'medium',
   ballSkinId: DEFAULT_BALL_SKIN_ID,
   reducedMotion: detectInitialReducedMotion(),
+  audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
+  screenShakeEnabled: DEFAULT_FEEDBACK_SETTINGS.screenShakeEnabled,
+  hapticsEnabled: DEFAULT_FEEDBACK_SETTINGS.hapticsEnabled,
   capabilities: {
     webgl2: false,
     wasm: typeof WebAssembly === 'object',
@@ -121,13 +136,21 @@ export const useAppStore = create<AppState>((set) => ({
         state.scoreHud.settlement === snapshot.scoreHud.settlement &&
         state.scoreHud.failureSummary === snapshot.scoreHud.failureSummary;
 
+      const nextRobot = snapshot.robotMessage ?? null;
+      const sameRobot =
+        state.robotMessage?.id === nextRobot?.id &&
+        state.robotMessage?.text === nextRobot?.text &&
+        state.robotMessage?.createdAtMs === nextRobot?.createdAtMs &&
+        state.robotMessage?.voiceCue === nextRobot?.voiceCue;
+
       if (
         state.phase === snapshot.phase &&
         state.levelId === snapshot.levelId &&
         state.elapsedMs === snapshot.elapsedMs &&
         state.errorMessage === snapshot.errorMessage &&
         sameProgress &&
-        sameScore
+        sameScore &&
+        sameRobot
       ) {
         return state;
       }
@@ -139,6 +162,7 @@ export const useAppStore = create<AppState>((set) => ({
         errorMessage: snapshot.errorMessage,
         levelProgress: snapshot.levelProgress,
         scoreHud: snapshot.scoreHud,
+        robotMessage: nextRobot,
       };
     }),
   setRespawnMode: (respawnMode) => set({ respawnMode }),
@@ -159,6 +183,15 @@ export const useAppStore = create<AppState>((set) => ({
   setQualityPreset: (qualityPreset) => set({ qualityPreset }),
   setBallSkinId: (ballSkinId) => set({ ballSkinId }),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
+  updateAudioSettings: (partial) =>
+    set((state) => ({
+      audioSettings: {
+        ...state.audioSettings,
+        ...partial,
+      },
+    })),
+  setScreenShakeEnabled: (screenShakeEnabled) => set({ screenShakeEnabled }),
+  setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
   setCapabilities: (capabilities) => set({ capabilities }),
   setCanvasSize: (canvasSize) =>
     set((state) => {

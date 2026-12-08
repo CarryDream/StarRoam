@@ -1,5 +1,8 @@
 import { DEFAULT_LEVEL_ID } from '@/content/levels';
 import type {
+  AudioBackend,
+  AudioSettings,
+  FeedbackSettings,
   GameSessionSnapshot,
   Phase,
   QualityPreset,
@@ -31,6 +34,8 @@ export interface GameSessionOptions {
   clockOptions?: GameClockOptions;
   snapshotThrottleMs?: number;
   initialLevels?: readonly unknown[];
+  audioBackend?: AudioBackend;
+  nowMs?: () => number;
 }
 
 export class GameSessionImpl implements StarRoamSession {
@@ -74,6 +79,10 @@ export class GameSessionImpl implements StarRoamSession {
         },
       },
       options.initialLevels,
+      {
+        audioBackend: options.audioBackend,
+        nowMs: options.nowMs,
+      },
     );
   }
 
@@ -89,6 +98,7 @@ export class GameSessionImpl implements StarRoamSession {
       errorMessage: this.errorMessage,
       levelProgress: this.engine.getLevelProgressSnapshot(),
       scoreHud: this.engine.getScoreHudSnapshot(),
+      robotMessage: this.engine.getRobotMessage(),
     };
   }
 
@@ -308,6 +318,34 @@ export class GameSessionImpl implements StarRoamSession {
     this.engine.setBallSkin(skinId);
   }
 
+  public unlockAudio(): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.unlockAudio();
+  }
+
+  public playUiClick(): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.playUiClick();
+  }
+
+  public setAudioSettings(settings: Partial<AudioSettings>): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setAudioSettings(settings);
+  }
+
+  public setFeedbackSettings(settings: Partial<FeedbackSettings>): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setFeedbackSettings(settings);
+  }
+
   public getDiagnostics(): SessionDiagnostics {
     return {
       phase: this.phase,
@@ -328,6 +366,8 @@ export class GameSessionImpl implements StarRoamSession {
       qualityPreset: this.engine.getQualityPreset(),
       reducedMotion: this.engine.getReducedMotion(),
       skinId: this.engine.getBallSkinId(),
+      audio: this.engine.getAudioDiagnostics(),
+      emotion: this.engine.getEmotionDiagnostics(),
       lifecycle: getWorldLifecycleCounters(),
     };
   }
@@ -365,6 +405,7 @@ export class GameSessionImpl implements StarRoamSession {
       throw new Error(`Invalid GameSession phase transition: ${previous} -> ${next}`);
     }
     this.phase = next;
+    this.engine.setGameplayAudioActive(next === 'playing');
     this.events.emit('session:phase-changed', {
       previous,
       current: next,

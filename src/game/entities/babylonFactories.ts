@@ -369,25 +369,28 @@ export function createCheckpointEntity(
   const holoMesh = inst.meshes.find((m) => m.name.includes('checkpoint_holo_emblem')) ?? null;
   const holoBaseY = holoMesh ? holoMesh.position.y : 1.02;
 
-  const idleColor = Color3.FromHexString(ART_PALETTE.edge);
-  const safeColor = Color3.FromHexString(ART_PALETTE.safe);
+  const idleAlbedo = Color3.FromHexString('#26648E');
+  const idleEmissive = Color3.FromHexString(ART_PALETTE.edge);
+  const safeAlbedo = Color3.FromHexString('#12A865');
+  const safeEmissive = Color3.FromHexString(ART_PALETTE.safe);
 
   let reached = false;
 
   const applyVisualState = (isReached: boolean) => {
-    const tone = isReached ? safeColor : idleColor;
+    const albedo = isReached ? safeAlbedo : idleAlbedo;
+    const emissive = isReached ? safeEmissive : idleEmissive;
     for (const mat of inst.ownedMaterials) {
       if (!(mat instanceof PBRMaterial)) {
         continue;
       }
       if (mat.name.includes('mat_cp_glow')) {
-        mat.albedoColor = tone;
-        mat.emissiveColor = tone;
-        mat.emissiveIntensity = isReached ? 2.1 : 1.3;
+        mat.albedoColor = albedo;
+        mat.emissiveColor = emissive;
+        mat.emissiveIntensity = isReached ? 1.25 : 0.82;
       } else if (mat.name.includes('mat_cp_holo')) {
-        mat.albedoColor = tone;
-        mat.emissiveColor = tone;
-        mat.emissiveIntensity = isReached ? 2.2 : 1.45;
+        mat.albedoColor = albedo;
+        mat.emissiveColor = emissive;
+        mat.emissiveIntensity = isReached ? 1.35 : 0.9;
       }
     }
   };

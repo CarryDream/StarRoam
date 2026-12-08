@@ -1,21 +1,34 @@
 import { BUILTIN_LEVEL_CONFIGS } from '@/content/levels';
+import { WebAudioBackend } from '@/game/adapters';
 import {
   DEFAULT_BALL_SKIN_ID,
   DEFAULT_PLAYER_PHYSICS_CONFIG,
   resolveBallSkinPreset,
   type AssetLoadSummary,
+  type AudioBackend,
+  type AudioDiagnostics,
+  type AudioSettings,
   type BallTelemetry,
+  type EmotionDiagnostics,
   type FailureSummary,
+  type FeedbackSettings,
   type GroundContact,
   type InputFrame,
   type LevelEntityCounts,
   type LevelProgressSnapshot,
   type QualityPreset,
   type RespawnMode,
+  type RobotMessage,
   type ScoreHudSnapshot,
   type Vec3,
   type WorldAdapter,
 } from '@/game/contracts';
+import {
+  AudioManager,
+  EffectManager,
+  EmotionManager,
+  HapticsController,
+} from '@/game/feedback';
 import {
   CameraFollowController,
   InputSystem,
@@ -35,6 +48,11 @@ export interface GameEngineCallbacks {
   onGameplayFailurePrompt?: (summary: FailureSummary) => void;
 }
 
+export interface GameEngineFeedbackOptions {
+  audioBackend?: AudioBackend;
+  nowMs?: () => number;
+}
+
 const LANDING_IMPACT_THRESHOLD = 0.6;
 
 /**
@@ -52,6 +70,10 @@ export class GameEngine {
   private readonly cameraController: CameraFollowController;
   private readonly levelManager: LevelManager;
   private readonly scoreManager: ScoreManager;
+  private readonly audioManager: AudioManager;
+  private readonly haptics: HapticsController;
+  private readonly emotionManager: EmotionManager;
+  private readonly effectManager: EffectManager;
   private readonly sessionBestScores = new Map<string, number>();
 
   private initialized = false;
@@ -59,7 +81,6 @@ export class GameEngine {
   private loopRunning = false;
   private disposed = false;
   private domCleanups: Array<() => void> = [];
-  private eventCleanups: Array<() => void> = [];
   private wasGrounded = false;
   private previousVelocityY = 0;
   private respawnCount = 0;
@@ -68,6 +89,7 @@ export class GameEngine {
   private qualityPreset: QualityPreset = 'high';
   private reducedMotion = false;
   private skinId: string = DEFAULT_BALL_SKIN_ID;
+  private activeLevelId: string | null = null;
 
   public constructor(
     world: WorldAdapter,
@@ -75,6 +97,7 @@ export class GameEngine {
     events: EventBus,
     callbacks: GameEngineCallbacks,
     initialLevels: readonly unknown[] = BUILTIN_LEVEL_CONFIGS,
+    feedbackOptions: GameEngineFeedbackOptions = {},
   ) {
     this.world = world;
     this.clock = clock;
@@ -85,11 +108,30 @@ export class GameEngine {
     this.cameraController = new CameraFollowController();
     this.levelManager = new LevelManager(initialLevels);
     this.scoreManager = new ScoreManager(events);
-    this.eventCleanups.push(
-      this.events.on('combo:changed', ({ count, multiplier }) => {
+
+    this.audioManager = new AudioManager({
+      backend: feedbackOptions.audioBackend ?? new WebAudioBackend(),
+      nowMs: feedbackOptions.nowMs,
+    });
+    this.haptics = new HapticsController();
+    this.emotionManager = new EmotionManager({
+      events,
+      nowMs: feedbackOptions.nowMs,
+      onMessageChanged: () => {
+        this.callbacks.onProgressChanged?.();
+      },
+      onVoiceCue: (mood) => {
+        this.audioManager.playVoiceCue(mood);
+      },
+    });
+    this.effectManager = new EffectManager({
+      events,
+      audio: this.audioManager,
+      haptics: this.haptics,
+      onComboVisual: (count, multiplier) => {
         this.world.triggerComboVisual?.(count, multiplier);
-      }),
-    );
+      },
+    });
   }
 
   public isInitialized(): boolean {
@@ -195,11 +237,71 @@ export class GameEngine {
       return;
     }
     this.reducedMotion = reduced;
+    this.effectManager.setReducedMotion(reduced);
     this.world.setReducedMotion?.(reduced);
   }
 
   public getReducedMotion(): boolean {
     return this.reducedMotion;
+  }
+
+  public unlockAudio(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.audioManager.unlock();
+  }
+
+  public playUiClick(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.audioManager.unlock();
+    this.audioManager.playSfx('button');
+  }
+
+  public setAudioSettings(partial: Partial<AudioSettings>): void {
+    if (this.disposed) {
+      return;
+    }
+    this.audioManager.updateSettings(partial);
+    if (partial.voiceEnabled !== undefined) {
+      this.emotionManager.setVoiceEnabled(partial.voiceEnabled);
+    }
+  }
+
+  public setFeedbackSettings(partial: Partial<FeedbackSettings>): void {
+    if (this.disposed) {
+      return;
+    }
+    if (partial.screenShakeEnabled !== undefined) {
+      this.effectManager.setScreenShakeEnabled(partial.screenShakeEnabled);
+    }
+    if (partial.hapticsEnabled !== undefined) {
+      this.haptics.setEnabled(partial.hapticsEnabled);
+    }
+    if (partial.locale !== undefined) {
+      this.emotionManager.setLocale(partial.locale);
+    }
+  }
+
+  public setGameplayAudioActive(active: boolean): void {
+    if (this.disposed) {
+      return;
+    }
+    this.audioManager.setGameplayActive(active);
+  }
+
+  public getRobotMessage(): RobotMessage | null {
+    return this.emotionManager.getActiveMessage();
+  }
+
+  public getAudioDiagnostics(): AudioDiagnostics {
+    return this.audioManager.getDiagnostics();
+  }
+
+  public getEmotionDiagnostics(): EmotionDiagnostics {
+    return this.emotionManager.getDiagnostics();
   }
 
   public setBallSkin(skinId: string): void {
@@ -252,7 +354,13 @@ export class GameEngine {
       this.world.setBallSkin?.(this.skinId);
       this.bindDomListeners();
       this.inputSystem.attach();
+      this.audioManager.attachUserUnlockListeners();
     }
+
+    const levelSwitched = this.activeLevelId !== null && this.activeLevelId !== levelId;
+    this.activeLevelId = levelId;
+    this.effectManager.resetComboState();
+    this.emotionManager.resetForLevel(levelSwitched);
 
     if (hasConfiguredLevel) {
       const level = this.levelManager.activateLevel(levelId);
@@ -304,6 +412,9 @@ export class GameEngine {
     this.scoreManager.resetForRestart(
       activeId ? (this.sessionBestScores.get(activeId) ?? null) : null,
     );
+    this.effectManager.resetComboState();
+    this.emotionManager.resetForLevel(false);
+    this.cameraController.setShakeOffset([0, 0, 0]);
     this.world.resetEntities();
     this.clock.reset();
     this.respawnCount = 0;
@@ -344,10 +455,10 @@ export class GameEngine {
     this.clock.pause();
     this.inputSystem.detach();
     this.unbindDomListeners();
-    for (const unsub of this.eventCleanups) {
-      unsub();
-    }
-    this.eventCleanups = [];
+    this.effectManager.dispose();
+    this.emotionManager.dispose();
+    this.audioManager.dispose();
+    this.haptics.cancel();
 
     if (this.loopRunning) {
       this.world.stopLoop();
@@ -428,7 +539,9 @@ export class GameEngine {
       return;
     }
 
-    // 1. 仅在游戏模拟推进时消耗连击窗口，暂停与切后台自动冻结
+    // 1. 仅在游戏模拟推进时消耗连击窗口并更新音频压低/机器人提示生命周期
+    this.audioManager.tick();
+    this.emotionManager.tick();
     const comboExpired = this.scoreManager.tick(fixedStepSec * 1000);
     if (comboExpired) {
       this.callbacks.onProgressChanged?.();
@@ -538,6 +651,7 @@ export class GameEngine {
       });
     }
 
+    this.cameraController.setShakeOffset(this.effectManager.stepShake(fixedStepSec));
     const cameraPose = this.cameraController.update(
       ballAfter.position,
       ballAfter.linearVelocity,
@@ -581,11 +695,13 @@ export class GameEngine {
       const handleVisibilityChange = () => {
         const hidden = document.hidden;
         this.clock.setHidden(hidden);
+        this.audioManager.setBackgroundPaused(hidden);
         if (hidden) {
           this.inputSystem.clear();
         }
       };
       this.clock.setHidden(document.hidden);
+      this.audioManager.setBackgroundPaused(document.hidden);
       document.addEventListener('visibilitychange', handleVisibilityChange);
       this.domCleanups.push(() =>
         document.removeEventListener('visibilitychange', handleVisibilityChange),

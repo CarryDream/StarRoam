@@ -185,10 +185,10 @@ function createUnifiedSpaceSkybox(
   scene: Scene,
   theme: UnifiedThemePreset,
 ): { mesh: Mesh; material: StandardMaterial; texture: DynamicTexture } {
-  const tex = new DynamicTexture('sr-space-sky-tex', { width: 1024, height: 512 }, scene, false);
+  const w = 2048;
+  const h = 1024;
+  const tex = new DynamicTexture('sr-space-sky-tex', { width: w, height: h }, scene, false);
   const ctx = tex.getContext();
-  const w = 1024;
-  const h = 512;
 
   const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
   bgGrad.addColorStop(0.0, theme.whitelistOverrides.skyColors[0]);
@@ -199,12 +199,12 @@ function createUnifiedSpaceSkybox(
   ctx.fillRect(0, 0, w, h);
 
   const nebulaBlobs: Array<[number, number, number, string]> = [
-    [w * 0.25, h * 0.34, 240, 'rgba(145, 101, 255, 0.30)'],
-    [w * 0.44, h * 0.28, 220, 'rgba(57, 223, 255, 0.22)'],
-    [w * 0.62, h * 0.40, 260, 'rgba(165, 92, 255, 0.26)'],
-    [w * 0.78, h * 0.32, 200, 'rgba(57, 223, 255, 0.20)'],
-    [w * 0.14, h * 0.50, 210, 'rgba(110, 74, 224, 0.22)'],
-    [w * 0.52, h * 0.52, 230, 'rgba(38, 92, 188, 0.24)'],
+    [w * 0.25, h * 0.34, 480, 'rgba(145, 101, 255, 0.30)'],
+    [w * 0.44, h * 0.28, 440, 'rgba(57, 223, 255, 0.22)'],
+    [w * 0.62, h * 0.40, 520, 'rgba(165, 92, 255, 0.26)'],
+    [w * 0.78, h * 0.32, 400, 'rgba(57, 223, 255, 0.20)'],
+    [w * 0.14, h * 0.50, 420, 'rgba(110, 74, 224, 0.22)'],
+    [w * 0.52, h * 0.52, 460, 'rgba(38, 92, 188, 0.24)'],
   ];
   for (const [cx, cy, rad, col] of nebulaBlobs) {
     const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, rad);
@@ -219,8 +219,8 @@ function createUnifiedSpaceSkybox(
   // 远景巨型紫色星环行星（对准第三人称俯视视野前方左上方天际）
   const px = w * 0.21;
   const py = h * 0.52;
-  const pr = 46;
-  const planetGrad = ctx.createRadialGradient(px - 18, py - 18, 6, px, py, pr);
+  const pr = 92;
+  const planetGrad = ctx.createRadialGradient(px - 36, py - 36, 12, px, py, pr);
   planetGrad.addColorStop(0, '#9E85E6');
   planetGrad.addColorStop(0.55, '#4A3984');
   planetGrad.addColorStop(1, '#141534');
@@ -234,16 +234,16 @@ function createUnifiedSpaceSkybox(
   ctx.rotate(-0.26);
   ctx.save();
   ctx.scale(1.9, 0.42);
-  ctx.strokeStyle = 'rgba(168, 216, 255, 0.48)';
-  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(168, 216, 255, 0.52)';
+  ctx.lineWidth = 10;
   ctx.beginPath();
   ctx.arc(0, 0, pr, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
   ctx.save();
   ctx.scale(2.15, 0.48);
-  ctx.strokeStyle = 'rgba(145, 101, 255, 0.35)';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(145, 101, 255, 0.38)';
+  ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.arc(0, 0, pr, 0, Math.PI * 2);
   ctx.stroke();
@@ -253,8 +253,8 @@ function createUnifiedSpaceSkybox(
   // 右上远景青蓝小星球
   const p2x = w * 0.68;
   const p2y = h * 0.53;
-  const p2r = 22;
-  const p2Grad = ctx.createRadialGradient(p2x - 8, p2y - 8, 3, p2x, p2y, p2r);
+  const p2r = 44;
+  const p2Grad = ctx.createRadialGradient(p2x - 16, p2y - 16, 6, p2x, p2y, p2r);
   p2Grad.addColorStop(0, '#72E6FF');
   p2Grad.addColorStop(0.6, '#284C8F');
   p2Grad.addColorStop(1, '#0F1836');
@@ -269,11 +269,11 @@ function createUnifiedSpaceSkybox(
     return seed / 4294967296;
   };
 
-  for (let i = 0; i < 420; i += 1) {
+  for (let i = 0; i < 780; i += 1) {
     const sx = nextRand() * w;
     const sy = nextRand() * h;
-    const radius = nextRand() > 0.92 ? 1.8 : nextRand() > 0.65 ? 1.1 : 0.7;
-    const alpha = 0.35 + nextRand() * 0.65;
+    const radius = nextRand() > 0.94 ? 2.0 : nextRand() > 0.72 ? 1.2 : 0.8;
+    const alpha = 0.38 + nextRand() * 0.62;
     const tintRoll = nextRand();
     ctx.fillStyle =
       tintRoll > 0.78
@@ -285,14 +285,14 @@ function createUnifiedSpaceSkybox(
     ctx.arc(sx, sy, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    if (radius > 1.5 && nextRand() > 0.45) {
+    if (radius > 1.7 && nextRand() > 0.5) {
       ctx.strokeStyle = `rgba(190, 240, 255, ${(alpha * 0.55).toFixed(2)})`;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(sx - 6, sy);
-      ctx.lineTo(sx + 6, sy);
-      ctx.moveTo(sx, sy - 6);
-      ctx.lineTo(sx, sy + 6);
+      ctx.moveTo(sx - 8, sy);
+      ctx.lineTo(sx + 8, sy);
+      ctx.moveTo(sx, sy - 8);
+      ctx.lineTo(sx, sy + 8);
       ctx.stroke();
     }
   }

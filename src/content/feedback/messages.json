@@ -1,0 +1,342 @@
+[
+  {
+    "id": "welcome-01",
+    "category": "welcome",
+    "mood": "happy",
+    "text": {
+      "zh-CN": "引擎预热完毕，出发去收集星际金币吧！",
+      "en-US": "Thrusters warmed up! Roll out and grab those star coins!"
+    }
+  },
+  {
+    "id": "welcome-02",
+    "category": "welcome",
+    "mood": "wink",
+    "text": {
+      "zh-CN": "星际向导在线，保持节奏稳稳冲向星门！",
+      "en-US": "Star guide online! Keep your rhythm and roll toward the stargate!"
+    }
+  },
+  {
+    "id": "welcome-03",
+    "category": "welcome",
+    "mood": "happy",
+    "text": {
+      "zh-CN": "能量球状态极佳，祝你这一趟漫游顺风！",
+      "en-US": "Energy orb is at peak charge. Have a smooth cosmic run!"
+    }
+  },
+  {
+    "id": "welcome-04",
+    "category": "welcome",
+    "mood": "excited",
+    "text": {
+      "zh-CN": "前方轨道已点亮，准备迎接新的星际挑战！",
+      "en-US": "Track beacons lit! Ready for a brand-new cosmic run!"
+    }
+  },
+  {
+    "id": "welcome-05",
+    "category": "welcome",
+    "mood": "wink",
+    "text": {
+      "zh-CN": "注意蓝色边缘线与跳跃落点，你可以很丝滑！",
+      "en-US": "Watch the cyan rails and jump arcs—you have got this!"
+    }
+  },
+  {
+    "id": "combo-t1-01",
+    "category": "combo",
+    "mood": "happy",
+    "comboTier": 1,
+    "text": {
+      "zh-CN": "Nice！三连击启动，金色倍率已激活！",
+      "en-US": "Nice! 3x combo active—multiplier unlocked!"
+    }
+  },
+  {
+    "id": "combo-t1-02",
+    "category": "combo",
+    "mood": "wink",
+    "comboTier": 1,
+    "text": {
+      "zh-CN": "手感上线！连续吃币节奏很棒！",
+      "en-US": "Locked in! Clean coin rhythm!"
+    }
+  },
+  {
+    "id": "combo-t2-01",
+    "category": "combo",
+    "mood": "happy",
+    "comboTier": 2,
+    "text": {
+      "zh-CN": "太棒了！五连击 1.5 倍得分！",
+      "en-US": "Awesome! 5x combo—1.5x score boost!"
+    }
+  },
+  {
+    "id": "combo-t2-02",
+    "category": "combo",
+    "mood": "wink",
+    "comboTier": 2,
+    "text": {
+      "zh-CN": "漂亮连段！能量光环越来越亮了！",
+      "en-US": "Sweet streak! Your energy halo is glowing brighter!"
+    }
+  },
+  {
+    "id": "combo-t3-01",
+    "category": "combo",
+    "mood": "excited",
+    "comboTier": 3,
+    "text": {
+      "zh-CN": "势不可挡！十连击双倍得分，拖尾全开！",
+      "en-US": "Unstoppable! 10x combo—double score and overdrive trail!"
+    }
+  },
+  {
+    "id": "combo-t3-02",
+    "category": "combo",
+    "mood": "excited",
+    "comboTier": 3,
+    "text": {
+      "zh-CN": "太丝滑了！10 连击势不可挡！",
+      "en-US": "Pure flow! 10x combo and unstoppable!"
+    }
+  },
+  {
+    "id": "combo-t4-01",
+    "category": "combo",
+    "mood": "excited",
+    "comboTier": 4,
+    "text": {
+      "zh-CN": "超神连击！20 连击能量满格，冲刺到底！",
+      "en-US": "Godlike streak! 20x combo at full cosmic power!"
+    }
+  },
+  {
+    "id": "combo-t4-02",
+    "category": "combo",
+    "mood": "surprised",
+    "comboTier": 4,
+    "text": {
+      "zh-CN": "惊人掌控！20 连击直接拉满全场节奏！",
+      "en-US": "Incredible control! 20x combo lighting up the track!"
+    }
+  },
+  {
+    "id": "combo-t5-01",
+    "category": "combo",
+    "mood": "excited",
+    "comboTier": 5,
+    "text": {
+      "zh-CN": "传奇时刻！30 连击 3 倍巅峰得分！",
+      "en-US": "Legendary moment! 30x combo—max 3.0x multiplier!"
+    }
+  },
+  {
+    "id": "combo-t5-02",
+    "category": "combo",
+    "mood": "excited",
+    "comboTier": 5,
+    "text": {
+      "zh-CN": "星际传奇诞生！30 连击无人能挡！",
+      "en-US": "Cosmic legend! 30x combo—nothing can stop you!"
+    }
+  },
+  {
+    "id": "retry-s2-01",
+    "category": "retry",
+    "mood": "encouraging",
+    "retryStreak": 2,
+    "text": {
+      "zh-CN": "再试一次，你可以的！刚才已经摸清节奏了。",
+      "en-US": "Try again, you have got this! You already read the timing."
+    }
+  },
+  {
+    "id": "retry-s2-02",
+    "category": "retry",
+    "mood": "encouraging",
+    "retryStreak": 2,
+    "text": {
+      "zh-CN": "别急，稍微收一点速度再起跳会更稳！",
+      "en-US": "No rush—ease your speed slightly before jumping for a clean landing!"
+    }
+  },
+  {
+    "id": "retry-s2-03",
+    "category": "retry",
+    "mood": "wink",
+    "retryStreak": 2,
+    "text": {
+      "zh-CN": "已收集的金币都在，深呼吸再冲一把！",
+      "en-US": "Your coins are safe! Take a breath and roll right back in!"
+    }
+  },
+  {
+    "id": "retry-s4-01",
+    "category": "retry",
+    "mood": "encouraging",
+    "retryStreak": 4,
+    "text": {
+      "zh-CN": "稳住重心走安全侧线，终点星门就在前方等你！",
+      "en-US": "Hold the safe outer line—the stargate is waiting just ahead!"
+    }
+  },
+  {
+    "id": "retry-s4-02",
+    "category": "retry",
+    "mood": "happy",
+    "retryStreak": 4,
+    "text": {
+      "zh-CN": "每一次尝试都离完美路线更近，坚持住！",
+      "en-US": "Every attempt sharpens your line—keep going, you are almost there!"
+    }
+  },
+  {
+    "id": "retry-s4-03",
+    "category": "retry",
+    "mood": "encouraging",
+    "retryStreak": 4,
+    "text": {
+      "zh-CN": "别怕失误，利用好跳跃缓冲与检查点，一定能过！",
+      "en-US": "Use the jump buffer and checkpoint—you will clear this section!"
+    }
+  },
+  {
+    "id": "progress-01",
+    "category": "progress",
+    "mood": "surprised",
+    "text": {
+      "zh-CN": "比上次走得更远啦！继续保持这个势头！",
+      "en-US": "Farther than your last run! Keep that momentum rolling!"
+    }
+  },
+  {
+    "id": "progress-02",
+    "category": "progress",
+    "mood": "happy",
+    "text": {
+      "zh-CN": "突破之前的最远进度了，稳稳往前推进！",
+      "en-US": "New farthest progress! Keep pushing smoothly ahead!"
+    }
+  },
+  {
+    "id": "progress-03",
+    "category": "progress",
+    "mood": "wink",
+    "text": {
+      "zh-CN": "好样的，这一段已经越过上次的落点！",
+      "en-US": "Nice! You just cleared past your previous best distance!"
+    }
+  },
+  {
+    "id": "progress-04",
+    "category": "progress",
+    "mood": "happy",
+    "text": {
+      "zh-CN": "检查点已点亮，你的航线比上一轮更远了！",
+      "en-US": "Checkpoint lit—you pushed farther than before!"
+    }
+  },
+  {
+    "id": "progress-05",
+    "category": "progress",
+    "mood": "surprised",
+    "text": {
+      "zh-CN": "刷新个人推进距离，离星门越来越近！",
+      "en-US": "Personal distance breakthrough—the stargate is getting close!"
+    }
+  },
+  {
+    "id": "record-01",
+    "category": "record",
+    "mood": "excited",
+    "text": {
+      "zh-CN": "新纪录！你刚刚刷新了本关最高分！",
+      "en-US": "New Record! You just set a brand-new high score!"
+    }
+  },
+  {
+    "id": "record-02",
+    "category": "record",
+    "mood": "excited",
+    "text": {
+      "zh-CN": "金色纪录达成！这一趟堪称教科书级漫游！",
+      "en-US": "Golden record unlocked! Textbook cosmic run!"
+    }
+  },
+  {
+    "id": "record-03",
+    "category": "record",
+    "mood": "surprised",
+    "text": {
+      "zh-CN": "突破历史峰值！你的高分新纪录已载入星图！",
+      "en-US": "Peak score shattered! Your new record is etched in the star chart!"
+    }
+  },
+  {
+    "id": "record-04",
+    "category": "record",
+    "mood": "excited",
+    "text": {
+      "zh-CN": "超越自我！全新个人最佳成绩诞生！",
+      "en-US": "Outdid yourself! A new personal best is yours!"
+    }
+  },
+  {
+    "id": "record-05",
+    "category": "record",
+    "mood": "happy",
+    "text": {
+      "zh-CN": "新纪录点亮！这波连击与速度都太出色了！",
+      "en-US": "New record lit! Stellar combos and speed!"
+    }
+  },
+  {
+    "id": "complete-01",
+    "category": "complete",
+    "mood": "excited",
+    "text": {
+      "zh-CN": "星门穿越成功！太精彩的星际漫游了！",
+      "en-US": "Stargate cleared! What an exhilarating cosmic run!"
+    }
+  },
+  {
+    "id": "complete-02",
+    "category": "complete",
+    "mood": "happy",
+    "text": {
+      "zh-CN": "通关达成！快看看你点亮了几颗星吧！",
+      "en-US": "Level complete! Check out the stars you lit up!"
+    }
+  },
+  {
+    "id": "complete-03",
+    "category": "complete",
+    "mood": "excited",
+    "text": {
+      "zh-CN": "完美冲线！能量球与你配合得天衣无缝！",
+      "en-US": "Flawless finish! You and the orb rolled in total sync!"
+    }
+  },
+  {
+    "id": "complete-04",
+    "category": "complete",
+    "mood": "wink",
+    "text": {
+      "zh-CN": "顺利抵达终点星门，准备好挑战更高星级了吗？",
+      "en-US": "Safe arrival at the stargate! Ready to chase an even higher rank?"
+    }
+  },
+  {
+    "id": "complete-05",
+    "category": "complete",
+    "mood": "happy",
+    "text": {
+      "zh-CN": "航线圆满完成，银河为你喝彩！",
+      "en-US": "Course complete—the galaxy cheers for you!"
+    }
+  }
+]

@@ -180,6 +180,18 @@ export function mountBabylonAssetShowcase(
         doNotInstantiate: true,
       });
       cpIdle.root.position.set(-2.2, 0, -3.2);
+      const idleAlbedo = Color3.FromHexString('#26648E');
+      const idleEmissive = Color3.FromHexString(ART_PALETTE.edge);
+      for (const mat of cpIdle.ownedMaterials) {
+        if (
+          mat instanceof PBRMaterial &&
+          (mat.name.includes('mat_cp_glow') || mat.name.includes('mat_cp_holo'))
+        ) {
+          mat.albedoColor = idleAlbedo;
+          mat.emissiveColor = idleEmissive;
+          mat.emissiveIntensity = 0.85;
+        }
+      }
       instances.push(cpIdle);
 
       const cpSafe = library.instantiate(CORE_ASSET_IDS.checkpointBeacon, 'board_cp_safe', {
@@ -187,28 +199,38 @@ export function mountBabylonAssetShowcase(
         doNotInstantiate: true,
       });
       cpSafe.root.position.set(0.9, 0, -3.2);
-      const safeColor = Color3.FromHexString(ART_PALETTE.safe);
+      const safeAlbedo = Color3.FromHexString('#12A865');
+      const safeEmissive = Color3.FromHexString(ART_PALETTE.safe);
       for (const mat of cpSafe.ownedMaterials) {
-        if (mat instanceof PBRMaterial && (mat.name.includes('mat_cp_glow') || mat.name.includes('mat_cp_holo'))) {
-          mat.albedoColor = safeColor;
-          mat.emissiveColor = safeColor;
-          mat.emissiveIntensity = 2.0;
+        if (
+          mat instanceof PBRMaterial &&
+          (mat.name.includes('mat_cp_glow') || mat.name.includes('mat_cp_holo'))
+        ) {
+          mat.albedoColor = safeAlbedo;
+          mat.emissiveColor = safeEmissive;
+          mat.emissiveIntensity = 1.25;
         }
       }
       instances.push(cpSafe);
 
-      const spinner = library.instantiate(CORE_ASSET_IDS.obstacleSpinner, 'board_spinner', {
-        doNotInstantiate: true,
-      });
-      spinner.root.position.set(4.8, 0, -3.0);
-      const rotorNode = spinner.root
-        .getDescendants(false)
-        .find((node) => node.name.toLowerCase().includes('spinner_rotor'));
-      if (rotorNode && 'position' in rotorNode) {
-        (rotorNode as { position: Vector3 }).position.y = 0.55;
+      const spinnerPed = library.instantiate(CORE_ASSET_IDS.obstacleSpinner, 'board_spinner_ped');
+      spinnerPed.root.position.set(4.8, 0, -3.0);
+      for (const m of spinnerPed.meshes) {
+        if (m.name.includes('rotor') || m.name.includes('blade')) {
+          m.setEnabled(false);
+        }
       }
-      spinner.root.rotation.y = 0.35;
-      instances.push(spinner);
+      instances.push(spinnerPed);
+
+      const spinnerRotor = library.instantiate(CORE_ASSET_IDS.obstacleSpinner, 'board_spinner_rot');
+      spinnerRotor.root.position.set(4.8, 0.55, -3.0);
+      spinnerRotor.root.rotation.y = 0.35;
+      for (const m of spinnerRotor.meshes) {
+        if (m.name.includes('base') || m.name.includes('bearing') || m.name.includes('pedestal')) {
+          m.setEnabled(false);
+        }
+      }
+      instances.push(spinnerRotor);
 
       const laser = library.instantiate(CORE_ASSET_IDS.obstacleLaserGate, 'board_laser');
       laser.root.position.set(9.4, 0, -3.0);

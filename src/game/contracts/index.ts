@@ -3,6 +3,7 @@ export * from './events';
 export * from './level';
 export * from './scoring';
 export * from './visual';
+export * from './feedback';
 export * from './physics';
 export * from './session';
 export * from './world';

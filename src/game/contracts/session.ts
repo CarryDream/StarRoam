@@ -1,4 +1,11 @@
 import type { EventBusContract } from './events';
+import type {
+  AudioDiagnostics,
+  AudioSettings,
+  EmotionDiagnostics,
+  FeedbackSettings,
+  RobotMessage,
+} from './feedback';
 import type { LevelEntityCounts, LevelProgressSnapshot } from './level';
 import type { RespawnMode, ScoreHudSnapshot } from './scoring';
 import type { InputFrame, Phase, QualityPreset, Vec3 } from './types';
@@ -21,6 +28,7 @@ export interface GameSessionSnapshot {
   errorMessage: string | null;
   levelProgress: LevelProgressSnapshot | null;
   scoreHud: ScoreHudSnapshot;
+  robotMessage?: RobotMessage | null;
 }
 
 export interface SessionDiagnostics {
@@ -42,6 +50,8 @@ export interface SessionDiagnostics {
   qualityPreset: QualityPreset;
   reducedMotion: boolean;
   skinId: string;
+  audio: AudioDiagnostics;
+  emotion: EmotionDiagnostics;
   lifecycle: WorldLifecycleCounters;
 }
 
@@ -57,6 +67,10 @@ export interface StarRoamSession extends GameSession {
   setQualityPreset(preset: QualityPreset): void;
   setReducedMotion(enabled: boolean): void;
   setBallSkin(skinId: string): void;
+  unlockAudio?(): void;
+  playUiClick?(): void;
+  setAudioSettings?(settings: Partial<AudioSettings>): void;
+  setFeedbackSettings?(settings: Partial<FeedbackSettings>): void;
   registerLevel(rawConfig: unknown): void;
   listLevelIds(): string[];
   setTouchMove(x: number, z: number): void;

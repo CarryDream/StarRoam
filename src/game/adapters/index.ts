@@ -5,3 +5,4 @@ export {
   type AssetShowcasePreset,
 } from './BabylonAssetShowcase';
 export { loadHavokRuntime, resetHavokRuntimeCache } from './havokLoader';
+export { WebAudioBackend } from './WebAudioBackend';

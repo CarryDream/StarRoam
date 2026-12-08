@@ -2,16 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_LEVEL_ID } from '@/content/levels';
 import {
   BALL_SKIN_PRESETS,
+  type AudioSettings,
   type QualityPreset,
   type SessionDiagnostics,
   type StarRoamSession,
   type WorldLifecycleCounters,
 } from '@/game/contracts';
 import { createGameSession, getWorldLifecycleCounters } from '@/game/core';
+import { AudioSettingsPanel } from '@/app/components/AudioSettingsPanel';
 import { CanvasHost } from '@/app/components/CanvasHost';
 import { FailureOverlay } from '@/app/components/FailureOverlay';
 import { GameHud } from '@/app/components/GameHud';
 import { PauseOverlay } from '@/app/components/PauseOverlay';
+import { RobotGuideToast } from '@/app/components/RobotGuideToast';
 import { SettlementOverlay } from '@/app/components/SettlementOverlay';
 import { TouchControls } from '@/app/components/TouchControls';
 import { detectRuntimeCapabilities } from '@/app/utils/runtimeCapabilities';
@@ -62,6 +65,7 @@ export function GamePage({
 }: GamePageProps) {
   const [canvasMounted, setCanvasMounted] = useState(true);
   const [touchVisible, setTouchVisible] = useState<boolean>(() => detectTouchDevice());
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const sessionRef = useRef<StarRoamSession | null>(null);
 
   const phase = useAppStore((state) => state.phase);
@@ -69,6 +73,7 @@ export function GamePage({
   const errorMessage = useAppStore((state) => state.errorMessage);
   const levelProgress = useAppStore((state) => state.levelProgress);
   const scoreHud = useAppStore((state) => state.scoreHud);
+  const robotMessage = useAppStore((state) => state.robotMessage);
   const respawnMode = useAppStore((state) => state.respawnMode);
   const landingCount = useAppStore((state) => state.landingCount);
   const jumpCount = useAppStore((state) => state.jumpCount);
@@ -76,10 +81,18 @@ export function GamePage({
   const qualityPreset = useAppStore((state) => state.qualityPreset);
   const ballSkinId = useAppStore((state) => state.ballSkinId);
   const reducedMotion = useAppStore((state) => state.reducedMotion);
+  const audioSettings = useAppStore((state) => state.audioSettings);
+  const screenShakeEnabled = useAppStore((state) => state.screenShakeEnabled);
+  const hapticsEnabled = useAppStore((state) => state.hapticsEnabled);
+  const locale = useAppStore((state) => state.locale);
   const setCapabilities = useAppStore((state) => state.setCapabilities);
   const setQualityPreset = useAppStore((state) => state.setQualityPreset);
   const setBallSkinId = useAppStore((state) => state.setBallSkinId);
   const setReducedMotion = useAppStore((state) => state.setReducedMotion);
+  const updateAudioSettings = useAppStore((state) => state.updateAudioSettings);
+  const setScreenShakeEnabled = useAppStore((state) => state.setScreenShakeEnabled);
+  const setHapticsEnabled = useAppStore((state) => state.setHapticsEnabled);
+  const setLocale = useAppStore((state) => state.setLocale);
   const setRespawnModeStore = useAppStore((state) => state.setRespawnMode);
   const applySessionSnapshot = useAppStore((state) => state.applySessionSnapshot);
   const recordLanding = useAppStore((state) => state.recordLanding);
@@ -102,6 +115,18 @@ export function GamePage({
   useEffect(() => {
     sessionRef.current?.setReducedMotion?.(reducedMotion);
   }, [reducedMotion]);
+
+  useEffect(() => {
+    sessionRef.current?.setAudioSettings?.(audioSettings);
+  }, [audioSettings]);
+
+  useEffect(() => {
+    sessionRef.current?.setFeedbackSettings?.({
+      screenShakeEnabled,
+      hapticsEnabled,
+      locale,
+    });
+  }, [screenShakeEnabled, hapticsEnabled, locale]);
 
   useEffect(() => {
     const diagWindow = window as ReadonlyDiagnosticsWindow;
@@ -152,6 +177,12 @@ export function GamePage({
       session.setQualityPreset?.(storeState.qualityPreset);
       session.setBallSkin?.(storeState.ballSkinId);
       session.setReducedMotion?.(storeState.reducedMotion);
+      session.setAudioSettings?.(storeState.audioSettings);
+      session.setFeedbackSettings?.({
+        screenShakeEnabled: storeState.screenShakeEnabled,
+        hapticsEnabled: storeState.hapticsEnabled,
+        locale: storeState.locale,
+      });
       resetTelemetryMetrics();
 
       const unsubscribeSnapshot = session.subscribeSnapshot((snapshot) => {
@@ -212,6 +243,7 @@ export function GamePage({
     if (!session) {
       return;
     }
+    session.playUiClick?.();
     if (phase === 'playing') {
       session.pause();
     } else if (phase === 'paused') {
@@ -227,11 +259,13 @@ export function GamePage({
     if (!session) {
       return;
     }
+    session.playUiClick?.();
     resetTelemetryMetrics();
     void session.restart();
   };
 
   const handleContinueFromFailure = () => {
+    sessionRef.current?.playUiClick?.();
     sessionRef.current?.continueFromCheckpoint();
   };
 
@@ -259,22 +293,42 @@ export function GamePage({
   };
 
   const handleToggleRespawnMode = () => {
+    sessionRef.current?.playUiClick?.();
     const nextMode = respawnMode === 'auto' ? 'prompt' : 'auto';
     setRespawnModeStore(nextMode);
     sessionRef.current?.setRespawnMode(nextMode);
   };
 
   const handleCycleQuality = () => {
+    sessionRef.current?.playUiClick?.();
     const idx = QUALITY_ORDER.indexOf(qualityPreset);
     const nextQuality = QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length] ?? 'high';
     setQualityPreset(nextQuality);
   };
 
   const handleCycleBallSkin = () => {
+    sessionRef.current?.playUiClick?.();
     const idx = BALL_SKIN_PRESETS.findIndex((item) => item.id === ballSkinId);
     const nextSkin = BALL_SKIN_PRESETS[(idx + 1) % BALL_SKIN_PRESETS.length] ?? BALL_SKIN_PRESETS[0]!;
     setBallSkinId(nextSkin.id);
   };
+
+  const handleUpdateAudio = (partial: Partial<AudioSettings>) => {
+    sessionRef.current?.unlockAudio?.();
+    updateAudioSettings(partial);
+  };
+
+  const handleToggleMute = () => {
+    sessionRef.current?.unlockAudio?.();
+    const nextMuted = !audioSettings.muted;
+    updateAudioSettings({ muted: nextMuted });
+    if (!nextMuted) {
+      sessionRef.current?.playUiClick?.();
+    }
+  };
+
+  const hapticsSupported =
+    typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 
   const isInitFailure = canvasMounted && phase === 'failed' && errorMessage !== null;
   const isGameplayFailure =
@@ -307,13 +361,45 @@ export function GamePage({
           qualityPreset={qualityPreset}
           ballSkinId={ballSkinId}
           reducedMotion={reducedMotion}
+          muted={audioSettings.muted}
+          settingsOpen={settingsOpen}
           respawnMode={respawnMode}
-          onToggleTouch={() => setTouchVisible((prev) => !prev)}
+          onToggleTouch={() => {
+            sessionRef.current?.playUiClick?.();
+            setTouchVisible((prev) => !prev);
+          }}
           onCycleQuality={handleCycleQuality}
           onCycleBallSkin={handleCycleBallSkin}
-          onToggleReducedMotion={() => setReducedMotion(!reducedMotion)}
+          onToggleReducedMotion={() => {
+            sessionRef.current?.playUiClick?.();
+            setReducedMotion(!reducedMotion);
+          }}
+          onToggleMute={handleToggleMute}
+          onToggleSettings={() => {
+            sessionRef.current?.playUiClick?.();
+            setSettingsOpen((prev) => !prev);
+          }}
           onToggleRespawnMode={handleToggleRespawnMode}
           onOpenShowcase={onOpenShowcase}
+        />
+
+        {canvasMounted && (
+          <RobotGuideToast message={robotMessage} reducedMotion={reducedMotion} />
+        )}
+
+        <AudioSettingsPanel
+          open={settingsOpen}
+          audioSettings={audioSettings}
+          screenShakeEnabled={screenShakeEnabled}
+          hapticsEnabled={hapticsEnabled}
+          hapticsSupported={hapticsSupported}
+          locale={locale}
+          onUpdateAudio={handleUpdateAudio}
+          onToggleScreenShake={() => setScreenShakeEnabled(!screenShakeEnabled)}
+          onToggleHaptics={() => setHapticsEnabled(!hapticsEnabled)}
+          onToggleLocale={() => setLocale(locale === 'zh-CN' ? 'en-US' : 'zh-CN')}
+          onClose={() => setSettingsOpen(false)}
+          onInteraction={() => sessionRef.current?.playUiClick?.()}
         />
 
         {canvasMounted && phase === 'loading' && (

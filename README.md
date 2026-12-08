@@ -2,7 +2,7 @@
 
 浏览器端第三人称 3D 太空滚球闯关游戏。玩家控制能量球在悬浮模块化轨道上收集金币、避开机关、跨越平台并抵达传送门。
 
-> 当前进度：**P5 视觉打磨**（已接入 12 项 Blender 4.2 可复现导出的统一核心 GLB 模型与 `.blend` 源工程、6 款统一皮肤实时切换、深空星云穹顶与程序化 IBL 反射、ACES Filmic 三点科幻照明、克制 `GlowLayer`、非旋转独立锚点能量拖尾、池化金币/通关火花粒子与波纹、低/中/高画质预设与减少动态效果、固定相机资产验收展台 `/?showcase=board|ball|skins`；全部 12 项核心 GLB 已通过实机渲染审核并在 `manifest.json` 批准为 `approved`，通过 55 项单元测试与 10 项真实 Chromium E2E 验收；音效与情绪反馈将于 P6 实施）。详见 [docs/PROGRESS.md](docs/PROGRESS.md)。
+> 当前进度：**P6 音效与情绪**（已实现原创 Web Audio API 合成音频后端 `WebAudioBackend` 与 `AudioManager`、四路音量 `master/music/sfx/voice` 与全局静音、首次用户交互解锁 `AudioContext`、切后台暂停、金币连击升调并封顶、同类并发限制与语音压低背景音乐；实现优先级调度与冷却防刷屏的 `EmotionManager`、36 条中英双语情绪文案池、视听/可关闭镜头微震/可选触屏震动编排器 `EffectManager` 与 `HapticsController`，以及机器人向导轻量气泡 `RobotGuideToast` 与音画设置抽屉 `AudioSettingsPanel`；通过 63 项单元测试与 11 项真实 Chromium E2E 验收；扩充五关与新机关将于 P7 实施）。详见 [docs/PROGRESS.md](docs/PROGRESS.md)。
 
 ## 核心规范与设计入口
 

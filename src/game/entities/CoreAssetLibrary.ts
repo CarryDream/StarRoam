@@ -96,25 +96,25 @@ function tuneUnifiedContainerMaterials(assetId: CoreAssetId, container: AssetCon
         mat.alphaCutOff = 0.48;
         mat.useAlphaFromAlbedoTexture = true;
         mat.backFaceCulling = false;
-        mat.metallic = 0.82;
+        mat.metallic = 0.86;
         mat.roughness = 0.34;
-        mat.emissiveIntensity = 1.65;
+        mat.emissiveIntensity = 1.25;
         mat.clearCoat.isEnabled = true;
-        mat.clearCoat.intensity = 0.55;
-        mat.clearCoat.roughness = 0.14;
+        mat.clearCoat.intensity = 0.6;
+        mat.clearCoat.roughness = 0.12;
       } else if (name.includes('mat_ball_honeycomb')) {
         mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST;
         mat.alphaCutOff = 0.42;
         mat.useAlphaFromAlbedoTexture = true;
         mat.backFaceCulling = false;
-        mat.metallic = 0.48;
-        mat.roughness = 0.38;
-        mat.emissiveIntensity = 1.7;
+        mat.metallic = 0.44;
+        mat.roughness = 0.40;
+        mat.emissiveIntensity = 1.18;
       } else if (name.includes('mat_ball_core')) {
         mat.transparencyMode = PBRMaterial.PBRMATERIAL_OPAQUE;
-        mat.emissiveIntensity = 2.05;
+        mat.emissiveIntensity = 1.55;
       } else if (name.includes('mat_ball_bezel_glow')) {
-        mat.emissiveIntensity = 1.9;
+        mat.emissiveIntensity = 1.45;
       }
       continue;
     }

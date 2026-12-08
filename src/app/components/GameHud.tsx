@@ -25,11 +25,15 @@ export interface GameHudProps {
   qualityPreset: QualityPreset;
   ballSkinId: string;
   reducedMotion: boolean;
+  muted: boolean;
+  settingsOpen: boolean;
   respawnMode: RespawnMode;
   onToggleTouch: () => void;
   onCycleQuality: () => void;
   onCycleBallSkin: () => void;
   onToggleReducedMotion: () => void;
+  onToggleMute: () => void;
+  onToggleSettings: () => void;
   onToggleRespawnMode: () => void;
   onOpenShowcase?: () => void;
 }
@@ -72,11 +76,15 @@ export function GameHud({
   qualityPreset,
   ballSkinId,
   reducedMotion,
+  muted,
+  settingsOpen,
   respawnMode,
   onToggleTouch,
   onCycleQuality,
   onCycleBallSkin,
   onToggleReducedMotion,
+  onToggleMute,
+  onToggleSettings,
   onToggleRespawnMode,
   onOpenShowcase,
 }: GameHudProps) {
@@ -104,7 +112,7 @@ export function GameHud({
             </span>
           </div>
           <span className={`sr-stage-pill ${statusToneClass}`} data-testid="session-phase-badge">
-            P5 · {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
+            P6 · {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
           </span>
         </div>
 
@@ -209,6 +217,30 @@ export function GameHud({
             }}
           >
             {reducedMotion ? '动态效果：已减弱' : '动态效果：标准'}
+          </button>
+          <button
+            type="button"
+            className={`sr-toggle-btn ${muted ? 'sr-toggle-btn-active' : ''}`}
+            data-testid="toggle-mute-btn"
+            aria-pressed={muted}
+            onClick={(event) => {
+              event.currentTarget.blur();
+              onToggleMute();
+            }}
+          >
+            {muted ? '静音中' : '音效：开'}
+          </button>
+          <button
+            type="button"
+            className={`sr-toggle-btn ${settingsOpen ? 'sr-toggle-btn-active' : ''}`}
+            data-testid="open-settings-btn"
+            aria-expanded={settingsOpen}
+            onClick={(event) => {
+              event.currentTarget.blur();
+              onToggleSettings();
+            }}
+          >
+            音画设置
           </button>
           {onOpenShowcase && (
             <button
