@@ -1,15 +1,20 @@
+import { BUILTIN_LEVEL_CONFIGS } from '@/content/levels';
 import {
   DEFAULT_PLAYER_PHYSICS_CONFIG,
   type BallTelemetry,
   type GroundContact,
   type InputFrame,
+  type LevelEntityCounts,
+  type LevelProgressSnapshot,
   type Vec3,
   type WorldAdapter,
 } from '@/game/contracts';
 import {
   CameraFollowController,
   InputSystem,
+  LevelManager,
   PlayerController,
+  type LevelCompletionFact,
 } from '@/game/systems';
 import { GameClock } from './Clock';
 import { EventBus } from './EventBus';
@@ -17,15 +22,16 @@ import { EventBus } from './EventBus';
 export interface GameEngineCallbacks {
   isSimulationActive: () => boolean;
   onTick?: (elapsedMs: number) => void;
+  onProgressChanged?: () => void;
+  onLevelCompleted?: (fact: LevelCompletionFact) => void;
 }
 
 const LANDING_IMPACT_THRESHOLD = 0.6;
 
 /**
- * 引擎核心协调器：
+ * 引擎核心协调器（P3 集成 LevelManager 与配置驱动关卡闭环）：
  * - 统一管理 WorldAdapter 生命周期、DOM 与输入事件解绑、固定 60Hz 物理驱动
- * - 串联 InputSystem -> PlayerController -> WorldAdapter -> CameraFollowController
- * - 失焦、后台与暂停自动清空输入状态，杜绝粘键与重复物理步进
+ * - 在固定步内依次执行：输入采样 -> 玩家物理 -> 运动学机关更新 -> Havok 步进 -> 关卡事件判定 -> 跟随相机
  */
 export class GameEngine {
   private readonly world: WorldAdapter;
@@ -35,6 +41,7 @@ export class GameEngine {
   private readonly inputSystem: InputSystem;
   private readonly playerController: PlayerController;
   private readonly cameraController: CameraFollowController;
+  private readonly levelManager: LevelManager;
 
   private initialized = false;
   private initializingPromise: Promise<void> | null = null;
@@ -51,6 +58,7 @@ export class GameEngine {
     clock: GameClock,
     events: EventBus,
     callbacks: GameEngineCallbacks,
+    initialLevels: readonly unknown[] = BUILTIN_LEVEL_CONFIGS,
   ) {
     this.world = world;
     this.clock = clock;
@@ -59,6 +67,7 @@ export class GameEngine {
     this.inputSystem = new InputSystem();
     this.playerController = new PlayerController();
     this.cameraController = new CameraFollowController();
+    this.levelManager = new LevelManager(initialLevels);
   }
 
   public isInitialized(): boolean {
@@ -98,6 +107,25 @@ export class GameEngine {
     ];
   }
 
+  public registerLevel(rawConfig: unknown): void {
+    this.levelManager.registerLevel(rawConfig);
+  }
+
+  public listLevelIds(): string[] {
+    return this.levelManager.listLevelIds();
+  }
+
+  public getLevelProgressSnapshot(): LevelProgressSnapshot | null {
+    return this.levelManager.getProgressSnapshot();
+  }
+
+  public getLevelEntityCounts(): LevelEntityCounts {
+    if (!this.initialized || this.disposed || !this.world.getLevelEntityCounts) {
+      return { meshes: 0, bodies: 0 };
+    }
+    return this.world.getLevelEntityCounts();
+  }
+
   public setTouchMove(x: number, z: number): void {
     if (this.disposed) {
       return;
@@ -121,6 +149,13 @@ export class GameEngine {
       return;
     }
 
+    // 在初始化世界之前优先校验关卡存在性（针对配置驱动适配器）
+    const hasConfiguredLevel = this.levelManager.hasLevel(levelId);
+    if (!hasConfiguredLevel && this.world.loadLevelConfig) {
+      // 触发明确未知关卡报错
+      this.levelManager.getLevel(levelId);
+    }
+
     if (!this.initialized) {
       if (!this.initializingPromise) {
         this.initializingPromise = this.world.init().finally(() => {
@@ -140,7 +175,17 @@ export class GameEngine {
       this.inputSystem.attach();
     }
 
-    await this.world.loadLevel(levelId);
+    if (hasConfiguredLevel) {
+      const level = this.levelManager.activateLevel(levelId);
+      if (this.world.loadLevelConfig) {
+        await this.world.loadLevelConfig(level);
+      } else {
+        await this.world.loadLevel(levelId);
+      }
+    } else {
+      await this.world.loadLevel(levelId);
+    }
+
     if (this.disposed) {
       return;
     }
@@ -160,6 +205,7 @@ export class GameEngine {
     if (!this.initialized || this.disposed) {
       return;
     }
+    this.levelManager.resetForRestart();
     this.world.resetEntities();
     this.clock.reset();
     this.respawnCount = 0;
@@ -201,7 +247,10 @@ export class GameEngine {
   }
 
   private respawnPlayer(): void {
-    const spawn = this.world.getSpawnPosition?.() ?? [0, 2.0, -4];
+    const spawn = this.levelManager.getActiveLevel()
+      ? this.levelManager.getActiveRespawnPosition()
+      : (this.world.getSpawnPosition?.() ?? [0, 1.5, 0]);
+
     if (this.world.teleportBall) {
       this.world.teleportBall(spawn);
     } else {
@@ -219,6 +268,7 @@ export class GameEngine {
       position: [...spawn],
       respawnCount: this.respawnCount,
     });
+    this.callbacks.onProgressChanged?.();
   }
 
   private snapCameraToBall(): void {
@@ -262,6 +312,10 @@ export class GameEngine {
   }
 
   private stepSimulation(fixedStepSec: number): void {
+    if (!this.callbacks.isSimulationActive()) {
+      return;
+    }
+
     const input = this.inputSystem.sampleFrame();
     const ballBefore = this.world.getBallTelemetry();
     const ground: GroundContact = this.world.getGroundContact
@@ -269,15 +323,22 @@ export class GameEngine {
       : {
           grounded: ballBefore.grounded,
           normal: [0, 1, 0],
-          distance: ballBefore.grounded ? DEFAULT_PLAYER_PHYSICS_CONFIG.ballRadius : Number.POSITIVE_INFINITY,
+          distance: ballBefore.grounded
+            ? DEFAULT_PLAYER_PHYSICS_CONFIG.ballRadius
+            : Number.POSITIVE_INFINITY,
         };
-    const fallY = this.world.getFallY ? this.world.getFallY() : DEFAULT_PLAYER_PHYSICS_CONFIG.fallY;
+    const fallY = this.levelManager.getActiveLevel()
+      ? this.levelManager.getFallY()
+      : (this.world.getFallY?.() ?? DEFAULT_PLAYER_PHYSICS_CONFIG.fallY);
 
     const stepResult = this.playerController.step(ballBefore, ground, input, fixedStepSec, fallY);
     this.lastHorizontalSpeed = stepResult.horizontalSpeed;
 
     if (stepResult.fell) {
-      const progress = Math.max(0, Math.min(1, (ballBefore.position[2] + 6) / 36));
+      this.levelManager.recordFailure();
+      const progress = this.levelManager.getActiveLevel()
+        ? this.levelManager.computeProgress(ballBefore.position)
+        : Math.max(0, Math.min(1, (ballBefore.position[2] + 6) / 36));
       this.events.emit('player:failed', {
         reason: 'fall',
         progress: Number(progress.toFixed(3)),
@@ -296,6 +357,9 @@ export class GameEngine {
       });
     }
 
+    // 物理步进前更新运动学机关目标姿态（如 spinner 旋转杆）
+    this.world.updateLevelEntities?.(this.clock.getElapsedMs() / 1000);
+
     this.world.stepPhysics(fixedStepSec);
     this.checkLandingTransition();
 
@@ -304,6 +368,33 @@ export class GameEngine {
       ballAfter.linearVelocity[0],
       ballAfter.linearVelocity[2],
     );
+
+    // 评估金币去重采集、检查点激活与终点幂等通关
+    const evalResult = this.levelManager.evaluateStep(
+      ballAfter.position,
+      this.playerController.config.ballRadius,
+      this.clock.getElapsedMs(),
+    );
+
+    let progressDirty = false;
+    for (const coin of evalResult.collectedCoins) {
+      progressDirty = true;
+      this.world.markCoinCollected?.(coin.id);
+      this.events.emit('coin:collected', coin);
+    }
+    for (const cpId of evalResult.reachedCheckpoints) {
+      progressDirty = true;
+      this.world.markCheckpointReached?.(cpId);
+      this.events.emit('checkpoint:reached', { id: cpId });
+    }
+    if (progressDirty) {
+      this.callbacks.onProgressChanged?.();
+    }
+
+    if (evalResult.completion) {
+      this.callbacks.onLevelCompleted?.(evalResult.completion);
+    }
+
     const cameraPose = this.cameraController.update(
       ballAfter.position,
       ballAfter.linearVelocity,

@@ -1,3 +1,4 @@
+import { DEFAULT_LEVEL_ID } from '@/content/levels';
 import type {
   GameSessionSnapshot,
   Phase,
@@ -5,6 +6,7 @@ import type {
   StarRoamSession,
   WorldAdapter,
 } from '@/game/contracts';
+import type { LevelCompletionFact } from '@/game/systems';
 import { GameClock, type GameClockOptions } from './Clock';
 import { EventBus } from './EventBus';
 import { GameEngine } from './GameEngine';
@@ -26,6 +28,7 @@ export interface GameSessionOptions {
   world: WorldAdapter;
   clockOptions?: GameClockOptions;
   snapshotThrottleMs?: number;
+  initialLevels?: readonly unknown[];
 }
 
 export class GameSessionImpl implements StarRoamSession {
@@ -46,15 +49,27 @@ export class GameSessionImpl implements StarRoamSession {
     this.events = new EventBus();
     this.clock = new GameClock(options.clockOptions);
     this.snapshotThrottleMs = options.snapshotThrottleMs ?? SNAPSHOT_THROTTLE_MS;
-    this.engine = new GameEngine(options.world, this.clock, this.events, {
-      isSimulationActive: () => this.phase === 'playing',
-      onTick: (elapsedMs) => {
-        if (elapsedMs - this.lastSnapshotEmitElapsedMs >= this.snapshotThrottleMs) {
-          this.lastSnapshotEmitElapsedMs = elapsedMs;
+    this.engine = new GameEngine(
+      options.world,
+      this.clock,
+      this.events,
+      {
+        isSimulationActive: () => this.phase === 'playing',
+        onTick: (elapsedMs) => {
+          if (elapsedMs - this.lastSnapshotEmitElapsedMs >= this.snapshotThrottleMs) {
+            this.lastSnapshotEmitElapsedMs = elapsedMs;
+            this.notifySnapshot();
+          }
+        },
+        onProgressChanged: () => {
           this.notifySnapshot();
-        }
+        },
+        onLevelCompleted: (fact) => {
+          this.handleLevelCompleted(fact);
+        },
       },
-    });
+      options.initialLevels,
+    );
   }
 
   public getPhase(): Phase {
@@ -67,6 +82,7 @@ export class GameSessionImpl implements StarRoamSession {
       levelId: this.levelId,
       elapsedMs: Math.round(this.clock.getElapsedMs()),
       errorMessage: this.errorMessage,
+      levelProgress: this.engine.getLevelProgressSnapshot(),
     };
   }
 
@@ -182,7 +198,7 @@ export class GameSessionImpl implements StarRoamSession {
     if (this.phase === 'disposed') {
       return;
     }
-    const targetLevel = this.levelId ?? 'p1-sandbox';
+    const targetLevel = this.levelId ?? DEFAULT_LEVEL_ID;
     await this.load(targetLevel);
   }
 
@@ -204,6 +220,17 @@ export class GameSessionImpl implements StarRoamSession {
     this.notifySnapshot();
     this.snapshotListeners.clear();
     this.events.clear();
+  }
+
+  public registerLevel(rawConfig: unknown): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.registerLevel(rawConfig);
+  }
+
+  public listLevelIds(): string[] {
+    return this.engine.listLevelIds();
   }
 
   public setTouchMove(x: number, z: number): void {
@@ -240,8 +267,20 @@ export class GameSessionImpl implements StarRoamSession {
       input: this.engine.getInputSnapshot(),
       cameraPosition: this.engine.getCameraPosition(),
       ball: this.engine.getBallTelemetry(),
+      levelProgress: this.engine.getLevelProgressSnapshot(),
+      levelEntities: this.engine.getLevelEntityCounts(),
       lifecycle: getWorldLifecycleCounters(),
     };
+  }
+
+  private handleLevelCompleted(fact: LevelCompletionFact): void {
+    if (this.phase !== 'playing') {
+      return;
+    }
+    this.clock.pause();
+    this.engine.clearInput();
+    this.transitionTo('completed');
+    this.events.emit('level:completed', fact);
   }
 
   private isDisposed(): boolean {

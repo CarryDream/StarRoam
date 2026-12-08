@@ -467,6 +467,26 @@ body,
   color: var(--sr-text-secondary);
 }
 
+.sr-chip-reward {
+  color: var(--sr-reward-gold);
+  border-color: rgba(255, 211, 90, 0.45);
+  background: rgba(255, 211, 90, 0.12);
+}
+
+.sr-chip-safe {
+  color: var(--sr-safe-emerald);
+  border-color: rgba(69, 230, 160, 0.48);
+  background: rgba(69, 230, 160, 0.12);
+}
+
+.sr-complete-card {
+  border-color: var(--sr-safe-emerald);
+}
+
+.sr-complete-actions {
+  margin-top: 18px;
+}
+
 /* 触屏虚拟摇杆与独立跳跃键（遵循深空切面与青紫霓虹风格，绝不遮挡轨道中心） */
 .sr-touch-layer {
   position: fixed;

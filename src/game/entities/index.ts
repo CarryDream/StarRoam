@@ -1,5 +1,16 @@
-/**
- * src/game/entities — 关卡实体与障碍工厂注册表
- * 将在 P3/P5/P7 阶段实现球体、平台、金币、旋转杆、激光、传送门等实体工厂。
- */
-export {};
+export { EntityFactoryRegistry, type EntityFactory } from './EntityRegistry';
+export {
+  createBoxPlatformEntity,
+  createCheckpointEntity,
+  createCoinEntity,
+  createDefaultObstacleRegistry,
+  createDefaultPlatformRegistry,
+  createGoalPortalEntity,
+  createLevelSharedMaterials,
+  createSpinnerObstacleEntity,
+  type BabylonEntityContext,
+  type CheckpointEntityHandle,
+  type CoinEntityHandle,
+  type LevelEntityHandle,
+  type LevelSharedMaterials,
+} from './babylonFactories';

@@ -1,4 +1,5 @@
 import type { EventBusContract } from './events';
+import type { LevelEntityCounts, LevelProgressSnapshot } from './level';
 import type { InputFrame, Phase, Vec3 } from './types';
 import type { BallTelemetry, WorldLifecycleCounters } from './world';
 
@@ -16,6 +17,7 @@ export interface GameSessionSnapshot {
   levelId: string | null;
   elapsedMs: number;
   errorMessage: string | null;
+  levelProgress: LevelProgressSnapshot | null;
 }
 
 export interface SessionDiagnostics {
@@ -30,6 +32,8 @@ export interface SessionDiagnostics {
   input: InputFrame;
   cameraPosition: Vec3;
   ball: BallTelemetry;
+  levelProgress: LevelProgressSnapshot | null;
+  levelEntities: LevelEntityCounts;
   lifecycle: WorldLifecycleCounters;
 }
 
@@ -39,6 +43,8 @@ export interface StarRoamSession extends GameSession {
   getSnapshot(): GameSessionSnapshot;
   subscribeSnapshot(listener: (snapshot: GameSessionSnapshot) => void): () => void;
   retry(): Promise<void>;
+  registerLevel(rawConfig: unknown): void;
+  listLevelIds(): string[];
   setTouchMove(x: number, z: number): void;
   setTouchJump(pressed: boolean): void;
   clearInput(): void;

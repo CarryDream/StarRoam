@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "id": "orbit-01",
+  "name": "星际起点",
+  "theme": "orbit",
+  "spawn": [0, 1.5, 0],
+  "gravity": [0, -9.81, 0],
+  "fallY": -12,
+  "parSeconds": 60,
+  "comboWindowMs": 2000,
+  "platforms": [
+    {
+      "id": "p1-start-runway",
+      "type": "box",
+      "position": [0, -0.25, 9],
+      "size": [5, 0.5, 22]
+    },
+    {
+      "id": "p2-jump-landing",
+      "type": "box",
+      "position": [0, -0.25, 31],
+      "size": [5, 0.5, 16]
+    },
+    {
+      "id": "p3-spinner-plaza",
+      "type": "box",
+      "position": [0, -0.25, 48],
+      "size": [6.6, 0.5, 18]
+    },
+    {
+      "id": "p4-goal-island",
+      "type": "box",
+      "position": [0, -0.25, 69.2],
+      "size": [5.5, 0.5, 18]
+    }
+  ],
+  "coins": [
+    { "id": "c1", "position": [0, 0.75, 5], "value": 100 },
+    { "id": "c2", "position": [0, 0.75, 8.5], "value": 100 },
+    { "id": "c3", "position": [0, 0.75, 12], "value": 100 },
+    { "id": "c4", "position": [0, 0.75, 15.5], "value": 100 },
+    { "id": "c5", "position": [0, 1.45, 21.5], "value": 100 },
+    { "id": "c6", "position": [0, 0.75, 27], "value": 100 },
+    { "id": "c7", "position": [0, 0.75, 31], "value": 100 },
+    { "id": "c8", "position": [-2.4, 0.75, 48], "value": 100 },
+    { "id": "c9", "position": [2.4, 0.75, 48], "value": 100 },
+    { "id": "c10", "position": [0, 0.75, 53.5], "value": 100 },
+    { "id": "c11", "position": [0, 1.45, 58.6], "value": 100 },
+    { "id": "c12", "position": [0, 0.75, 64.5], "value": 100 },
+    { "id": "c13", "position": [0, 0.75, 68.5], "value": 100 }
+  ],
+  "obstacles": [
+    {
+      "id": "o1-low-speed-spinner",
+      "type": "spinner",
+      "position": [0, 0.55, 48],
+      "armLength": 2.1,
+      "angularSpeed": 0.9,
+      "initialAngle": 0.4
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "cp1-midway",
+      "position": [0, 0.5, 35.5],
+      "radius": 1.6,
+      "respawnOffset": [0, 1.0, 0]
+    }
+  ],
+  "goal": {
+    "position": [0, 1.1, 74],
+    "radius": 1.5
+  }
+}

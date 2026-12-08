@@ -8,7 +8,6 @@ import type { Material } from '@babylonjs/core/Materials/material';
 import { PBRMetallicRoughnessMaterial } from '@babylonjs/core/Materials/PBR/pbrMetallicRoughnessMaterial';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -28,6 +27,8 @@ import {
   type BallTelemetry,
   type CameraPose,
   type GroundContact,
+  type LevelConfig,
+  type LevelEntityCounts,
   type Vec3,
   type WorldAdapter,
   type WorldAdapterOptions,
@@ -37,16 +38,27 @@ import {
   trackActiveRenderLoop,
   trackActiveSceneListener,
 } from '@/game/core/runtimeRegistry';
+import {
+  createCheckpointEntity,
+  createCoinEntity,
+  createDefaultObstacleRegistry,
+  createDefaultPlatformRegistry,
+  createGoalPortalEntity,
+  createLevelSharedMaterials,
+  type BabylonEntityContext,
+  type CheckpointEntityHandle,
+  type CoinEntityHandle,
+  type LevelEntityHandle,
+  type LevelSharedMaterials,
+} from '@/game/entities';
 import { loadHavokRuntime } from './havokLoader';
 
-const GRAVITY_Y = -DEFAULT_PLAYER_PHYSICS_CONFIG.gravity;
-const BALL_SPAWN_POSITION: Vec3 = [0, 2.0, -4];
+const DEFAULT_GRAVITY_Y = -DEFAULT_PLAYER_PHYSICS_CONFIG.gravity;
+const DEFAULT_SPAWN: Vec3 = [0, 1.5, 0];
 const DEFAULT_FALL_Y = DEFAULT_PLAYER_PHYSICS_CONFIG.fallY;
-const PLATFORM_WIDTH = SCALE_STANDARDS.trackWidth;
-const PLATFORM_HEIGHT = 0.5;
 const GROUND_RAY_MARGIN = 0.08;
 const GROUND_NORMAL_MIN_Y = 0.55;
-const SOLID_SPHERE_INERTIA_FACTOR = 0.4; // I = 2/5 * m * R^2
+const SOLID_SPHERE_INERTIA_FACTOR = 0.4;
 
 const GROUND_SAMPLE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
   [0, 0],
@@ -57,15 +69,17 @@ const GROUND_SAMPLE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
 ];
 
 /**
- * Babylon.js 9 + Havok Physics V2 世界适配器（P2 操控、物理、防穿模相机与演示轨道）：
- * - 显式关闭 scene.physicsEnabled，由 GameClock 唯一固定 60Hz 驱动步进
- * - 通过质心线性冲量 + 无滑移滚动角冲量控制动态球体，绝不每帧直接写位置
- * - 多点向下物理射线 + 法线判定地面接触，保证轨道边缘稳定起跳与落地
+ * Babylon.js 9 + Havok Physics V2 世界适配器（P3 配置驱动关卡与实体注册表）：
+ * - 通过 EntityFactoryRegistry 搭建平台、金币、运动学旋转机关、检查点与传送门
+ * - 切关与销毁时彻底释放旧实体 mesh、刚体与材质，确保 0 残留
+ * - 显式关闭 scene.physicsEnabled，由 GameClock 唯一固定 60Hz 推进物理
  */
 export class BabylonWorldAdapter implements WorldAdapter {
   private readonly canvas: HTMLCanvasElement;
   private readonly loadPhysicsRuntime: () => Promise<unknown>;
   private readonly maxDevicePixelRatio: number;
+  private readonly platformRegistry = createDefaultPlatformRegistry();
+  private readonly obstacleRegistry = createDefaultObstacleRegistry();
 
   private engine: Engine | null = null;
   private scene: Scene | null = null;
@@ -74,9 +88,16 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
   private ballMesh: Mesh | null = null;
   private ballAggregate: PhysicsAggregate | null = null;
-  private levelAggregates: PhysicsAggregate[] = [];
-  private levelMeshes: Mesh[] = [];
-  private levelMaterials: Material[] = [];
+  private playerMeshes: Mesh[] = [];
+  private playerMaterials: Material[] = [];
+
+  private levelSharedMaterials: LevelSharedMaterials | null = null;
+  private levelEntityHandles: LevelEntityHandle[] = [];
+  private coinHandles = new Map<string, CoinEntityHandle>();
+  private checkpointHandles = new Map<string, CheckpointEntityHandle>();
+
+  private currentSpawn: Vec3 = [...DEFAULT_SPAWN];
+  private currentFallY = DEFAULT_FALL_Y;
 
   private releaseEngineTracker: (() => void) | null = null;
   private releaseLoopTracker: (() => void) | null = null;
@@ -145,7 +166,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
         throw new Error('Havok 物理插件未就绪，请重试初始化。');
       }
 
-      const enabled = scene.enablePhysics(new Vector3(0, GRAVITY_Y, 0), havokPlugin);
+      const enabled = scene.enablePhysics(new Vector3(0, DEFAULT_GRAVITY_Y, 0), havokPlugin);
       if (!enabled) {
         throw new Error('Babylon Scene 启用 Physics V2 失败。');
       }
@@ -166,23 +187,125 @@ export class BabylonWorldAdapter implements WorldAdapter {
   }
 
   public async loadLevel(_levelId: string): Promise<void> {
-    if (!this.scene || this.disposed) {
+    // 兼容未传 LevelConfig 时的回退入口：创建一个基础演示平台
+    await this.loadLevelConfig({
+      schemaVersion: 1,
+      id: _levelId,
+      theme: 'orbit',
+      spawn: [...DEFAULT_SPAWN],
+      gravity: [0, DEFAULT_GRAVITY_Y, 0],
+      fallY: DEFAULT_FALL_Y,
+      parSeconds: 60,
+      platforms: [
+        {
+          id: 'fallback-platform',
+          type: 'box',
+          position: [0, -0.25, 4],
+          size: [SCALE_STANDARDS.trackWidth, 0.5, 16],
+        },
+      ],
+      coins: [],
+      obstacles: [],
+      checkpoints: [],
+      goal: { position: [0, 1.1, 10], radius: 1.4 },
+    });
+  }
+
+  public async loadLevelConfig(level: LevelConfig): Promise<void> {
+    if (!this.scene || !this.havokPlugin || this.disposed) {
       return;
     }
+
+    // 切关前 100% 释放旧关卡所有实体、刚体与材质，防止对象残留
     this.clearLevelEntities();
-    this.buildSandboxEntities(this.scene);
+
+    const physicsEngine = this.scene.getPhysicsEngine();
+    physicsEngine?.setGravity(new Vector3(level.gravity[0], level.gravity[1], level.gravity[2]));
+
+    this.currentSpawn = [...level.spawn];
+    this.currentFallY = level.fallY;
+
+    const sharedMaterials = createLevelSharedMaterials(this.scene);
+    this.levelSharedMaterials = sharedMaterials;
+
+    const entityContext: BabylonEntityContext = {
+      scene: this.scene,
+      havokPlugin: this.havokPlugin,
+      materials: sharedMaterials,
+    };
+
+    for (const platformCfg of level.platforms) {
+      const handle = this.platformRegistry.create(platformCfg.type, platformCfg, entityContext);
+      this.levelEntityHandles.push(handle);
+    }
+
+    for (const obstacleCfg of level.obstacles) {
+      const handle = this.obstacleRegistry.create(obstacleCfg.type, obstacleCfg, entityContext);
+      this.levelEntityHandles.push(handle);
+    }
+
+    for (const coinCfg of level.coins) {
+      const coinHandle = createCoinEntity(coinCfg, entityContext);
+      this.coinHandles.set(coinCfg.id, coinHandle);
+      this.levelEntityHandles.push(coinHandle);
+    }
+
+    for (const cpCfg of level.checkpoints) {
+      const cpHandle = createCheckpointEntity(cpCfg, entityContext);
+      this.checkpointHandles.set(cpCfg.id, cpHandle);
+      this.levelEntityHandles.push(cpHandle);
+    }
+
+    const goalHandle = createGoalPortalEntity(level.goal, entityContext);
+    this.levelEntityHandles.push(goalHandle);
+
+    this.buildPlayerBall(this.scene, level.spawn);
+  }
+
+  public updateLevelEntities(elapsedSec: number): void {
+    if (this.disposed) {
+      return;
+    }
+    for (const handle of this.levelEntityHandles) {
+      handle.update?.(elapsedSec);
+    }
+  }
+
+  public markCoinCollected(coinId: string): void {
+    this.coinHandles.get(coinId)?.setCollected(true);
+  }
+
+  public markCheckpointReached(checkpointId: string): void {
+    this.checkpointHandles.get(checkpointId)?.setReached(true);
+  }
+
+  public getLevelEntityCounts(): LevelEntityCounts {
+    if (!this.scene || this.disposed) {
+      return { meshes: 0, bodies: 0 };
+    }
+    let meshes = this.playerMeshes.filter((m) => !m.isDisposed()).length;
+    let bodies = this.ballAggregate ? 1 : 0;
+
+    for (const handle of this.levelEntityHandles) {
+      meshes += handle.meshes.filter((m) => !m.isDisposed()).length;
+      bodies += handle.aggregates.length;
+    }
+    return { meshes, bodies };
   }
 
   public getSpawnPosition(): Vec3 {
-    return [...BALL_SPAWN_POSITION];
+    return [...this.currentSpawn];
   }
 
   public getFallY(): number {
-    return DEFAULT_FALL_Y;
+    return this.currentFallY;
   }
 
   public resetEntities(): void {
-    this.teleportBall(BALL_SPAWN_POSITION);
+    this.teleportBall(this.currentSpawn);
+    for (const handle of this.levelEntityHandles) {
+      handle.reset?.();
+    }
   }
 
   public teleportBall(position: Vec3): void {
@@ -215,7 +338,6 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.impulseScratch.set(jx, jy, jz);
     body.applyImpulse(this.impulseScratch, this.ballMesh.position);
 
-    // 在 Babylon 左手系中为水平冲量匹配纯滚动角冲量（减少接触面打滑损耗并保持真实滚转视觉）
     if (Math.abs(jx) > 1e-6 || Math.abs(jz) > 1e-6) {
       const r = SCALE_STANDARDS.ballPhysicsRadius;
       const scale = SOLID_SPHERE_INERTIA_FACTOR * r;
@@ -416,143 +538,56 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
   private setupCameraAndLights(scene: Scene): void {
     const camera = new FreeCamera(
-      'p2-follow-camera',
+      'sr-follow-camera',
       new Vector3(
-        BALL_SPAWN_POSITION[0],
-        BALL_SPAWN_POSITION[1] + CAMERA_DEFAULTS.height,
-        BALL_SPAWN_POSITION[2] - CAMERA_DEFAULTS.distance,
+        DEFAULT_SPAWN[0],
+        DEFAULT_SPAWN[1] + CAMERA_DEFAULTS.height,
+        DEFAULT_SPAWN[2] - CAMERA_DEFAULTS.distance,
       ),
       scene,
     );
     camera.fov = CAMERA_DEFAULTS.fovRadians;
     camera.minZ = 0.2;
-    camera.maxZ = 240;
-    camera.setTarget(new Vector3(BALL_SPAWN_POSITION[0], BALL_SPAWN_POSITION[1], BALL_SPAWN_POSITION[2]));
+    camera.maxZ = 280;
+    camera.setTarget(new Vector3(DEFAULT_SPAWN[0], DEFAULT_SPAWN[1], DEFAULT_SPAWN[2]));
     this.camera = camera;
 
-    const hemiLight = new HemisphericLight('p2-hemi-light', new Vector3(0.2, 1, -0.3), scene);
+    const hemiLight = new HemisphericLight('sr-hemi-light', new Vector3(0.2, 1, -0.3), scene);
     hemiLight.intensity = 0.85;
     hemiLight.diffuse = Color3.FromHexString('#BFD9FF');
     hemiLight.groundColor = Color3.FromHexString('#1B1638');
 
-    const keyLight = new DirectionalLight('p2-key-light', new Vector3(-0.45, -1, 0.55), scene);
-    keyLight.position = new Vector3(6, 14, -8);
+    const keyLight = new DirectionalLight('sr-key-light', new Vector3(-0.45, -1, 0.55), scene);
+    keyLight.position = new Vector3(6, 16, -8);
     keyLight.intensity = 1.4;
     keyLight.diffuse = Color3.FromHexString('#E6F7FF');
   }
 
-  private buildSandboxEntities(scene: Scene): void {
-    const deckMaterial = new PBRMetallicRoughnessMaterial('p2-track-deck-mat', scene);
-    deckMaterial.baseColor = Color3.FromHexString(ART_PALETTE.track);
-    deckMaterial.metallic = 0.2;
-    deckMaterial.roughness = 0.74;
-
-    const edgeMaterial = new PBRMetallicRoughnessMaterial('p2-track-edge-mat', scene);
-    edgeMaterial.baseColor = Color3.FromHexString(ART_PALETTE.edge);
-    edgeMaterial.emissiveColor = Color3.FromHexString(ART_PALETTE.edge).scale(0.65);
-    edgeMaterial.metallic = 0.4;
-    edgeMaterial.roughness = 0.45;
-
-    const accentMaterial = new PBRMetallicRoughnessMaterial('p2-track-accent-mat', scene);
-    accentMaterial.baseColor = Color3.FromHexString(ART_PALETTE.accent);
-    accentMaterial.emissiveColor = Color3.FromHexString(ART_PALETTE.accent).scale(0.7);
-    accentMaterial.metallic = 0.4;
-    accentMaterial.roughness = 0.45;
-
-    // 起始助跑平台 (z: -6 -> +10) 与跳跃落点平台 (z: +13.2 -> +29.2)，中间留出 3.2m 标准跳距断口
-    const segments = [
-      { id: 'start-runway', centerZ: 2, length: 16 },
-      { id: 'landing-runway', centerZ: 21.2, length: 16 },
-    ];
-
-    for (const segment of segments) {
-      const platform = CreateBox(
-        `p2-platform-${segment.id}`,
-        {
-          width: PLATFORM_WIDTH,
-          height: PLATFORM_HEIGHT,
-          depth: segment.length,
-        },
-        scene,
-      );
-      platform.position.set(0, -PLATFORM_HEIGHT / 2, segment.centerZ);
-      platform.material = deckMaterial;
-
-      for (const side of [-1, 1] as const) {
-        const rail = CreateBox(
-          `p2-rail-${segment.id}-${side > 0 ? 'r' : 'l'}`,
-          {
-            width: 0.14,
-            height: 0.12,
-            depth: segment.length,
-          },
-          scene,
-        );
-        rail.position.set(side * (PLATFORM_WIDTH / 2 - 0.07), 0.22, 0);
-        rail.material = edgeMaterial;
-        rail.parent = platform;
-        this.levelMeshes.push(rail);
-      }
-
-      // 断口端面紫罗兰视觉引导条，辅助玩家精准判读起跳点与落点边界
-      for (const endDir of [-1, 1] as const) {
-        const lip = CreateBox(
-          `p2-lip-${segment.id}-${endDir > 0 ? 'front' : 'back'}`,
-          {
-            width: PLATFORM_WIDTH - 0.3,
-            height: 0.06,
-            depth: 0.22,
-          },
-          scene,
-        );
-        lip.position.set(0, 0.23, endDir * (segment.length / 2 - 0.14));
-        lip.material = accentMaterial;
-        lip.parent = platform;
-        this.levelMeshes.push(lip);
-      }
-
-      const aggregate = new PhysicsAggregate(
-        platform,
-        PhysicsShapeType.BOX,
-        {
-          mass: 0,
-          friction: 0.72,
-          restitution: 0.05,
-        },
-        scene,
-      );
-      this.levelAggregates.push(aggregate);
-      this.levelMeshes.push(platform);
-    }
-
-    // 能量球（直径 0.9m 对齐物理半径 0.45m，克制弹性确保落地稳定）
+  private buildPlayerBall(scene: Scene, spawn: Vec3): void {
     const ballDiameter = SCALE_STANDARDS.ballPhysicsRadius * 2;
-    const ballMaterial = new PBRMetallicRoughnessMaterial('p2-ball-core-mat', scene);
+    const ballMaterial = new PBRMetallicRoughnessMaterial('sr-ball-core-mat', scene);
     ballMaterial.baseColor = Color3.FromHexString('#3A4F78');
     ballMaterial.metallic = 0.82;
     ballMaterial.roughness = 0.42;
     ballMaterial.emissiveColor = Color3.FromHexString(ART_PALETTE.accent).scale(0.18);
 
     const ball = CreateSphere(
-      'p2-player-ball',
-      {
-        diameter: ballDiameter,
-        segments: 20,
-      },
+      'sr-player-ball',
+      { diameter: ballDiameter, segments: 20 },
       scene,
     );
-    ball.position.set(BALL_SPAWN_POSITION[0], BALL_SPAWN_POSITION[1], BALL_SPAWN_POSITION[2]);
+    ball.position.set(spawn[0], spawn[1], spawn[2]);
     ball.rotationQuaternion = Quaternion.Identity();
     ball.material = ballMaterial;
 
-    const ringMaterial = new PBRMetallicRoughnessMaterial('p2-ball-ring-mat', scene);
+    const ringMaterial = new PBRMetallicRoughnessMaterial('sr-ball-ring-mat', scene);
     ringMaterial.baseColor = Color3.FromHexString(ART_PALETTE.edge);
     ringMaterial.emissiveColor = Color3.FromHexString(ART_PALETTE.edge).scale(0.85);
     ringMaterial.metallic = 0.5;
     ringMaterial.roughness = 0.38;
 
     const ring = CreateTorus(
-      'p2-player-ball-ring',
+      'sr-player-ball-ring',
       {
         diameter: ballDiameter * 1.02,
         thickness: 0.055,
@@ -580,30 +615,40 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
     this.ballMesh = ball;
     this.ballAggregate = ballAggregate;
-    this.levelAggregates.push(ballAggregate);
-    this.levelMeshes.push(ball, ring);
-    this.levelMaterials.push(deckMaterial, edgeMaterial, accentMaterial, ballMaterial, ringMaterial);
+    this.playerMeshes.push(ball, ring);
+    this.playerMaterials.push(ballMaterial, ringMaterial);
   }
 
   private clearLevelEntities(): void {
-    for (const aggregate of this.levelAggregates) {
-      aggregate.dispose();
+    if (this.ballAggregate) {
+      this.ballAggregate.dispose();
+      this.ballAggregate = null;
     }
-    this.levelAggregates = [];
-
-    for (const mesh of this.levelMeshes) {
+    for (const mesh of this.playerMeshes) {
       if (!mesh.isDisposed()) {
         mesh.dispose(false, false);
       }
     }
-    this.levelMeshes = [];
-
-    for (const material of this.levelMaterials) {
-      material.dispose(false, true);
+    this.playerMeshes = [];
+    for (const mat of this.playerMaterials) {
+      mat.dispose(false, true);
     }
-    this.levelMaterials = [];
+    this.playerMaterials = [];
     this.ballMesh = null;
-    this.ballAggregate = null;
+
+    for (const handle of this.levelEntityHandles) {
+      handle.dispose();
+    }
+    this.levelEntityHandles = [];
+    this.coinHandles.clear();
+    this.checkpointHandles.clear();
+
+    if (this.levelSharedMaterials) {
+      for (const mat of this.levelSharedMaterials.all) {
+        mat.dispose(false, true);
+      }
+      this.levelSharedMaterials = null;
+    }
   }
 
   private registerContextListeners(): void {

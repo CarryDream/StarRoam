@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import type { GameSessionSnapshot, Locale, Phase, QualityPreset } from '@/game/contracts';
+import type {
+  GameSessionSnapshot,
+  LevelProgressSnapshot,
+  Locale,
+  Phase,
+  QualityPreset,
+} from '@/game/contracts';
 
 export interface RuntimeCapabilities {
   webgl2: boolean;
@@ -16,6 +22,7 @@ interface AppState {
   levelId: string | null;
   elapsedMs: number;
   errorMessage: string | null;
+  levelProgress: LevelProgressSnapshot | null;
   landingCount: number;
   lastLandingImpact: number;
   jumpCount: number;
@@ -50,6 +57,7 @@ export const useAppStore = create<AppState>((set) => ({
   levelId: null,
   elapsedMs: 0,
   errorMessage: null,
+  levelProgress: null,
   landingCount: 0,
   lastLandingImpact: 0,
   jumpCount: 0,
@@ -67,11 +75,20 @@ export const useAppStore = create<AppState>((set) => ({
   },
   applySessionSnapshot: (snapshot) =>
     set((state) => {
+      const sameProgress =
+        state.levelProgress?.levelId === snapshot.levelProgress?.levelId &&
+        state.levelProgress?.collectedCoins === snapshot.levelProgress?.collectedCoins &&
+        state.levelProgress?.totalCoins === snapshot.levelProgress?.totalCoins &&
+        state.levelProgress?.activeCheckpointId === snapshot.levelProgress?.activeCheckpointId &&
+        state.levelProgress?.deaths === snapshot.levelProgress?.deaths &&
+        state.levelProgress?.rawScore === snapshot.levelProgress?.rawScore &&
+        state.levelProgress?.completed === snapshot.levelProgress?.completed;
       if (
         state.phase === snapshot.phase &&
         state.levelId === snapshot.levelId &&
         state.elapsedMs === snapshot.elapsedMs &&
-        state.errorMessage === snapshot.errorMessage
+        state.errorMessage === snapshot.errorMessage &&
+        sameProgress
       ) {
         return state;
       }
@@ -80,6 +97,7 @@ export const useAppStore = create<AppState>((set) => ({
         levelId: snapshot.levelId,
         elapsedMs: snapshot.elapsedMs,
         errorMessage: snapshot.errorMessage,
+        levelProgress: snapshot.levelProgress,
       };
     }),
   recordLanding: (impact) =>

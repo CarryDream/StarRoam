@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DEFAULT_LEVEL_ID } from '@/content/levels';
 import {
   STYLE_VERSION,
   type Phase,
@@ -60,7 +61,7 @@ function formatElapsedTime(elapsedMs: number): string {
 
 export function GamePage({
   sessionFactory = createGameSession,
-  defaultLevelId = 'p2-sandbox',
+  defaultLevelId = DEFAULT_LEVEL_ID,
   autoStart = true,
 }: GamePageProps) {
   const [canvasMounted, setCanvasMounted] = useState(true);
@@ -70,6 +71,7 @@ export function GamePage({
   const phase = useAppStore((state) => state.phase);
   const elapsedMs = useAppStore((state) => state.elapsedMs);
   const errorMessage = useAppStore((state) => state.errorMessage);
+  const levelProgress = useAppStore((state) => state.levelProgress);
   const landingCount = useAppStore((state) => state.landingCount);
   const jumpCount = useAppStore((state) => state.jumpCount);
   const respawnCount = useAppStore((state) => state.respawnCount);
@@ -207,7 +209,7 @@ export function GamePage({
   };
 
   const statusToneClass =
-    phase === 'playing' || phase === 'ready'
+    phase === 'playing' || phase === 'ready' || phase === 'completed'
       ? 'sr-status-pill-safe'
       : phase === 'failed'
         ? 'sr-status-pill-danger'
@@ -233,10 +235,12 @@ export function GamePage({
             <span className="sr-brand-orb" aria-hidden="true" />
             <div className="sr-brand-text">
               <span className="sr-brand-name">STARROAM</span>
-              <span className="sr-brand-sub">星球漫游 · 星际启航</span>
+              <span className="sr-brand-sub">
+                星球漫游 · {levelProgress ? levelProgress.levelName : '星际启航'}
+              </span>
             </div>
             <span className={`sr-stage-pill ${statusToneClass}`} data-testid="session-phase-badge">
-              P2 · {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
+              P3 · {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
             </span>
           </div>
 
@@ -244,6 +248,16 @@ export function GamePage({
             <span className="sr-meta-chip" data-testid="session-timer" title="游戏模拟时钟 (10Hz)">
               {formatElapsedTime(elapsedMs)}
             </span>
+            {levelProgress && (
+              <span className="sr-meta-chip sr-chip-reward" data-testid="coin-counter" title="已收集金币">
+                ★ {levelProgress.collectedCoins} / {levelProgress.totalCoins}
+              </span>
+            )}
+            {levelProgress?.activeCheckpointId && (
+              <span className="sr-meta-chip sr-chip-safe" data-testid="checkpoint-badge" title="已激活检查点">
+                ✓ 检查点
+              </span>
+            )}
             <span className="sr-meta-chip" data-testid="landing-counter" title="着陆碰撞事件计数">
               着陆 {landingCount}
             </span>
@@ -342,6 +356,49 @@ export function GamePage({
                 onClick={handleToggleEngineMount}
               >
                 退出画布
+              </button>
+            </div>
+          </section>
+        )}
+
+        {canvasMounted && phase === 'completed' && levelProgress && (
+          <section
+            className="sr-center-card sr-compact-card sr-complete-card"
+            data-testid="level-complete-panel"
+            aria-live="polite"
+          >
+            <div className="sr-card-eyebrow">
+              <span className="sr-status-dot sr-status-dot-safe" aria-hidden="true" />
+              <span>PORTAL REACHED · LEVEL COMPLETE</span>
+            </div>
+            <h1 className="sr-card-title">关卡通关 · {levelProgress.levelName}</h1>
+            <dl className="sr-status-grid">
+              <div className="sr-status-item">
+                <dt>用时</dt>
+                <dd>{formatElapsedTime(elapsedMs)}</dd>
+              </div>
+              <div className="sr-status-item">
+                <dt>金币收集</dt>
+                <dd className="sr-value-warn">
+                  ★ {levelProgress.collectedCoins} / {levelProgress.totalCoins}
+                </dd>
+              </div>
+              <div className="sr-status-item">
+                <dt>基础得分</dt>
+                <dd>{levelProgress.rawScore}</dd>
+              </div>
+              <div className="sr-status-item">
+                <dt>死亡次数</dt>
+                <dd>{levelProgress.deaths}</dd>
+              </div>
+            </dl>
+            <div className="sr-error-actions sr-complete-actions">
+              <button
+                type="button"
+                className="sr-btn sr-btn-primary"
+                onClick={handleRestart}
+              >
+                再玩一次
               </button>
             </div>
           </section>

@@ -4,3 +4,9 @@ export {
   CameraFollowController,
   type CameraOcclusionRaycast,
 } from './CameraFollowController';
+export {
+  LevelManager,
+  type CollectedCoinFact,
+  type LevelCompletionFact,
+  type LevelEvaluationResult,
+} from './LevelManager';
