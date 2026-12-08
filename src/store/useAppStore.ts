@@ -2,13 +2,19 @@ import { create } from 'zustand';
 import { BUILTIN_LEVEL_CATALOG } from '@/content/levels';
 import {
   DEFAULT_COMBO_WINDOW_MS,
+  DEFAULT_TOUCH_LAYOUT,
+  DEFAULT_TOUCH_SENSITIVITY,
+  MAX_TOUCH_SENSITIVITY,
+  MIN_TOUCH_SENSITIVITY,
   SAVE_SCHEMA_VERSION,
   type AchievementDefinition,
   type AchievementUnlockRecord,
   type AudioSettings,
   type CheckpointProgressTick,
+  type CheckpointSplitSnapshot,
   type GameSessionSnapshot,
   type GrowthStatsSnapshot,
+  type LevelGhostRecord,
   type LevelProgressSnapshot,
   type LevelRecordSummary,
   type LevelSettlement,
@@ -20,8 +26,15 @@ import {
   type SaveDataV2,
   type ScoreHudSnapshot,
   type StorageAdapter,
+  type TouchLayoutMode,
 } from '@/game/contracts';
-import { createProgressionService, type ProgressionService } from '@/game/core';
+import {
+  createProgressionService,
+  recordLevelGhost as mergeLevelGhostIntoSave,
+  resolveTouchSettings,
+  updateTouchSettings as mergeTouchSettingsIntoSave,
+  type ProgressionService,
+} from '@/game/core';
 import { createInitialLevelRecords } from './levelProgression';
 
 function areCheckpointTicksEqual(
@@ -42,6 +55,14 @@ function areCheckpointTicksEqual(
     }
   }
   return true;
+}
+
+function clampSensitivity(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_TOUCH_SENSITIVITY;
+  }
+  const clamped = Math.max(MIN_TOUCH_SENSITIVITY, Math.min(MAX_TOUCH_SENSITIVITY, value));
+  return Math.round(clamped * 100) / 100;
 }
 
 export interface RuntimeCapabilities {
@@ -86,6 +107,8 @@ interface AppState {
   scoreHud: ScoreHudSnapshot;
   scoreGainSeq: number;
   robotMessage: RobotMessage | null;
+  latestSplit: CheckpointSplitSnapshot | null;
+  gamepadConnected: boolean;
   respawnMode: RespawnMode;
   landingCount: number;
   lastLandingImpact: number;
@@ -97,6 +120,7 @@ interface AppState {
   unlockedSkinIds: string[];
   achievements: Record<string, AchievementUnlockRecord>;
   stats: GrowthStatsSnapshot;
+  ghosts: Record<string, LevelGhostRecord>;
   achievementQueue: AchievementDefinition[];
   activeAchievementToast: AchievementDefinition | null;
   saveNotice: string | null;
@@ -105,9 +129,16 @@ interface AppState {
   audioSettings: AudioSettings;
   screenShakeEnabled: boolean;
   hapticsEnabled: boolean;
+  touchLayout: TouchLayoutMode;
+  touchSensitivity: number;
   capabilities: RuntimeCapabilities;
   canvasSize: CanvasSize;
-  applySessionSnapshot: (snapshot: GameSessionSnapshot) => void;
+  applySessionSnapshot: (
+    snapshot: GameSessionSnapshot,
+    completedGhost?: LevelGhostRecord | null,
+  ) => void;
+  setLatestSplit: (split: CheckpointSplitSnapshot | null) => void;
+  recordLevelGhost: (levelId: string, ghost: LevelGhostRecord | null) => void;
   recordGrowthDelta: (delta: GrowthDeltaInput) => void;
   dismissAchievementToast: () => void;
   dismissSaveNotice: () => void;
@@ -127,6 +158,8 @@ interface AppState {
   updateAudioSettings: (partial: Partial<AudioSettings>) => void;
   setScreenShakeEnabled: (enabled: boolean) => void;
   setHapticsEnabled: (enabled: boolean) => void;
+  setTouchLayout: (layout: TouchLayoutMode) => void;
+  setTouchSensitivity: (sensitivity: number) => void;
   setCapabilities: (capabilities: RuntimeCapabilities) => void;
   setCanvasSize: (size: CanvasSize) => void;
 }
@@ -154,18 +187,21 @@ function buildSaveDataFromState(state: AppState): SaveDataV2 {
       hapticsEnabled: state.hapticsEnabled,
       locale: state.locale,
       respawnMode: state.respawnMode,
+      touchLayout: state.touchLayout,
+      touchSensitivity: state.touchSensitivity,
     },
     selectedSkinId: state.ballSkinId,
     unlockedSkinIds: state.unlockedSkinIds,
     achievements: state.achievements,
     stats: state.stats,
+    ghosts: state.ghosts,
   };
 }
 
-function persistStateAndCaptureNotice(
-  nextState: AppState,
+function persistSaveAndCaptureNotice(
+  save: SaveDataV2,
 ): { saveNotice?: string; saveNoticeTone?: 'warning' | 'info' } {
-  const writeResult = activeProgressionService.save(buildSaveDataFromState(nextState));
+  const writeResult = activeProgressionService.save(save);
   if (writeResult.status !== 'ok' && writeResult.notice) {
     return {
       saveNotice: writeResult.notice,
@@ -173,6 +209,12 @@ function persistStateAndCaptureNotice(
     };
   }
   return {};
+}
+
+function persistStateAndCaptureNotice(
+  nextState: AppState,
+): { saveNotice?: string; saveNoticeTone?: 'warning' | 'info' } {
+  return persistSaveAndCaptureNotice(buildSaveDataFromState(nextState));
 }
 
 function hydrateInitialSaveState(service: ProgressionService) {
@@ -184,6 +226,7 @@ function hydrateInitialSaveState(service: ProgressionService) {
       : detectInitialReducedMotion();
   const saveNoticeTone: 'warning' | 'info' =
     loaded.status === 'migrated' ? 'info' : 'warning';
+  const touchSettings = resolveTouchSettings(data.settings);
 
   return {
     levelRecords: data.levelRecords,
@@ -194,10 +237,13 @@ function hydrateInitialSaveState(service: ProgressionService) {
     unlockedSkinIds: [...data.unlockedSkinIds],
     achievements: { ...data.achievements },
     stats: { ...data.stats },
+    ghosts: { ...(data.ghosts ?? {}) },
     reducedMotion,
     audioSettings: { ...data.settings.audio },
     screenShakeEnabled: data.settings.screenShakeEnabled,
     hapticsEnabled: data.settings.hapticsEnabled,
+    touchLayout: touchSettings.touchLayout,
+    touchSensitivity: touchSettings.touchSensitivity,
     saveNotice: loaded.notice,
     saveNoticeTone,
   };
@@ -214,6 +260,8 @@ export const useAppStore = create<AppState>((set) => ({
   scoreHud: INITIAL_SCORE_HUD,
   scoreGainSeq: 0,
   robotMessage: null,
+  latestSplit: null,
+  gamepadConnected: false,
   landingCount: 0,
   lastLandingImpact: 0,
   jumpCount: 0,
@@ -229,7 +277,7 @@ export const useAppStore = create<AppState>((set) => ({
     width: 0,
     height: 0,
   },
-  applySessionSnapshot: (snapshot) =>
+  applySessionSnapshot: (snapshot, completedGhost = null) =>
     set((state) => {
       const prevProgress = state.levelProgress;
       const nextProgress = snapshot.levelProgress;
@@ -260,13 +308,30 @@ export const useAppStore = create<AppState>((set) => ({
         state.robotMessage?.createdAtMs === nextRobot?.createdAtMs &&
         state.robotMessage?.voiceCue === nextRobot?.voiceCue;
 
+      const nextSplit =
+        snapshot.latestSplit !== undefined ? snapshot.latestSplit : state.latestSplit;
+      const sameSplit =
+        state.latestSplit?.seq === nextSplit?.seq &&
+        state.latestSplit?.checkpointId === nextSplit?.checkpointId &&
+        state.latestSplit?.elapsedMs === nextSplit?.elapsedMs &&
+        state.latestSplit?.deltaMs === nextSplit?.deltaMs;
+
+      const nextGamepad =
+        snapshot.gamepadConnected !== undefined
+          ? snapshot.gamepadConnected
+          : state.gamepadConnected;
+      const sameGamepad = state.gamepadConnected === nextGamepad;
+
       let growthPatch: Partial<AppState> = {};
       let growthChanged = false;
       const settlement = snapshot.phase === 'completed' ? snapshot.scoreHud.settlement : null;
       if (settlement && settlement !== lastProcessedSettlement) {
         lastProcessedSettlement = settlement;
         const currentSave = buildSaveDataFromState(state);
-        const evalResult = activeProgressionService.evaluateProgress(currentSave, { settlement });
+        const evalResult = activeProgressionService.evaluateProgress(currentSave, {
+          settlement,
+          ghost: completedGhost,
+        });
         if (evalResult.changed) {
           growthChanged = true;
           const nextQueue = [
@@ -274,12 +339,14 @@ export const useAppStore = create<AppState>((set) => ({
             ...evalResult.newlyUnlockedAchievements,
           ];
           const nextActiveToast = state.activeAchievementToast ?? nextQueue.shift() ?? null;
+          const nextGhosts = { ...(evalResult.nextSave.ghosts ?? state.ghosts) };
           const mergedState: AppState = {
             ...state,
             levelRecords: evalResult.nextSave.levelRecords,
             unlockedSkinIds: evalResult.nextSave.unlockedSkinIds,
             achievements: evalResult.nextSave.achievements,
             stats: evalResult.nextSave.stats,
+            ghosts: nextGhosts,
           };
           const writePatch = persistStateAndCaptureNotice(mergedState);
           growthPatch = {
@@ -287,6 +354,7 @@ export const useAppStore = create<AppState>((set) => ({
             unlockedSkinIds: evalResult.nextSave.unlockedSkinIds,
             achievements: evalResult.nextSave.achievements,
             stats: evalResult.nextSave.stats,
+            ghosts: nextGhosts,
             achievementQueue: nextQueue,
             activeAchievementToast: nextActiveToast,
             ...writePatch,
@@ -302,6 +370,8 @@ export const useAppStore = create<AppState>((set) => ({
         sameProgress &&
         sameScore &&
         sameRobot &&
+        sameSplit &&
+        sameGamepad &&
         !growthChanged
       ) {
         return state;
@@ -319,7 +389,27 @@ export const useAppStore = create<AppState>((set) => ({
         scoreHud: snapshot.scoreHud,
         scoreGainSeq: resetScore ? 0 : gained ? state.scoreGainSeq + 1 : state.scoreGainSeq,
         robotMessage: nextRobot,
+        latestSplit: nextSplit,
+        gamepadConnected: nextGamepad,
         ...growthPatch,
+      };
+    }),
+  setLatestSplit: (latestSplit) => set({ latestSplit }),
+  recordLevelGhost: (levelId, ghost) =>
+    set((state) => {
+      if (!levelId || !ghost) {
+        return state;
+      }
+      const currentSave = buildSaveDataFromState(state);
+      const mergeResult = mergeLevelGhostIntoSave(currentSave, levelId, ghost);
+      if (!mergeResult.updated) {
+        return state;
+      }
+      const nextGhosts = { ...(mergeResult.nextSave.ghosts ?? {}) };
+      const writePatch = persistSaveAndCaptureNotice(mergeResult.nextSave);
+      return {
+        ghosts: nextGhosts,
+        ...writePatch,
       };
     }),
   recordGrowthDelta: (delta) =>
@@ -365,6 +455,7 @@ export const useAppStore = create<AppState>((set) => ({
     set(() => {
       lastProcessedSettlement = null;
       const fresh = activeProgressionService.reset();
+      const touchSettings = resolveTouchSettings(fresh.settings);
       return {
         levelRecords: fresh.levelRecords,
         respawnMode: fresh.settings.respawnMode,
@@ -374,10 +465,14 @@ export const useAppStore = create<AppState>((set) => ({
         unlockedSkinIds: [...fresh.unlockedSkinIds],
         achievements: { ...fresh.achievements },
         stats: { ...fresh.stats },
+        ghosts: { ...(fresh.ghosts ?? {}) },
         reducedMotion: fresh.settings.reducedMotion,
         audioSettings: { ...fresh.settings.audio },
         screenShakeEnabled: fresh.settings.screenShakeEnabled,
         hapticsEnabled: fresh.settings.hapticsEnabled,
+        touchLayout: touchSettings.touchLayout ?? DEFAULT_TOUCH_LAYOUT,
+        touchSensitivity: touchSettings.touchSensitivity ?? DEFAULT_TOUCH_SENSITIVITY,
+        latestSplit: null,
         achievementQueue: [],
         activeAchievementToast: null,
         saveNotice: '已重置本地存档并恢复默认进度。',
@@ -392,6 +487,7 @@ export const useAppStore = create<AppState>((set) => ({
       }
       return {
         ...hydrateInitialSaveState(activeProgressionService),
+        latestSplit: null,
         achievementQueue: [],
         activeAchievementToast: null,
       };
@@ -462,6 +558,27 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) => {
       const next = { ...state, hapticsEnabled };
       return { hapticsEnabled, ...persistStateAndCaptureNotice(next) };
+    }),
+  setTouchLayout: (touchLayout) =>
+    set((state) => {
+      const nextSave = mergeTouchSettingsIntoSave(buildSaveDataFromState(state), { touchLayout });
+      const resolved = resolveTouchSettings(nextSave.settings);
+      return {
+        touchLayout: resolved.touchLayout,
+        ...persistSaveAndCaptureNotice(nextSave),
+      };
+    }),
+  setTouchSensitivity: (sensitivity) =>
+    set((state) => {
+      const clamped = clampSensitivity(sensitivity);
+      const nextSave = mergeTouchSettingsIntoSave(buildSaveDataFromState(state), {
+        touchSensitivity: clamped,
+      });
+      const resolved = resolveTouchSettings(nextSave.settings);
+      return {
+        touchSensitivity: resolved.touchSensitivity,
+        ...persistSaveAndCaptureNotice(nextSave),
+      };
     }),
   setCapabilities: (capabilities) => set({ capabilities }),
   setCanvasSize: (canvasSize) =>

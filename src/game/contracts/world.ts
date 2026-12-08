@@ -52,6 +52,8 @@ export interface WorldAdapter {
   setQualityPreset?(preset: QualityPreset): void;
   setReducedMotion?(reduced: boolean): void;
   setBallSkin?(skinId: string): void;
+  setTitleOrbitMode?(active: boolean): void;
+  setGhostPose?(position: Vec3 | null): void;
   dispose(): void;
 }
 

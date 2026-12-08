@@ -2,12 +2,17 @@ import { motion } from 'motion/react';
 import {
   resolveBallSkinPreset,
   type CheckpointProgressTick,
-  type ComboTier,
   type LevelProgressSnapshot,
+  type Locale,
   type Phase,
   type QualityPreset,
   type ScoreHudSnapshot,
 } from '@/game/contracts';
+import {
+  getLocalizedLevelName,
+  getLocalizedSkinLabel,
+  getUiText,
+} from '@/app/i18n/translations';
 import { formatElapsedTime } from '@/app/utils/formatTime';
 
 export interface GameHudProps {
@@ -22,6 +27,8 @@ export interface GameHudProps {
   reducedMotion: boolean;
   muted: boolean;
   settingsOpen: boolean;
+  locale?: Locale;
+  gamepadConnected?: boolean;
   unlockedLevelCount?: number;
   totalLevelCount?: number;
   onOpenLevelSelect?: () => void;
@@ -33,31 +40,6 @@ export interface GameHudProps {
   onToggleMute: () => void;
   onToggleSettings: () => void;
 }
-
-const PHASE_LABELS: Record<Phase, string> = {
-  loading: '装载中…',
-  ready: '已就绪',
-  playing: '挑战中',
-  paused: '已暂停',
-  failed: '挑战中断',
-  completed: '已通关',
-  disposed: '已退出',
-};
-
-const QUALITY_LABELS: Record<QualityPreset, string> = {
-  low: '低',
-  medium: '中',
-  high: '高',
-};
-
-const COMBO_TIER_LABELS: Record<ComboTier, string> = {
-  0: '连击蓄势',
-  1: 'Nice!',
-  2: '太棒了!',
-  3: '势不可挡!',
-  4: '超神连击!',
-  5: '传奇时刻!',
-};
 
 /**
  * 极简单行游戏顶栏 HUD：
@@ -76,6 +58,8 @@ export function GameHud({
   reducedMotion,
   muted,
   settingsOpen,
+  locale = 'zh-CN',
+  gamepadConnected = false,
   unlockedLevelCount,
   totalLevelCount,
   onOpenLevelSelect,
@@ -87,7 +71,9 @@ export function GameHud({
   onToggleMute,
   onToggleSettings,
 }: GameHudProps) {
+  const t = getUiText(locale);
   const activeSkin = resolveBallSkinPreset(ballSkinId);
+  const activeSkinLabel = getLocalizedSkinLabel(activeSkin.id, activeSkin.label, locale);
   const statusToneClass =
     phase === 'playing' || phase === 'ready' || phase === 'completed'
       ? 'sr-status-pill-safe'
@@ -98,6 +84,11 @@ export function GameHud({
   const { combo } = scoreHud;
   const showComboBadge = canvasMounted && combo.count > 0 && phase !== 'completed';
   const progressRatio = Math.max(0, Math.min(1, levelProgress?.progress ?? 0));
+  const progressPct = Math.round(progressRatio * 100);
+  const levelSubtitle = levelProgress
+    ? getLocalizedLevelName(levelProgress.levelId, levelProgress.levelName, locale)
+    : t.hud.defaultSubtitle;
+
   const resolvedCheckpointTicks: CheckpointProgressTick[] = levelProgress?.checkpointTicks
     ? levelProgress.checkpointTicks.map((tick) => ({
         id: tick.id,
@@ -116,26 +107,35 @@ export function GameHud({
         <div className="sr-brand">
           <span className="sr-brand-orb" aria-hidden="true" />
           <div className="sr-brand-text">
-            <span className="sr-brand-name">STARROAM</span>
-            <span className="sr-brand-sub">
-              {levelProgress ? levelProgress.levelName : '星际启航'}
+            <span className="sr-brand-name">{t.common.starroam}</span>
+            <span className="sr-brand-sub" data-testid="hud-level-name">
+              {levelSubtitle}
             </span>
           </div>
           <span className={`sr-stage-pill ${statusToneClass}`} data-testid="session-phase-badge">
-            {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
+            {canvasMounted ? t.hud.phaseLabels[phase] : t.hud.phaseLabels.disposed}
           </span>
+          {gamepadConnected && (
+            <span
+              className="sr-meta-chip sr-gamepad-pill"
+              data-testid="gamepad-connected-badge"
+              title={t.hud.gamepadTitle}
+            >
+              {t.hud.gamepadBadge}
+            </span>
+          )}
           {onOpenLevelSelect && (
             <button
               type="button"
               className="sr-toggle-btn sr-btn-compact sr-level-select-pill"
               data-testid="open-level-select-btn"
-              title="打开 5 关星际航图与进度解锁"
+              title={t.hud.levelSelectTitle}
               onClick={(event) => {
                 event.currentTarget.blur();
                 onOpenLevelSelect();
               }}
             >
-              选关
+              {t.hud.levelSelectBtn}
               {unlockedLevelCount !== undefined && totalLevelCount !== undefined
                 ? ` ${unlockedLevelCount}/${totalLevelCount}`
                 : ''}
@@ -146,13 +146,13 @@ export function GameHud({
               type="button"
               className="sr-toggle-btn sr-btn-compact sr-growth-pill"
               data-testid="open-growth-btn"
-              title="打开成长档案：查看 10 项成就与 6 款能量球皮肤"
+              title={t.hud.growthTitle}
               onClick={(event) => {
                 event.currentTarget.blur();
                 onOpenGrowth();
               }}
             >
-              成就
+              {t.hud.growthBtn}
               {unlockedAchievementCount !== undefined && totalAchievementCount !== undefined
                 ? ` ${unlockedAchievementCount}/${totalAchievementCount}`
                 : ''}
@@ -160,13 +160,13 @@ export function GameHud({
           )}
         </div>
 
-        <div className="sr-hud-metrics" aria-label="实时战况">
+        <div className="sr-hud-metrics" aria-label={t.hud.metricsAria}>
           {levelProgress && (
             <div
               className="sr-course-progress"
               data-testid="course-progress-bar"
-              title={`当前赛道进度 ${Math.round(progressRatio * 100)}%`}
-              aria-label={`赛道进度 ${Math.round(progressRatio * 100)}%`}
+              title={t.hud.progressTitle(progressPct)}
+              aria-label={t.hud.progressAria(progressPct)}
             >
               <div className="sr-course-rail">
                 <div
@@ -185,17 +185,17 @@ export function GameHud({
                 ))}
                 <span
                   className="sr-course-orb"
-                  style={{ left: `${Math.round(progressRatio * 100)}%` }}
+                  style={{ left: `${progressPct}%` }}
                   aria-hidden="true"
                 />
               </div>
-              <span className="sr-course-pct sr-tabular">{Math.round(progressRatio * 100)}%</span>
+              <span className="sr-course-pct sr-tabular">{progressPct}%</span>
             </div>
           )}
 
           <div className="sr-score-anchor">
-            <span className="sr-metric-score" data-testid="hud-score" title="当前总得分">
-              <span className="sr-metric-label">SCORE</span>
+            <span className="sr-metric-score" data-testid="hud-score" title={t.hud.scoreTitle}>
+              <span className="sr-metric-label">{t.hud.scoreLabel}</span>
               <strong className="sr-metric-value">{scoreHud.score}</strong>
             </span>
             {scoreGainSeq > 0 && scoreHud.lastGain > 0 && (
@@ -213,19 +213,27 @@ export function GameHud({
             )}
           </div>
 
-          <span className="sr-meta-chip sr-tabular" data-testid="session-timer" title="游戏模拟时钟 (10Hz)">
+          <span className="sr-meta-chip sr-tabular" data-testid="session-timer" title={t.hud.timerTitle}>
             {formatElapsedTime(elapsedMs)}
           </span>
 
           {levelProgress && (
-            <span className="sr-meta-chip sr-chip-reward sr-tabular" data-testid="coin-counter" title="已收集金币">
+            <span
+              className="sr-meta-chip sr-chip-reward sr-tabular"
+              data-testid="coin-counter"
+              title={t.hud.coinsTitle}
+            >
               ★ {levelProgress.collectedCoins} / {levelProgress.totalCoins}
             </span>
           )}
 
           {levelProgress?.activeCheckpointId && (
-            <span className="sr-meta-chip sr-chip-safe" data-testid="checkpoint-badge" title="已激活检查点">
-              ✓ 检查点
+            <span
+              className="sr-meta-chip sr-chip-safe"
+              data-testid="checkpoint-badge"
+              title={t.hud.checkpointTitle}
+            >
+              {t.hud.checkpointBadge}
             </span>
           )}
         </div>
@@ -235,7 +243,7 @@ export function GameHud({
             type="button"
             className="sr-toggle-btn sr-btn-compact"
             data-testid="cycle-skin-btn"
-            title={`切换主角球皮肤：${activeSkin.label}`}
+            title={t.hud.cycleSkinTitle(activeSkinLabel)}
             onClick={(event) => {
               event.currentTarget.blur();
               onCycleBallSkin();
@@ -246,19 +254,19 @@ export function GameHud({
               style={{ backgroundColor: activeSkin.energyHex }}
               aria-hidden="true"
             />
-            {activeSkin.label}
+            {activeSkinLabel}
           </button>
           <button
             type="button"
             className="sr-toggle-btn sr-btn-compact"
             data-testid="cycle-quality-btn"
-            title="切换画质预设（低 / 中 / 高）"
+            title={t.hud.cycleQualityTitle}
             onClick={(event) => {
               event.currentTarget.blur();
               onCycleQuality();
             }}
           >
-            画质：{QUALITY_LABELS[qualityPreset]}
+            {t.hud.qualityBtn(t.hud.qualityLabels[qualityPreset])}
           </button>
           <button
             type="button"
@@ -270,7 +278,7 @@ export function GameHud({
               onToggleMute();
             }}
           >
-            {muted ? '静音中' : '音效：开'}
+            {muted ? t.hud.mutedBtn : t.hud.audioOnBtn}
           </button>
           <button
             type="button"
@@ -282,7 +290,7 @@ export function GameHud({
               onToggleSettings();
             }}
           >
-            音画设置
+            {t.hud.settingsBtn}
           </button>
         </div>
       </header>
@@ -306,9 +314,9 @@ export function GameHud({
             </span>
           </div>
           <div className="sr-combo-sub">
-            <span>{COMBO_TIER_LABELS[combo.tier]}</span>
+            <span>{t.hud.comboTierLabels[combo.tier]}</span>
             <span className="sr-combo-gain">
-              {phase === 'paused' ? '已冻结' : `+${scoreHud.lastGain}`}
+              {phase === 'paused' ? t.hud.comboFrozen : `+${scoreHud.lastGain}`}
             </span>
           </div>
           <div className="sr-combo-bar-track" aria-hidden="true">

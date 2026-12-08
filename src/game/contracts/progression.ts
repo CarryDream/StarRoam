@@ -1,10 +1,25 @@
 import type { AudioSettings } from './feedback';
 import type { LevelRecordSummary } from './level';
 import type { RespawnMode } from './scoring';
-import type { Locale, QualityPreset } from './types';
+import type { Locale, QualityPreset, Vec3 } from './types';
 
 export const SAVE_STORAGE_KEY = 'starroam.save' as const;
 export const SAVE_SCHEMA_VERSION = 2 as const;
+
+export type TouchLayoutMode = 'right-jump' | 'left-jump';
+
+export const DEFAULT_TOUCH_LAYOUT: TouchLayoutMode = 'right-jump';
+export const DEFAULT_TOUCH_SENSITIVITY = 1.0;
+export const MIN_TOUCH_SENSITIVITY = 0.6;
+export const MAX_TOUCH_SENSITIVITY = 1.6;
+export const MAX_GHOST_SAMPLES = 2400;
+
+export interface LevelGhostRecord {
+  timeMs: number;
+  sampleIntervalMs: number;
+  samples: Vec3[];
+  checkpointSplits: Record<string, number>;
+}
 
 export type AchievementId =
   | 'first-clear'
@@ -46,7 +61,11 @@ export interface PersistedSettings {
   hapticsEnabled: boolean;
   locale: Locale;
   respawnMode: RespawnMode;
+  touchLayout?: TouchLayoutMode;
+  touchSensitivity?: number;
 }
+
+export type SavedSettings = PersistedSettings;
 
 export interface GrowthStatsSnapshot {
   totalCoinsCollected: number;
@@ -65,6 +84,7 @@ export interface SaveDataV2 {
   unlockedSkinIds: string[];
   achievements: Record<string, AchievementUnlockRecord>;
   stats: GrowthStatsSnapshot;
+  ghosts?: Record<string, LevelGhostRecord>;
 }
 
 export type SaveLoadStatus = 'ok' | 'empty' | 'migrated' | 'corrupted-reset' | 'unavailable';

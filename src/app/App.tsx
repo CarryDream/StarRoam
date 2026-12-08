@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useState } from 'react';
 import { ErrorBoundary } from '@/app/components/ErrorBoundary';
+import { getUiText } from '@/app/i18n/translations';
 import { GamePage, type GamePageProps } from '@/app/pages/GamePage';
 import type { AssetShowcasePreset } from '@/game/core';
+import { useAppStore } from '@/store/useAppStore';
 
 const LazyAssetShowcasePage = lazy(() =>
   import('@/app/pages/AssetShowcasePage').then((mod) => ({
@@ -23,6 +25,25 @@ function readShowcasePreset(): AssetShowcasePreset | null {
   return null;
 }
 
+function resolveInitialShowTitleScreen(props: GamePageProps): boolean {
+  if (props.showTitleScreen !== undefined) {
+    return props.showTitleScreen;
+  }
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('title') === '1') {
+      return true;
+    }
+    if (params.get('play') === '1') {
+      return false;
+    }
+  }
+  if (props.sessionFactory !== undefined) {
+    return false;
+  }
+  return typeof navigator !== 'undefined' && !navigator.webdriver;
+}
+
 function syncShowcaseQuery(preset: AssetShowcasePreset | null): void {
   if (typeof window === 'undefined') {
     return;
@@ -40,6 +61,9 @@ export function App(props: GamePageProps = {}) {
   const [showcasePreset, setShowcasePreset] = useState<AssetShowcasePreset | null>(() =>
     readShowcasePreset(),
   );
+  const locale = useAppStore((state) => state.locale);
+  const t = getUiText(locale);
+  const resolvedShowTitleScreen = resolveInitialShowTitleScreen(props);
 
   const handleSelectShowcase = useCallback((next: AssetShowcasePreset | null) => {
     setShowcasePreset(next);
@@ -54,7 +78,7 @@ export function App(props: GamePageProps = {}) {
             <main className="sr-viewport">
               <div className="sr-hud-layer">
                 <section className="sr-center-card sr-compact-card">
-                  <h1 className="sr-card-title">正在按需加载核心资产展台…</h1>
+                  <h1 className="sr-card-title">{t.loading.showcaseFallback}</h1>
                 </section>
               </div>
             </main>
@@ -67,7 +91,11 @@ export function App(props: GamePageProps = {}) {
           />
         </Suspense>
       ) : (
-        <GamePage {...props} onOpenShowcase={() => handleSelectShowcase('board')} />
+        <GamePage
+          {...props}
+          showTitleScreen={resolvedShowTitleScreen}
+          onOpenShowcase={() => handleSelectShowcase('board')}
+        />
       )}
     </ErrorBoundary>
   );

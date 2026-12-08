@@ -5,7 +5,13 @@ import {
   type AudioSettings,
   type Locale,
   type QualityPreset,
+  type TouchLayoutMode,
 } from '@/game/contracts';
+import {
+  getLocalizedSkinLabel,
+  getLocalizedSkinRequirement,
+  getUiText,
+} from '@/app/i18n/translations';
 
 export interface SessionTelemetrySummary {
   landingCount: number;
@@ -23,10 +29,14 @@ export interface AudioSettingsPanelProps {
   hapticsEnabled: boolean;
   hapticsSupported: boolean;
   locale: Locale;
+  touchLayout?: TouchLayoutMode;
+  touchSensitivity?: number;
   telemetry?: SessionTelemetrySummary;
   onUpdateAudio: (partial: Partial<AudioSettings>) => void;
   onSelectQuality: (preset: QualityPreset) => void;
   onSelectBallSkin: (skinId: string) => void;
+  onSelectTouchLayout?: (layout: TouchLayoutMode) => void;
+  onChangeTouchSensitivity?: (sensitivity: number) => void;
   onToggleScreenShake: () => void;
   onToggleHaptics: () => void;
   onToggleLocale: () => void;
@@ -42,12 +52,7 @@ interface VolumeSliderRowProps {
   onChange: (next: number) => void;
 }
 
-const QUALITY_OPTIONS: ReadonlyArray<{ id: QualityPreset; label: string }> = [
-  { id: 'low', label: '低画质' },
-  { id: 'medium', label: '中画质' },
-  { id: 'high', label: '高画质' },
-];
-
+const QUALITY_IDS: readonly QualityPreset[] = ['low', 'medium', 'high'];
 const SKIN_UNLOCK_RULE_MAP = new Map(SKIN_UNLOCK_RULES.map((rule) => [rule.skinId, rule]));
 
 function VolumeSliderRow({ id, label, value, disabled, onChange }: VolumeSliderRowProps) {
@@ -73,7 +78,7 @@ function VolumeSliderRow({ id, label, value, disabled, onChange }: VolumeSliderR
 }
 
 /**
- * 统一音画与个性化设置抽屉（6 款皮肤色卡、三档画质、四路音量、静音/语音/震屏/触屏/双语切换）
+ * 统一音画与个性化设置抽屉（6 款皮肤色卡、三档画质、四路音量、触控布局与灵敏度、静音/语音/震屏/触屏/双语切换）
  */
 export function AudioSettingsPanel({
   open,
@@ -85,10 +90,14 @@ export function AudioSettingsPanel({
   hapticsEnabled,
   hapticsSupported,
   locale,
+  touchLayout = 'right-jump',
+  touchSensitivity = 1.0,
   telemetry,
   onUpdateAudio,
   onSelectQuality,
   onSelectBallSkin,
+  onSelectTouchLayout,
+  onChangeTouchSensitivity,
   onToggleScreenShake,
   onToggleHaptics,
   onToggleLocale,
@@ -99,16 +108,18 @@ export function AudioSettingsPanel({
     return null;
   }
 
+  const t = getUiText(locale);
   const unlockedSkinSet = unlockedSkinIds ? new Set(unlockedSkinIds) : null;
+  const clampedSensitivity = Math.max(0.6, Math.min(1.6, Number(touchSensitivity.toFixed(2))));
 
   return (
     <section
       className="sr-settings-panel"
       data-testid="audio-settings-panel"
-      aria-label="音效与反馈设置"
+      aria-label={t.settings.ariaLabel}
     >
       <div className="sr-settings-header">
-        <span className="sr-settings-title">音画与情绪设置</span>
+        <span className="sr-settings-title">{t.settings.title}</span>
         <button
           type="button"
           className="sr-toggle-btn"
@@ -118,16 +129,21 @@ export function AudioSettingsPanel({
             onClose();
           }}
         >
-          收起
+          {t.settings.closeBtn}
         </button>
       </div>
 
       <div className="sr-settings-section">
-        <span className="sr-settings-subtitle">能量球皮肤（统一 GLB 实时切换）</span>
+        <span className="sr-settings-subtitle">{t.settings.skinsSubtitle}</span>
         <div className="sr-skin-grid">
           {BALL_SKIN_PRESETS.map((skin) => {
             const isLocked = unlockedSkinSet !== null && !unlockedSkinSet.has(skin.id);
-            const unlockHint = SKIN_UNLOCK_RULE_MAP.get(skin.id)?.requirementText ?? '满足条件解锁';
+            const localizedLabel = getLocalizedSkinLabel(skin.id, skin.label, locale);
+            const unlockHint = getLocalizedSkinRequirement(
+              skin.id,
+              SKIN_UNLOCK_RULE_MAP.get(skin.id)?.requirementText ?? t.settings.skinLockedFallback,
+              locale,
+            );
             return (
               <button
                 key={skin.id}
@@ -137,7 +153,7 @@ export function AudioSettingsPanel({
                 data-locked={isLocked ? 'true' : 'false'}
                 aria-pressed={ballSkinId === skin.id}
                 disabled={isLocked}
-                title={isLocked ? unlockHint : skin.label}
+                title={isLocked ? unlockHint : localizedLabel}
                 onClick={() => {
                   if (isLocked) {
                     return;
@@ -151,7 +167,7 @@ export function AudioSettingsPanel({
                   style={{ backgroundColor: skin.energyHex }}
                   aria-hidden="true"
                 />
-                <span>{skin.label}</span>
+                <span>{localizedLabel}</span>
                 {isLocked && (
                   <svg
                     className="sr-skin-lock-icon"
@@ -176,20 +192,20 @@ export function AudioSettingsPanel({
       </div>
 
       <div className="sr-settings-section">
-        <span className="sr-settings-subtitle">画面品质预设</span>
+        <span className="sr-settings-subtitle">{t.settings.qualitySubtitle}</span>
         <div className="sr-quality-segmented">
-          {QUALITY_OPTIONS.map((opt) => (
+          {QUALITY_IDS.map((presetId) => (
             <button
-              key={opt.id}
+              key={presetId}
               type="button"
-              className={`sr-toggle-btn ${qualityPreset === opt.id ? 'sr-toggle-btn-active' : ''}`}
-              aria-pressed={qualityPreset === opt.id}
+              className={`sr-toggle-btn ${qualityPreset === presetId ? 'sr-toggle-btn-active' : ''}`}
+              aria-pressed={qualityPreset === presetId}
               onClick={() => {
                 onInteraction();
-                onSelectQuality(opt.id);
+                onSelectQuality(presetId);
               }}
             >
-              {opt.label}
+              {t.settings.qualityOptions[presetId]}
             </button>
           ))}
         </div>
@@ -198,7 +214,7 @@ export function AudioSettingsPanel({
       <div className="sr-settings-sliders">
         <VolumeSliderRow
           id="master"
-          label="主音量"
+          label={t.settings.sliderMaster}
           value={audioSettings.masterVolume}
           disabled={audioSettings.muted}
           onChange={(v) => {
@@ -208,7 +224,7 @@ export function AudioSettingsPanel({
         />
         <VolumeSliderRow
           id="music"
-          label="音乐"
+          label={t.settings.sliderMusic}
           value={audioSettings.musicVolume}
           disabled={audioSettings.muted}
           onChange={(v) => {
@@ -218,7 +234,7 @@ export function AudioSettingsPanel({
         />
         <VolumeSliderRow
           id="sfx"
-          label="音效"
+          label={t.settings.sliderSfx}
           value={audioSettings.sfxVolume}
           disabled={audioSettings.muted}
           onChange={(v) => {
@@ -228,7 +244,7 @@ export function AudioSettingsPanel({
         />
         <VolumeSliderRow
           id="voice"
-          label="语音"
+          label={t.settings.sliderVoice}
           value={audioSettings.voiceVolume}
           disabled={audioSettings.muted || !audioSettings.voiceEnabled}
           onChange={(v) => {
@@ -237,6 +253,62 @@ export function AudioSettingsPanel({
           }}
         />
       </div>
+
+      {(onSelectTouchLayout || onChangeTouchSensitivity) && (
+        <div className="sr-settings-section" data-testid="settings-touch-section">
+          <span className="sr-settings-subtitle">{t.settings.touchSubtitle}</span>
+          {onSelectTouchLayout && (
+            <div className="sr-touch-layout-segmented">
+              <button
+                type="button"
+                className={`sr-toggle-btn ${touchLayout === 'right-jump' ? 'sr-toggle-btn-active' : ''}`}
+                data-testid="touch-layout-right-btn"
+                aria-pressed={touchLayout === 'right-jump'}
+                onClick={() => {
+                  onInteraction();
+                  onSelectTouchLayout('right-jump');
+                }}
+              >
+                {t.settings.touchLayoutRight}
+              </button>
+              <button
+                type="button"
+                className={`sr-toggle-btn ${touchLayout === 'left-jump' ? 'sr-toggle-btn-active' : ''}`}
+                data-testid="touch-layout-left-btn"
+                aria-pressed={touchLayout === 'left-jump'}
+                onClick={() => {
+                  onInteraction();
+                  onSelectTouchLayout('left-jump');
+                }}
+              >
+                {t.settings.touchLayoutLeft}
+              </button>
+            </div>
+          )}
+          {onChangeTouchSensitivity && (
+            <label className="sr-slider-row sr-sensitivity-row" htmlFor="touch-sensitivity">
+              <span className="sr-slider-label">{t.settings.touchSensitivityLabel}</span>
+              <input
+                id="touch-sensitivity"
+                data-testid="slider-touch-sensitivity"
+                className="sr-slider-input"
+                type="range"
+                min={60}
+                max={160}
+                step={5}
+                value={Math.round(clampedSensitivity * 100)}
+                onChange={(event) => {
+                  onInteraction();
+                  onChangeTouchSensitivity(Number(event.target.value) / 100);
+                }}
+              />
+              <span className="sr-slider-value sr-tabular" data-testid="touch-sensitivity-value">
+                {clampedSensitivity.toFixed(2)}x
+              </span>
+            </label>
+          )}
+        </div>
+      )}
 
       <div className="sr-settings-toggles">
         <button
@@ -249,7 +321,7 @@ export function AudioSettingsPanel({
             onUpdateAudio({ muted: !audioSettings.muted });
           }}
         >
-          {audioSettings.muted ? '全局静音：已开启' : '全局静音：关闭'}
+          {audioSettings.muted ? t.settings.mutedOn : t.settings.mutedOff}
         </button>
         <button
           type="button"
@@ -261,7 +333,7 @@ export function AudioSettingsPanel({
             onUpdateAudio({ voiceEnabled: !audioSettings.voiceEnabled });
           }}
         >
-          {audioSettings.voiceEnabled ? '机器人语音：开' : '机器人语音：关'}
+          {audioSettings.voiceEnabled ? t.settings.voiceOn : t.settings.voiceOff}
         </button>
         <button
           type="button"
@@ -273,7 +345,7 @@ export function AudioSettingsPanel({
             onToggleScreenShake();
           }}
         >
-          {screenShakeEnabled ? '镜头震动：开' : '镜头震动：关'}
+          {screenShakeEnabled ? t.settings.shakeOn : t.settings.shakeOff}
         </button>
         <button
           type="button"
@@ -281,17 +353,21 @@ export function AudioSettingsPanel({
           data-testid="settings-haptics-btn"
           aria-pressed={hapticsEnabled}
           disabled={!hapticsSupported}
-          title={hapticsSupported ? '开启或关闭触屏震动反馈' : '当前浏览器不支持触屏震动 API'}
+          title={
+            hapticsSupported
+              ? t.settings.hapticsTitleSupported
+              : t.settings.hapticsTitleUnsupported
+          }
           onClick={() => {
             onInteraction();
             onToggleHaptics();
           }}
         >
           {!hapticsSupported
-            ? '触屏震动：不支持'
+            ? t.settings.hapticsUnsupported
             : hapticsEnabled
-              ? '触屏震动：开'
-              : '触屏震动：关'}
+              ? t.settings.hapticsOn
+              : t.settings.hapticsOff}
         </button>
         <button
           type="button"
@@ -302,17 +378,20 @@ export function AudioSettingsPanel({
             onToggleLocale();
           }}
         >
-          提示语言：{locale === 'zh-CN' ? '中文' : 'EN'}
+          {t.settings.localeBtn}
         </button>
       </div>
 
       {telemetry && (
         <div className="sr-settings-telemetry" data-testid="settings-telemetry-footer">
           <span className="sr-tabular">
-            本局遥测：着陆 {telemetry.landingCount} · 跳跃 {telemetry.jumpCount} · 重生{' '}
-            {telemetry.respawnCount}
+            {t.settings.telemetrySummary(
+              telemetry.landingCount,
+              telemetry.jumpCount,
+              telemetry.respawnCount,
+            )}
           </span>
-          <span className="sr-tabular">规范 v{STYLE_VERSION}</span>
+          <span className="sr-tabular">{t.settings.specVersion(STYLE_VERSION)}</span>
         </div>
       )}
     </section>

@@ -1,4 +1,4 @@
-import type { EventBusContract } from './events';
+import type { CheckpointSplitSnapshot, EventBusContract } from './events';
 import type {
   AudioDiagnostics,
   AudioSettings,
@@ -7,10 +7,13 @@ import type {
   RobotMessage,
 } from './feedback';
 import type { LevelCatalogItem, LevelEntityCounts, LevelProgressSnapshot } from './level';
+import type { LevelGhostRecord } from './progression';
 import type { RespawnMode, ScoreHudSnapshot } from './scoring';
 import type { InputFrame, Phase, QualityPreset, Vec3 } from './types';
 import type { AssetLoadSummary } from './visual';
 import type { BallTelemetry, WorldLifecycleCounters } from './world';
+
+export type { CheckpointSplitSnapshot };
 
 export interface GameSession {
   load(levelId: string): Promise<void>;
@@ -29,6 +32,8 @@ export interface GameSessionSnapshot {
   levelProgress: LevelProgressSnapshot | null;
   scoreHud: ScoreHudSnapshot;
   robotMessage?: RobotMessage | null;
+  latestSplit?: CheckpointSplitSnapshot | null;
+  gamepadConnected?: boolean;
 }
 
 export interface PerformanceTelemetrySnapshot {
@@ -67,6 +72,8 @@ export interface SessionDiagnostics {
   emotion: EmotionDiagnostics;
   lifecycle: WorldLifecycleCounters;
   performance?: PerformanceTelemetrySnapshot;
+  gamepadConnected: boolean;
+  ghostActive: boolean;
 }
 
 export interface StarRoamSession extends GameSession {
@@ -90,6 +97,10 @@ export interface StarRoamSession extends GameSession {
   getLevelCatalog?(): LevelCatalogItem[];
   setTouchMove(x: number, z: number): void;
   setTouchJump(pressed: boolean): void;
+  setTouchSensitivity?(sensitivity: number): void;
+  setTitleOrbitMode?(active: boolean): void;
+  setGhostPlayback?(ghost: LevelGhostRecord | null): void;
+  getLastCompletedGhost?(): LevelGhostRecord | null;
   clearInput(): void;
   getDiagnostics(): SessionDiagnostics;
 }

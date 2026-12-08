@@ -1,5 +1,11 @@
 import { motion } from 'motion/react';
-import type { LevelCatalogItem, LevelRecordSummary } from '@/game/contracts';
+import type { LevelCatalogItem, LevelRecordSummary, Locale } from '@/game/contracts';
+import {
+  getLocalizedLevelName,
+  getLocalizedLevelSubtitle,
+  getLocalizedMechanicTag,
+  getUiText,
+} from '@/app/i18n/translations';
 import { formatElapsedTime } from '@/app/utils/formatTime';
 import { getTotalEarnedStars, getUnlockedLevelCount } from '@/store/levelProgression';
 
@@ -9,6 +15,7 @@ export interface LevelSelectModalProps {
   records: Record<string, LevelRecordSummary>;
   currentLevelId: string | null;
   reducedMotion: boolean;
+  locale?: Locale;
   onSelectLevel: (levelId: string) => void;
   onClose: () => void;
 }
@@ -19,6 +26,7 @@ export function LevelSelectModal({
   records,
   currentLevelId,
   reducedMotion,
+  locale = 'zh-CN',
   onSelectLevel,
   onClose,
 }: LevelSelectModalProps) {
@@ -26,6 +34,7 @@ export function LevelSelectModal({
     return null;
   }
 
+  const t = getUiText(locale);
   const unlockedCount = getUnlockedLevelCount(records, catalog);
   const totalStars = getTotalEarnedStars(records, catalog);
   const maxStars = catalog.length * 3;
@@ -45,7 +54,7 @@ export function LevelSelectModal({
         data-testid="level-select-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="星际航图关卡选择"
+        aria-label={t.levelSelect.ariaLabel}
         initial={reducedMotion ? false : { opacity: 0, scale: 0.96, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={reducedMotion ? { duration: 0 } : { duration: 0.18, ease: 'easeOut' }}
@@ -54,13 +63,13 @@ export function LevelSelectModal({
           <div>
             <div className="sr-card-eyebrow sr-eyebrow-cyan">
               <span className="sr-status-dot sr-status-dot-safe" aria-hidden="true" />
-              <span>ORBIT CAMPAIGN · 5 STAGES</span>
+              <span>{t.levelSelect.eyebrow}</span>
             </div>
-            <h1 className="sr-card-title sr-level-modal-title">星际航图 · 选择关卡</h1>
+            <h1 className="sr-card-title sr-level-modal-title">{t.levelSelect.title}</h1>
           </div>
           <div className="sr-level-modal-summary">
             <span className="sr-meta-chip sr-tabular" data-testid="level-unlocked-summary">
-              已解锁 {unlockedCount} / {catalog.length}
+              {t.levelSelect.unlockedSummary(unlockedCount, catalog.length)}
             </span>
             <span className="sr-meta-chip sr-chip-reward sr-tabular" data-testid="level-stars-summary">
               ★ {totalStars} / {maxStars}
@@ -71,7 +80,7 @@ export function LevelSelectModal({
               data-testid="close-level-select-btn"
               onClick={onClose}
             >
-              返回
+              {t.common.back}
             </button>
           </div>
         </header>
@@ -87,6 +96,8 @@ export function LevelSelectModal({
             };
             const isCurrent = item.id === currentLevelId;
             const isLocked = !record.unlocked;
+            const localizedName = getLocalizedLevelName(item.id, item.name, locale);
+            const localizedSubtitle = getLocalizedLevelSubtitle(item.id, item.subtitle, locale);
 
             return (
               <article
@@ -102,10 +113,10 @@ export function LevelSelectModal({
                     {String(item.order).padStart(2, '0')}
                   </span>
                   <div className="sr-level-heading">
-                    <h2 className="sr-level-name">{item.name}</h2>
-                    <p className="sr-level-subtitle">{item.subtitle}</p>
+                    <h2 className="sr-level-name">{localizedName}</h2>
+                    <p className="sr-level-subtitle">{localizedSubtitle}</p>
                   </div>
-                  <div className="sr-level-stars" aria-label={`最佳星级 ${record.bestStars} / 3`}>
+                  <div className="sr-level-stars" aria-label={t.levelSelect.starsAria(record.bestStars)}>
                     {[1, 2, 3].map((starIdx) => (
                       <span
                         key={starIdx}
@@ -123,12 +134,15 @@ export function LevelSelectModal({
                 </div>
 
                 <div className="sr-level-meta-row">
-                  <span>目标 {item.parSeconds}s</span>
-                  <span>金币 {item.totalCoins}</span>
-                  <span>难度 {'●'.repeat(item.difficulty)}{'○'.repeat(Math.max(0, 5 - item.difficulty))}</span>
+                  <span>{t.levelSelect.parTime(item.parSeconds)}</span>
+                  <span>{t.levelSelect.coinsCount(item.totalCoins)}</span>
+                  <span>
+                    {t.levelSelect.difficulty} {'●'.repeat(item.difficulty)}
+                    {'○'.repeat(Math.max(0, 5 - item.difficulty))}
+                  </span>
                   {record.completed && record.bestTimeMs !== null && (
                     <span className="sr-level-best sr-tabular">
-                      最佳 {record.bestScore} · {formatElapsedTime(record.bestTimeMs)}
+                      {t.levelSelect.bestRecord(record.bestScore, formatElapsedTime(record.bestTimeMs))}
                     </span>
                   )}
                 </div>
@@ -137,7 +151,7 @@ export function LevelSelectModal({
                   <div className="sr-level-tags">
                     {item.mechanics.map((tag) => (
                       <span key={tag} className="sr-level-tag">
-                        {tag}
+                        {getLocalizedMechanicTag(tag, locale)}
                       </span>
                     ))}
                   </div>
@@ -161,7 +175,7 @@ export function LevelSelectModal({
                         <rect x="5" y="11" width="14" height="10" rx="2" />
                         <path d="M8 11V7a4 4 0 0 1 8 0v4" />
                       </svg>
-                      通关上一关解锁
+                      {t.levelSelect.lockedBtn}
                     </button>
                   ) : (
                     <button
@@ -170,7 +184,11 @@ export function LevelSelectModal({
                       data-testid={`select-level-${item.id}`}
                       onClick={() => onSelectLevel(item.id)}
                     >
-                      {isCurrent ? '当前关卡 · 重开' : record.completed ? '再次挑战' : '开始挑战'}
+                      {isCurrent
+                        ? t.levelSelect.currentBtn
+                        : record.completed
+                          ? t.levelSelect.replayBtn
+                          : t.levelSelect.playBtn}
                     </button>
                   )}
                 </div>

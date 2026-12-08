@@ -1,11 +1,14 @@
 import '@babylonjs/core/Physics/joinedPhysicsEngineComponent';
 import '@babylonjs/core/Physics/v2/physicsEngineComponent';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { Constants } from '@babylonjs/core/Engines/constants';
 import { Engine } from '@babylonjs/core/Engines/engine';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import { Color4 } from '@babylonjs/core/Maths/math.color';
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { PhysicsRaycastResult } from '@babylonjs/core/Physics/physicsRaycastResult';
@@ -117,6 +120,32 @@ export function computeDynamicSightlineState(
   };
 }
 
+/**
+ * 计算主界面 3D 轨道全景镜头姿态：
+ * - 正常模式下绕起点平台后方做舒缓扇形环绕，全程保持星际赛道与宇宙天体群位于黄金构图
+ * - 减动效模式（reducedMotion）锁定经典四分之三静止英雄机位
+ */
+export function computeTitleOrbitCameraPose(
+  spawn: Vec3,
+  elapsedSec: number,
+  reducedMotion: boolean,
+): CameraPose {
+  const safeElapsed = Number.isFinite(elapsedSec) && elapsedSec >= 0 ? elapsedSec : 0;
+  const angle = reducedMotion ? 0.42 : Math.sin(safeElapsed * 0.24) * 0.85;
+  const radius = reducedMotion ? 8.6 : 8.4 + Math.cos(safeElapsed * 0.18) * 0.8;
+  const height = reducedMotion ? 4.4 : 4.2 + Math.sin(safeElapsed * 0.32) * 0.55;
+  const targetOffsetX = reducedMotion ? 0 : Math.sin(angle * 0.35) * 0.6;
+
+  return {
+    position: [
+      spawn[0] + Math.sin(angle) * radius,
+      spawn[1] + height,
+      spawn[2] - Math.cos(angle) * radius,
+    ],
+    target: [spawn[0] + targetOffsetX, spawn[1] + 0.65, spawn[2] + 9.5],
+  };
+}
+
 const GROUND_SAMPLE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
   [0, 0],
   [0.18, 0],
@@ -181,6 +210,24 @@ export class BabylonWorldAdapter implements WorldAdapter {
     targetPos: Vector3;
     camTarget: Vector3;
     burstFired: boolean;
+  } | null = null;
+
+  private ghostRig: {
+    root: TransformNode;
+    sphere: Mesh;
+    ring: Mesh;
+    sphereMat: StandardMaterial;
+    ringMat: StandardMaterial;
+  } | null = null;
+  private ghostVisible = false;
+
+  private titleOrbitActive = false;
+  private titleOrbitElapsedSec = 0;
+  private titleOrbitExitBlend: {
+    elapsedSec: number;
+    durationSec: number;
+    fromPos: Vector3;
+    fromTarget: Vector3;
   } | null = null;
 
   private releaseEngineTracker: (() => void) | null = null;
@@ -600,10 +647,73 @@ export class BabylonWorldAdapter implements WorldAdapter {
   public setReducedMotion(reduced: boolean): void {
     this.reducedMotion = reduced;
     if (reduced) {
+      this.titleOrbitExitBlend = null;
       this.resetDynamicSightlineState();
-      this.applyCameraPoseWithSightline();
+      if (this.titleOrbitActive) {
+        this.applyTitleOrbitCameraPose();
+      } else {
+        this.applyCameraPoseWithSightline();
+      }
     }
     this.applyQualityAndMotionSettings();
+  }
+
+  public setTitleOrbitMode(active: boolean): void {
+    if (this.disposed) {
+      return;
+    }
+    const next = Boolean(active);
+    if (this.titleOrbitActive === next) {
+      return;
+    }
+    if (next) {
+      this.titleOrbitActive = true;
+      this.titleOrbitElapsedSec = 0;
+      this.titleOrbitExitBlend = null;
+      this.applyTitleOrbitCameraPose();
+    } else {
+      this.titleOrbitActive = false;
+      if (!this.reducedMotion && this.camera && !this.disposed) {
+        this.titleOrbitExitBlend = {
+          elapsedSec: 0,
+          durationSec: 0.45,
+          fromPos: this.camera.position.clone(),
+          fromTarget: this.camera.getTarget().clone(),
+        };
+      } else {
+        this.titleOrbitExitBlend = null;
+      }
+      this.applyCameraPoseWithSightline();
+    }
+  }
+
+  public setGhostPose(position: Vec3 | null): void {
+    if (this.disposed) {
+      return;
+    }
+    if (!position) {
+      this.ghostVisible = false;
+      if (this.ghostRig && !this.ghostRig.root.isDisposed()) {
+        this.ghostRig.root.setEnabled(false);
+      }
+      return;
+    }
+    const rig = this.ensureGhostRig();
+    if (!rig) {
+      return;
+    }
+    rig.root.position.set(position[0], position[1], position[2]);
+    if (!this.ghostVisible) {
+      rig.root.setEnabled(true);
+      this.ghostVisible = true;
+    }
+    if (!this.reducedMotion) {
+      rig.sphereMat.alpha = 0.3 + 0.08 * Math.sin(this.vistaElapsedSec * 5.2);
+      rig.ring.rotation.y = this.vistaElapsedSec * 2.4;
+    } else {
+      rig.sphereMat.alpha = 0.34;
+      rig.ring.rotation.y = 0;
+    }
   }
 
   public setBallSkin(skinId: string): void {
@@ -651,6 +761,8 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.lastEntityElapsedSec = 0;
     this.vistaElapsedSec = 0;
     this.goalWarpState = null;
+    this.titleOrbitExitBlend = null;
+    this.setGhostPose(null);
     this.resetDynamicSightlineState();
     this.restoreBallVisualAttachment();
     this.effectsRig?.clearLevelEffects();
@@ -757,7 +869,24 @@ export class BabylonWorldAdapter implements WorldAdapter {
       this.vistaElapsedSec += dtSec;
       this.environment?.update(this.vistaElapsedSec, this.reducedMotion);
       this.stepGoalWarpVisual(dtSec);
+    } else if (this.titleOrbitActive) {
+      const dtSec = Math.min(0.05, Math.max(0.004, (this.engine?.getDeltaTime() ?? 16.67) / 1000));
+      this.vistaElapsedSec += dtSec;
+      if (!this.reducedMotion) {
+        this.titleOrbitElapsedSec += dtSec;
+      }
+      this.environment?.update(this.vistaElapsedSec, this.reducedMotion);
+      this.syncBallVisualTransform();
+      this.applyTitleOrbitCameraPose();
     } else {
+      if (this.titleOrbitExitBlend) {
+        const dtSec = Math.min(0.05, Math.max(0.004, (this.engine?.getDeltaTime() ?? 16.67) / 1000));
+        this.titleOrbitExitBlend.elapsedSec += dtSec;
+        if (this.titleOrbitExitBlend.elapsedSec >= this.titleOrbitExitBlend.durationSec) {
+          this.titleOrbitExitBlend = null;
+        }
+        this.applyCameraPoseWithSightline();
+      }
       this.syncBallVisualTransform();
     }
     this.scene.render();
@@ -986,7 +1115,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
   }
 
   private applyCameraPoseWithSightline(): void {
-    if (!this.camera || this.disposed || !this.hasBaseCameraPose) {
+    if (!this.camera || this.disposed || !this.hasBaseCameraPose || this.titleOrbitActive) {
       return;
     }
     const baseForwardDist = this.baseCameraTarget.z - this.baseCameraPos.z;
@@ -994,17 +1123,121 @@ export class BabylonWorldAdapter implements WorldAdapter {
     const pullbackZ = unobstructed ? this.smoothedCameraPullbackZ : 0;
     const pullbackLiftY = unobstructed ? pullbackZ * 0.16 : 0;
 
-    this.camera.position.set(
-      this.baseCameraPos.x,
-      this.baseCameraPos.y + pullbackLiftY,
-      this.baseCameraPos.z - pullbackZ,
-    );
-    this.cameraTargetScratch.set(
-      this.baseCameraTarget.x,
-      this.baseCameraTarget.y + this.smoothedCameraTargetLiftY,
-      this.baseCameraTarget.z + this.smoothedCameraTargetLeadZ,
-    );
+    const desiredPosX = this.baseCameraPos.x;
+    const desiredPosY = this.baseCameraPos.y + pullbackLiftY;
+    const desiredPosZ = this.baseCameraPos.z - pullbackZ;
+    const desiredTargetX = this.baseCameraTarget.x;
+    const desiredTargetY = this.baseCameraTarget.y + this.smoothedCameraTargetLiftY;
+    const desiredTargetZ = this.baseCameraTarget.z + this.smoothedCameraTargetLeadZ;
+
+    if (this.titleOrbitExitBlend && !this.reducedMotion) {
+      const u = Math.min(1, this.titleOrbitExitBlend.elapsedSec / this.titleOrbitExitBlend.durationSec);
+      const ease = u * u * (3 - 2 * u);
+      const { fromPos, fromTarget } = this.titleOrbitExitBlend;
+      this.camera.position.set(
+        fromPos.x + (desiredPosX - fromPos.x) * ease,
+        fromPos.y + (desiredPosY - fromPos.y) * ease,
+        fromPos.z + (desiredPosZ - fromPos.z) * ease,
+      );
+      this.cameraTargetScratch.set(
+        fromTarget.x + (desiredTargetX - fromTarget.x) * ease,
+        fromTarget.y + (desiredTargetY - fromTarget.y) * ease,
+        fromTarget.z + (desiredTargetZ - fromTarget.z) * ease,
+      );
+      this.camera.setTarget(this.cameraTargetScratch);
+      return;
+    }
+
+    this.camera.position.set(desiredPosX, desiredPosY, desiredPosZ);
+    this.cameraTargetScratch.set(desiredTargetX, desiredTargetY, desiredTargetZ);
     this.camera.setTarget(this.cameraTargetScratch);
+  }
+
+  private applyTitleOrbitCameraPose(): void {
+    if (!this.camera || this.disposed) {
+      return;
+    }
+    const pose = computeTitleOrbitCameraPose(
+      this.currentSpawn,
+      this.titleOrbitElapsedSec,
+      this.reducedMotion,
+    );
+    this.camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
+    this.cameraTargetScratch.set(pose.target[0], pose.target[1], pose.target[2]);
+    this.camera.setTarget(this.cameraTargetScratch);
+  }
+
+  private ensureGhostRig() {
+    if (this.ghostRig && !this.ghostRig.root.isDisposed()) {
+      return this.ghostRig;
+    }
+    if (!this.scene || this.disposed) {
+      return null;
+    }
+    const root = new TransformNode('sr-pb-ghost-root', this.scene);
+    const sphere = CreateSphere(
+      'sr-pb-ghost-sphere',
+      {
+        diameter: SCALE_STANDARDS.ballPhysicsRadius * 1.92,
+        segments: 18,
+      },
+      this.scene,
+    );
+    sphere.parent = root;
+    sphere.isPickable = false;
+    sphere.checkCollisions = false;
+
+    const sphereMat = new StandardMaterial('sr-pb-ghost-sphere-mat', this.scene);
+    sphereMat.disableLighting = true;
+    sphereMat.emissiveColor = Color3.FromHexString(ART_PALETTE.edge);
+    sphereMat.diffuseColor = Color3.FromHexString(ART_PALETTE.accent);
+    sphereMat.alpha = 0.34;
+    sphereMat.backFaceCulling = true;
+    sphere.material = sphereMat;
+
+    const ring = CreateTorus(
+      'sr-pb-ghost-ring',
+      {
+        diameter: SCALE_STANDARDS.ballPhysicsRadius * 2.55,
+        thickness: 0.055,
+        tessellation: 28,
+      },
+      this.scene,
+    );
+    ring.parent = root;
+    ring.isPickable = false;
+    ring.checkCollisions = false;
+    ring.rotation.x = 0.28;
+
+    const ringMat = new StandardMaterial('sr-pb-ghost-ring-mat', this.scene);
+    ringMat.disableLighting = true;
+    ringMat.emissiveColor = Color3.FromHexString(ART_PALETTE.accent);
+    ringMat.alpha = 0.62;
+    ringMat.alphaMode = Constants.ALPHA_ADD;
+    ring.material = ringMat;
+
+    this.ghostRig = { root, sphere, ring, sphereMat, ringMat };
+    return this.ghostRig;
+  }
+
+  private disposeGhostRig(): void {
+    if (!this.ghostRig) {
+      return;
+    }
+    const { ring, sphere, root, ringMat, sphereMat } = this.ghostRig;
+    if (!ring.isDisposed()) {
+      ring.dispose(false, false);
+    }
+    if (!sphere.isDisposed()) {
+      sphere.dispose(false, false);
+    }
+    if (!root.isDisposed()) {
+      root.dispose(false, false);
+    }
+    ringMat.dispose(false, false);
+    sphereMat.dispose(false, false);
+    this.ghostRig = null;
+    this.ghostVisible = false;
   }
 
   private buildPlayerBall(scene: Scene, spawn: Vec3): void {
@@ -1300,6 +1533,8 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.goalPortalHandle = null;
     this.ballSquashAmount = 0;
     this.hasBaseCameraPose = false;
+    this.titleOrbitExitBlend = null;
+    this.disposeGhostRig();
     this.effectsRig?.clearLevelEffects();
 
     if (this.ballAggregate) {

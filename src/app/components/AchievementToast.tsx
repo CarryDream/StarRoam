@@ -1,9 +1,11 @@
 import { motion } from 'motion/react';
-import type { AchievementDefinition } from '@/game/contracts';
+import type { AchievementDefinition, Locale } from '@/game/contracts';
+import { getLocalizedAchievement, getUiText } from '@/app/i18n/translations';
 
 export interface AchievementToastProps {
   achievement: AchievementDefinition | null;
   reducedMotion: boolean;
+  locale?: Locale;
   onDismiss?: () => void;
 }
 
@@ -14,11 +16,15 @@ export interface AchievementToastProps {
 export function AchievementToast({
   achievement,
   reducedMotion,
+  locale = 'zh-CN',
   onDismiss,
 }: AchievementToastProps) {
   if (!achievement) {
     return null;
   }
+
+  const t = getUiText(locale);
+  const localized = getLocalizedAchievement(achievement, locale);
 
   return (
     <div className="sr-achievement-toast-wrap" aria-live="polite">
@@ -40,16 +46,19 @@ export function AchievementToast({
             <span className="sr-achievement-toast-star" aria-hidden="true">
               ★
             </span>
-            <span>成就解锁 · {achievement.title}</span>
+            <span>
+              {t.achievementToast.unlockedPrefix}
+              {localized.title}
+            </span>
           </div>
-          <p className="sr-achievement-toast-desc">{achievement.description}</p>
+          <p className="sr-achievement-toast-desc">{localized.description}</p>
         </div>
         {onDismiss && (
           <button
             type="button"
             className="sr-achievement-toast-close"
             data-testid="dismiss-achievement-toast-btn"
-            aria-label="关闭成就提示"
+            aria-label={t.achievementToast.closeAria}
             onClick={onDismiss}
           >
             ×

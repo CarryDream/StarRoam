@@ -1,5 +1,13 @@
 import type { FailReason, Phase, Vec3 } from './types';
 
+export interface CheckpointSplitSnapshot {
+  checkpointId: string;
+  elapsedMs: number;
+  pbElapsedMs: number | null;
+  deltaMs: number | null;
+  seq: number;
+}
+
 export interface GameEvents {
   'coin:collected': { id: string; value: number; timeMs: number };
   'combo:changed': { count: number; multiplier: number };
@@ -10,6 +18,7 @@ export interface GameEvents {
   'player:failed': { reason: FailReason; progress: number };
   'player:respawned': { position: [number, number, number]; respawnCount: number };
   'checkpoint:reached': { id: string };
+  'checkpoint:split': CheckpointSplitSnapshot;
   'level:completed': { timeMs: number; coins: number; deaths: number; score: number };
   'record:broken': { previous: number; current: number };
   'session:phase-changed': { previous: Phase; current: Phase; error?: string };

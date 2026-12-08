@@ -5,6 +5,7 @@ import type {
   FeedbackSettings,
   GameSessionSnapshot,
   LevelCatalogItem,
+  LevelGhostRecord,
   Phase,
   QualityPreset,
   RespawnMode,
@@ -78,6 +79,18 @@ export class GameSessionImpl implements StarRoamSession {
         onGameplayFailurePrompt: () => {
           this.handleGameplayFailurePrompt();
         },
+        onGamepadTogglePause: () => {
+          if (this.phase === 'playing') {
+            this.pause();
+          } else if (this.phase === 'paused') {
+            this.resume();
+          }
+        },
+        onGamepadRestart: () => {
+          if (this.phase === 'playing' || this.phase === 'paused') {
+            void this.restart();
+          }
+        },
       },
       options.initialLevels,
       {
@@ -100,6 +113,8 @@ export class GameSessionImpl implements StarRoamSession {
       levelProgress: this.engine.getLevelProgressSnapshot(),
       scoreHud: this.engine.getScoreHudSnapshot(),
       robotMessage: this.engine.getRobotMessage(),
+      latestSplit: this.engine.getLatestSplit(),
+      gamepadConnected: this.engine.isGamepadConnected(),
     };
   }
 
@@ -159,6 +174,7 @@ export class GameSessionImpl implements StarRoamSession {
     if (this.phase !== 'ready') {
       return;
     }
+    this.engine.setTitleOrbitMode(false);
     this.clock.resume();
     this.transitionTo('playing');
   }
@@ -295,6 +311,31 @@ export class GameSessionImpl implements StarRoamSession {
     this.engine.setTouchJump(pressed);
   }
 
+  public setTouchSensitivity(sensitivity: number): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setTouchSensitivity(sensitivity);
+  }
+
+  public setTitleOrbitMode(active: boolean): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setTitleOrbitMode(active);
+  }
+
+  public setGhostPlayback(ghost: LevelGhostRecord | null): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setGhostPlayback(ghost);
+  }
+
+  public getLastCompletedGhost(): LevelGhostRecord | null {
+    return this.engine.getLastCompletedGhost();
+  }
+
   public clearInput(): void {
     if (this.isDisposed()) {
       return;
@@ -375,6 +416,8 @@ export class GameSessionImpl implements StarRoamSession {
       emotion: this.engine.getEmotionDiagnostics(),
       lifecycle: getWorldLifecycleCounters(),
       performance: this.engine.getPerformanceSnapshot(),
+      gamepadConnected: this.engine.isGamepadConnected(),
+      ghostActive: this.engine.isGhostActive(),
     };
   }
 

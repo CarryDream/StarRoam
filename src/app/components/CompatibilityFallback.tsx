@@ -1,15 +1,22 @@
+import type { Locale } from '@/game/contracts';
+import { getUiText } from '@/app/i18n/translations';
+
 export interface CompatibilityFallbackProps {
   capabilities: {
     webgl2: boolean;
     wasm: boolean;
   };
+  locale?: Locale;
   onRecheck: () => void;
 }
 
 export function CompatibilityFallback({
   capabilities,
+  locale = 'zh-CN',
   onRecheck,
 }: CompatibilityFallbackProps) {
+  const t = getUiText(locale);
+
   return (
     <section
       className="sr-compat-panel"
@@ -34,15 +41,13 @@ export function CompatibilityFallback({
           <line x1="12" y1="9" x2="12" y2="13" />
           <line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
-        <span>运行环境兼容性检测未通过</span>
+        <span>{t.compat.badge}</span>
       </div>
 
-      <h1 className="sr-compat-title">当前浏览器环境不支持 3D 物理运行</h1>
-      <p className="sr-compat-subtitle">
-        StarRoam 星球漫游需要同时具备 WebGL2 图形上下文与 WebAssembly（Havok 物理引擎）支持，已阻止不完整初始化以避免画布崩溃。
-      </p>
+      <h1 className="sr-compat-title">{t.compat.title}</h1>
+      <p className="sr-compat-subtitle">{t.compat.subtitle}</p>
 
-      <div className="sr-compat-status-list" aria-label="运行环境能力状态">
+      <div className="sr-compat-status-list" aria-label={t.compat.statusListAria}>
         <div
           className={`sr-compat-chip ${
             capabilities.webgl2 ? 'sr-compat-chip-supported' : 'sr-compat-chip-unsupported'
@@ -53,7 +58,8 @@ export function CompatibilityFallback({
             {capabilities.webgl2 ? '✓' : '✕'}
           </span>
           <span className="sr-compat-chip-text">
-            WebGL2：{capabilities.webgl2 ? '支持' : '不支持'}
+            {t.compat.webgl2Label}
+            {capabilities.webgl2 ? t.compat.supported : t.compat.unsupported}
           </span>
         </div>
 
@@ -67,17 +73,18 @@ export function CompatibilityFallback({
             {capabilities.wasm ? '✓' : '✕'}
           </span>
           <span className="sr-compat-chip-text">
-            WebAssembly：{capabilities.wasm ? '支持' : '不支持'}
+            {t.compat.wasmLabel}
+            {capabilities.wasm ? t.compat.supported : t.compat.unsupported}
           </span>
         </div>
       </div>
 
       <div className="sr-compat-tips">
-        <h2 className="sr-compat-tips-title">排查建议</h2>
+        <h2 className="sr-compat-tips-title">{t.compat.tipsTitle}</h2>
         <ul className="sr-compat-tips-list">
-          <li>开启硬件加速：在浏览器设置 → 系统设置中启用“使用图形加速 / 硬件加速”并重启浏览器。</li>
-          <li>更新至最新版 Chrome / Edge / Safari 浏览器，确保显卡驱动处于可用状态。</li>
-          <li>关闭禁用 WebGL 或拦截 WebAssembly 的浏览器扩展与隐私防护策略后重试。</li>
+          {t.compat.tips.map((tip) => (
+            <li key={tip}>{tip}</li>
+          ))}
         </ul>
       </div>
 
@@ -88,7 +95,7 @@ export function CompatibilityFallback({
           data-testid="compat-recheck-btn"
           onClick={onRecheck}
         >
-          重新检测环境
+          {t.compat.recheckBtn}
         </button>
       </div>
     </section>

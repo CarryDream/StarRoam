@@ -9,6 +9,7 @@ import {
   type AudioDiagnostics,
   type AudioSettings,
   type BallTelemetry,
+  type CheckpointSplitSnapshot,
   type EmotionDiagnostics,
   type FailureSummary,
   type FeedbackSettings,
@@ -16,6 +17,7 @@ import {
   type InputFrame,
   type LevelCatalogItem,
   type LevelEntityCounts,
+  type LevelGhostRecord,
   type LevelProgressSnapshot,
   type PerformanceTelemetrySnapshot,
   type QualityPreset,
@@ -33,6 +35,7 @@ import {
 } from '@/game/feedback';
 import {
   CameraFollowController,
+  GhostRecorder,
   InputSystem,
   LevelManager,
   PlayerController,
@@ -51,6 +54,8 @@ export interface GameEngineCallbacks {
   onProgressChanged?: () => void;
   onLevelCompleted?: (fact: LevelCompletionFact) => void;
   onGameplayFailurePrompt?: (summary: FailureSummary) => void;
+  onGamepadTogglePause?: () => void;
+  onGamepadRestart?: () => void;
 }
 
 export interface GameEngineFeedbackOptions {
@@ -88,6 +93,7 @@ export class GameEngine {
   private readonly haptics: HapticsController;
   private readonly emotionManager: EmotionManager;
   private readonly effectManager: EffectManager;
+  private readonly ghostRecorder = new GhostRecorder();
   private readonly performanceMonitor = new PerformanceMonitor();
   private readonly sessionBestScores = new Map<string, number>();
   private readonly laserPhases = new Map<string, LaserPhase>();
@@ -108,6 +114,8 @@ export class GameEngine {
   private reducedMotion = false;
   private skinId: string = DEFAULT_BALL_SKIN_ID;
   private activeLevelId: string | null = null;
+  private titleOrbitMode = false;
+  private lastReportedGamepadConnected = false;
 
   public constructor(
     world: WorldAdapter,
@@ -121,7 +129,16 @@ export class GameEngine {
     this.clock = clock;
     this.events = events;
     this.callbacks = callbacks;
-    this.inputSystem = new InputSystem();
+    this.inputSystem = new InputSystem({
+      gamepadCallbacks: {
+        onTogglePause: () => {
+          this.callbacks.onGamepadTogglePause?.();
+        },
+        onRestart: () => {
+          this.callbacks.onGamepadRestart?.();
+        },
+      },
+    });
     this.playerController = new PlayerController();
     this.cameraController = new CameraFollowController();
     this.levelManager = new LevelManager(initialLevels);
@@ -236,6 +253,58 @@ export class GameEngine {
       return;
     }
     this.inputSystem.setTouchJump(pressed);
+  }
+
+  public setTouchSensitivity(sensitivity: number): void {
+    if (this.disposed) {
+      return;
+    }
+    this.inputSystem.setTouchSensitivity(sensitivity);
+  }
+
+  public isGamepadConnected(): boolean {
+    if (this.disposed) {
+      return false;
+    }
+    return this.inputSystem.isGamepadConnected();
+  }
+
+  public setTitleOrbitMode(active: boolean): void {
+    if (this.disposed) {
+      return;
+    }
+    const next = Boolean(active);
+    if (this.titleOrbitMode === next) {
+      return;
+    }
+    this.titleOrbitMode = next;
+    this.world.setTitleOrbitMode?.(next);
+  }
+
+  public setGhostPlayback(ghost: LevelGhostRecord | null): void {
+    if (this.disposed) {
+      return;
+    }
+    this.ghostRecorder.setPlaybackGhost(ghost);
+    if (!this.ghostRecorder.hasPlaybackGhost()) {
+      this.world.setGhostPose?.(null);
+    } else if (this.initialized && this.callbacks.isSimulationActive()) {
+      this.world.setGhostPose?.(
+        this.ghostRecorder.samplePlaybackPosition(this.clock.getElapsedMs()),
+      );
+    }
+  }
+
+  public isGhostActive(): boolean {
+    return this.ghostRecorder.hasPlaybackGhost();
+  }
+
+  public getLatestSplit(): CheckpointSplitSnapshot | null {
+    return this.ghostRecorder.getLatestSplit();
+  }
+
+  public getLastCompletedGhost(): LevelGhostRecord | null {
+    return this.ghostRecorder.getLastCompletedGhost();
   }
 
   public clearInput(): void {
@@ -421,6 +490,8 @@ export class GameEngine {
     }
 
     this.clock.reset();
+    this.ghostRecorder.resetRun();
+    this.world.setGhostPose?.(null);
     this.respawnCount = 0;
     this.lastHorizontalSpeed = 0;
     this.lastCollisionEventMs = -1000;
@@ -429,6 +500,7 @@ export class GameEngine {
     this.inputSystem.clear();
     this.resetLandingTracker();
     this.snapCameraToBall();
+    this.world.setTitleOrbitMode?.(this.titleOrbitMode);
     this.ensureRenderLoop();
     this.world.renderFrame();
 
@@ -451,6 +523,8 @@ export class GameEngine {
     this.cameraController.setShakeOffset([0, 0, 0]);
     this.world.resetEntities();
     this.clock.reset();
+    this.ghostRecorder.resetRun();
+    this.world.setGhostPose?.(null);
     this.respawnCount = 0;
     this.lastHorizontalSpeed = 0;
     this.lastCollisionEventMs = -1000;
@@ -639,7 +713,17 @@ export class GameEngine {
         return;
       }
 
-      if (this.callbacks.isSimulationActive()) {
+      const simActiveBeforePoll = this.callbacks.isSimulationActive();
+      const gamepadNowConnected = this.inputSystem.pollGamepad({
+        triggerActions: true,
+        captureJump: simActiveBeforePoll,
+      });
+      if (gamepadNowConnected !== this.lastReportedGamepadConnected) {
+        this.lastReportedGamepadConnected = gamepadNowConnected;
+        this.callbacks.onProgressChanged?.();
+      }
+
+      if (simActiveBeforePoll && this.callbacks.isSimulationActive()) {
         const steps = this.clock.advance(rawDeltaMs, (fixedStepSec) => {
           this.stepSimulation(fixedStepSec);
         });
@@ -723,6 +807,8 @@ export class GameEngine {
       ballAfter.linearVelocity[2] - expectedVz,
     );
     const nowElapsedMs = this.clock.getElapsedMs();
+    this.ghostRecorder.recordSample(nowElapsedMs, ballAfter.position);
+    this.world.setGhostPose?.(this.ghostRecorder.samplePlaybackPosition(nowElapsedMs));
     if (shockDelta >= 2.8 && nowElapsedMs - this.lastCollisionEventMs >= 280) {
       this.lastCollisionEventMs = nowElapsedMs;
       const impact = Number(shockDelta.toFixed(3));
@@ -756,6 +842,8 @@ export class GameEngine {
       progressDirty = true;
       this.world.markCheckpointReached?.(cpId);
       this.events.emit('checkpoint:reached', { id: cpId });
+      const split = this.ghostRecorder.recordCheckpoint(cpId, nowElapsedMs);
+      this.events.emit('checkpoint:split', split);
     }
     if (progressDirty) {
       this.callbacks.onProgressChanged?.();
@@ -775,6 +863,8 @@ export class GameEngine {
     }
 
     if (evalResult.completion) {
+      this.ghostRecorder.finalizeRun(evalResult.completion.timeMs, ballAfter.position);
+      this.world.setGhostPose?.(null);
       this.world.triggerGoalCelebration?.(ballAfter.position);
       const settlement = this.scoreManager.finalizeCompletion(evalResult.completion.timeMs);
       const prevBest = this.sessionBestScores.get(settlement.levelId);

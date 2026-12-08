@@ -1,4 +1,17 @@
-export { InputSystem } from './InputSystem';
+export {
+  GAMEPAD_STICK_DEADZONE,
+  InputSystem,
+  type GamepadActionCallbacks,
+  type InputSystemOptions,
+  type PollGamepadOptions,
+} from './InputSystem';
+export {
+  DEFAULT_GHOST_SAMPLE_INTERVAL_MS,
+  GHOST_END_GRACE_MS,
+  GhostRecorder,
+  interpolateGhostPosition,
+  type GhostRecorderOptions,
+} from './GhostRecorder';
 export { PlayerController, type PlayerStepResult } from './PlayerController';
 export {
   CameraFollowController,
@@ -37,7 +50,9 @@ export {
   SaveDataV1Schema,
   SaveDataV2Schema,
   SaveManager,
+  clampTouchSensitivity,
   createDefaultSaveData,
+  normalizeGhostRecord,
   normalizeSaveData,
   type SaveManagerOptions,
 } from './SaveManager';

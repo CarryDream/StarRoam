@@ -4,10 +4,16 @@ import {
   ACHIEVEMENT_DEFINITIONS,
   BALL_SKIN_PRESETS,
   SKIN_UNLOCK_RULES,
-  type AchievementDefinition,
   type AchievementUnlockRecord,
   type GrowthStatsSnapshot,
+  type Locale,
 } from '@/game/contracts';
+import {
+  getLocalizedAchievement,
+  getLocalizedSkinLabel,
+  getLocalizedSkinRequirement,
+  getUiText,
+} from '@/app/i18n/translations';
 
 export interface GrowthModalProps {
   open: boolean;
@@ -17,19 +23,13 @@ export interface GrowthModalProps {
   stats: GrowthStatsSnapshot;
   totalStars: number;
   reducedMotion: boolean;
+  locale?: Locale;
   onSelectSkin: (skinId: string) => void;
   onResetSave?: () => void;
   onClose: () => void;
 }
 
 type GrowthTab = 'achievements' | 'skins';
-
-const CATEGORY_LABELS: Record<AchievementDefinition['category'], string> = {
-  milestone: '里程碑',
-  collection: '收集',
-  skill: '技巧',
-  campaign: '航图',
-};
 
 const SKIN_RULE_BY_ID = new Map(SKIN_UNLOCK_RULES.map((rule) => [rule.skinId, rule]));
 
@@ -77,6 +77,7 @@ function GrowthModalContent({
   stats,
   totalStars,
   reducedMotion,
+  locale = 'zh-CN',
   onSelectSkin,
   onResetSave,
   onClose,
@@ -84,6 +85,7 @@ function GrowthModalContent({
   const [activeTab, setActiveTab] = useState<GrowthTab>('achievements');
   const [confirmingReset, setConfirmingReset] = useState(false);
 
+  const t = getUiText(locale);
   const unlockedSkinSet = new Set(unlockedSkinIds);
   const unlockedAchievementCount = ACHIEVEMENT_DEFINITIONS.filter((def) =>
     Boolean(achievements[def.id]),
@@ -107,7 +109,7 @@ function GrowthModalContent({
         data-testid="growth-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="星际成长图鉴与能量球皮肤"
+        aria-label={t.growth.ariaLabel}
         initial={reducedMotion ? false : { opacity: 0, scale: 0.96, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={reducedMotion ? { duration: 0 } : { duration: 0.18, ease: 'easeOut' }}
@@ -116,19 +118,19 @@ function GrowthModalContent({
           <div>
             <div className="sr-card-eyebrow sr-eyebrow-cyan">
               <span className="sr-status-dot sr-status-dot-safe" aria-hidden="true" />
-              <span>ORBIT PROGRESSION · ARCHIVE &amp; WARDROBE</span>
+              <span>{t.growth.eyebrow}</span>
             </div>
-            <h1 className="sr-card-title sr-level-modal-title">成长档案 · 成就与皮肤</h1>
+            <h1 className="sr-card-title sr-level-modal-title">{t.growth.title}</h1>
           </div>
           <div className="sr-level-modal-summary">
             <span className="sr-meta-chip sr-chip-reward sr-tabular" data-testid="growth-stars-summary">
               ★ {totalStars}
             </span>
             <span className="sr-meta-chip sr-tabular" data-testid="growth-achievement-summary">
-              已达成 {unlockedAchievementCount} / {ACHIEVEMENT_DEFINITIONS.length}
+              {t.growth.achievementSummary(unlockedAchievementCount, ACHIEVEMENT_DEFINITIONS.length)}
             </span>
             <span className="sr-meta-chip sr-tabular" data-testid="growth-skin-summary">
-              已解锁 {unlockedSkinCount} / {BALL_SKIN_PRESETS.length}
+              {t.growth.skinSummary(unlockedSkinCount, BALL_SKIN_PRESETS.length)}
             </span>
             <button
               type="button"
@@ -136,12 +138,12 @@ function GrowthModalContent({
               data-testid="close-growth-modal-btn"
               onClick={onClose}
             >
-              返回
+              {t.common.back}
             </button>
           </div>
         </header>
 
-        <nav className="sr-growth-tabs" role="tablist" aria-label="成长档案分类">
+        <nav className="sr-growth-tabs" role="tablist" aria-label={t.growth.tabsAria}>
           <button
             type="button"
             role="tab"
@@ -150,7 +152,7 @@ function GrowthModalContent({
             data-testid="growth-tab-achievements"
             onClick={() => setActiveTab('achievements')}
           >
-            <span>成就图鉴（{ACHIEVEMENT_DEFINITIONS.length} 项）</span>
+            <span>{t.growth.tabAchievements(ACHIEVEMENT_DEFINITIONS.length)}</span>
             <span className="sr-growth-tab-count sr-tabular">
               {unlockedAchievementCount}/{ACHIEVEMENT_DEFINITIONS.length}
             </span>
@@ -163,7 +165,7 @@ function GrowthModalContent({
             data-testid="growth-tab-skins"
             onClick={() => setActiveTab('skins')}
           >
-            <span>能量球皮肤（{BALL_SKIN_PRESETS.length} 款）</span>
+            <span>{t.growth.tabSkins(BALL_SKIN_PRESETS.length)}</span>
             <span className="sr-growth-tab-count sr-tabular">
               {unlockedSkinCount}/{BALL_SKIN_PRESETS.length}
             </span>
@@ -171,28 +173,28 @@ function GrowthModalContent({
         </nav>
 
         {activeTab === 'achievements' ? (
-          <div className="sr-growth-panel" role="tabpanel" aria-label="成就图鉴">
-            <dl className="sr-growth-stats-strip" aria-label="累计生涯统计">
+          <div className="sr-growth-panel" role="tabpanel" aria-label={t.growth.achievementsPanelAria}>
+            <dl className="sr-growth-stats-strip" aria-label={t.growth.statsAria}>
               <div className="sr-growth-stat-item">
-                <dt>总金币</dt>
+                <dt>{t.growth.statCoins}</dt>
                 <dd className="sr-tabular sr-value-warn" data-testid="growth-stat-coins">
                   {stats.totalCoinsCollected}
                 </dd>
               </div>
               <div className="sr-growth-stat-item">
-                <dt>总通关</dt>
+                <dt>{t.growth.statClears}</dt>
                 <dd className="sr-tabular sr-value-safe" data-testid="growth-stat-clears">
                   {stats.totalClears}
                 </dd>
               </div>
               <div className="sr-growth-stat-item">
-                <dt>最高连击</dt>
+                <dt>{t.growth.statCombo}</dt>
                 <dd className="sr-tabular" data-testid="growth-stat-combo">
                   {stats.highestCombo}x
                 </dd>
               </div>
               <div className="sr-growth-stat-item">
-                <dt>传送次数</dt>
+                <dt>{t.growth.statPortals}</dt>
                 <dd className="sr-tabular" data-testid="growth-stat-portals">
                   {stats.portalsUsed}
                 </dd>
@@ -203,6 +205,7 @@ function GrowthModalContent({
               {ACHIEVEMENT_DEFINITIONS.map((def) => {
                 const unlockedRecord = achievements[def.id];
                 const isUnlocked = Boolean(unlockedRecord);
+                const localized = getLocalizedAchievement(def, locale);
 
                 return (
                   <article
@@ -217,22 +220,22 @@ function GrowthModalContent({
                     </div>
                     <div className="sr-achievement-body">
                       <div className="sr-achievement-head">
-                        <h2 className="sr-achievement-title">{def.title}</h2>
+                        <h2 className="sr-achievement-title">{localized.title}</h2>
                         {isUnlocked ? (
                           <span className="sr-achievement-badge sr-achievement-badge-unlocked">
                             <CheckBadgeIcon />
-                            已达成
+                            {t.growth.badgeUnlocked}
                           </span>
                         ) : (
                           <span className="sr-achievement-badge sr-achievement-badge-locked">
                             <LockIcon />
-                            未解锁
+                            {t.growth.badgeLocked}
                           </span>
                         )}
                       </div>
-                      <p className="sr-achievement-desc">{def.description}</p>
+                      <p className="sr-achievement-desc">{localized.description}</p>
                       <div className="sr-achievement-meta">
-                        <span className="sr-level-tag">{CATEGORY_LABELS[def.category]}</span>
+                        <span className="sr-level-tag">{t.growth.categories[def.category]}</span>
                       </div>
                     </div>
                   </article>
@@ -241,11 +244,16 @@ function GrowthModalContent({
             </div>
           </div>
         ) : (
-          <div className="sr-growth-panel" role="tabpanel" aria-label="能量球皮肤">
+          <div className="sr-growth-panel" role="tabpanel" aria-label={t.growth.skinsPanelAria}>
             <div className="sr-wardrobe-grid" role="list">
               {BALL_SKIN_PRESETS.map((skin) => {
                 const rule = SKIN_RULE_BY_ID.get(skin.id);
-                const requirementText = rule?.requirementText ?? '默认解锁';
+                const localizedLabel = getLocalizedSkinLabel(skin.id, skin.label, locale);
+                const requirementText = getLocalizedSkinRequirement(
+                  skin.id,
+                  rule?.requirementText ?? t.settings.skinLockedFallback,
+                  locale,
+                );
                 const isUnlocked = unlockedSkinSet.has(skin.id);
                 const isSelected = selectedSkinId === skin.id;
 
@@ -270,24 +278,26 @@ function GrowthModalContent({
                       />
                       <div className="sr-wardrobe-heading">
                         <div className="sr-wardrobe-title-row">
-                          <h2 className="sr-wardrobe-name">{skin.label}</h2>
+                          <h2 className="sr-wardrobe-name">{localizedLabel}</h2>
                           {isSelected ? (
                             <span className="sr-achievement-badge sr-achievement-badge-equipped">
-                              当前装备
+                              {t.growth.badgeEquipped}
                             </span>
                           ) : isUnlocked ? (
                             <span className="sr-achievement-badge sr-achievement-badge-unlocked">
-                              已解锁
+                              {t.growth.badgeSkinUnlocked}
                             </span>
                           ) : (
                             <span className="sr-achievement-badge sr-achievement-badge-locked">
                               <LockIcon />
-                              待解锁
+                              {t.growth.badgeSkinPending}
                             </span>
                           )}
                         </div>
                         <p className="sr-wardrobe-hint">
-                          {isUnlocked ? `解锁条件：${requirementText}` : '达成下方解锁条件即可装备'}
+                          {isUnlocked
+                            ? t.growth.skinUnlockCondition(requirementText)
+                            : t.growth.skinLockedHint}
                         </p>
                       </div>
                     </div>
@@ -312,7 +322,7 @@ function GrowthModalContent({
                           aria-pressed="true"
                           disabled
                         >
-                          当前装备
+                          {t.growth.badgeEquipped}
                         </button>
                       ) : (
                         <button
@@ -322,7 +332,7 @@ function GrowthModalContent({
                           aria-pressed="false"
                           onClick={() => onSelectSkin(skin.id)}
                         >
-                          立即装备
+                          {t.growth.equipNow}
                         </button>
                       )}
                     </div>
@@ -334,9 +344,7 @@ function GrowthModalContent({
         )}
 
         <footer className="sr-growth-footer">
-          <span className="sr-growth-footer-note">
-            关卡进度、成就记录与皮肤解锁均自动保存在本地浏览器
-          </span>
+          <span className="sr-growth-footer-note">{t.growth.footerNote}</span>
           {onResetSave && (
             <div className="sr-growth-reset-group">
               {!confirmingReset ? (
@@ -346,18 +354,18 @@ function GrowthModalContent({
                   data-testid="reset-save-btn"
                   onClick={() => setConfirmingReset(true)}
                 >
-                  重置本地存档
+                  {t.growth.resetSaveBtn}
                 </button>
               ) : (
                 <div className="sr-growth-reset-confirm" role="alert">
-                  <span className="sr-growth-reset-warning">确定清空全部进度与成就？</span>
+                  <span className="sr-growth-reset-warning">{t.growth.resetConfirmWarning}</span>
                   <button
                     type="button"
                     className="sr-btn sr-btn-secondary sr-btn-sm"
                     data-testid="cancel-reset-save-btn"
                     onClick={() => setConfirmingReset(false)}
                   >
-                    取消
+                    {t.common.cancel}
                   </button>
                   <button
                     type="button"
@@ -368,7 +376,7 @@ function GrowthModalContent({
                       onResetSave();
                     }}
                   >
-                    确认重置存档
+                    {t.growth.resetConfirmBtn}
                   </button>
                 </div>
               )}

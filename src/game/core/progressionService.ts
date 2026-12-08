@@ -1,19 +1,42 @@
 import { BUILTIN_LEVEL_CATALOG } from '@/content/levels';
 import { LocalStorageAdapter } from '@/game/adapters';
-import type {
-  LevelCatalogItem,
-  LevelSettlement,
-  SaveDataV2,
-  SaveLoadResult,
-  SaveWriteResult,
-  StorageAdapter,
+import {
+  DEFAULT_TOUCH_LAYOUT,
+  DEFAULT_TOUCH_SENSITIVITY,
+  type LevelCatalogItem,
+  type LevelGhostRecord,
+  type LevelSettlement,
+  type PersistedSettings,
+  type SaveDataV2,
+  type SaveLoadResult,
+  type SaveWriteResult,
+  type StorageAdapter,
+  type TouchLayoutMode,
 } from '@/game/contracts';
 import {
   AchievementSystem,
+  clampTouchSensitivity,
   createDefaultSaveData,
+  evaluateGrowthProgress,
+  normalizeGhostRecord,
   SaveManager,
   type GrowthEvaluationResult,
 } from '@/game/systems';
+
+export interface TouchSettingsPatch {
+  touchLayout?: TouchLayoutMode;
+  touchSensitivity?: number;
+}
+
+export interface ResolvedTouchSettings {
+  touchLayout: TouchLayoutMode;
+  touchSensitivity: number;
+}
+
+export interface LevelGhostMergeResult {
+  nextSave: SaveDataV2;
+  updated: boolean;
+}
 
 export interface ProgressionService {
   readonly catalog: readonly LevelCatalogItem[];
@@ -28,7 +51,13 @@ export interface ProgressionService {
       comboCount?: number;
       coinsGainedDelta?: number;
       portalUsedDelta?: number;
+      ghost?: LevelGhostRecord | null;
     },
+  ): GrowthEvaluationResult;
+  recordLevelCompletion(
+    save: SaveDataV2,
+    settlement: LevelSettlement,
+    ghost?: LevelGhostRecord | null,
   ): GrowthEvaluationResult;
 }
 
@@ -37,6 +66,128 @@ export interface CreateProgressionServiceOptions {
   catalog?: readonly LevelCatalogItem[];
   nowMs?: () => number;
   storageKey?: string;
+}
+
+export function resolveTouchSettings(
+  settings?: PersistedSettings | null,
+): ResolvedTouchSettings {
+  const touchLayout: TouchLayoutMode =
+    settings?.touchLayout === 'left-jump' || settings?.touchLayout === 'right-jump'
+      ? settings.touchLayout
+      : DEFAULT_TOUCH_LAYOUT;
+  const touchSensitivity =
+    settings?.touchSensitivity !== undefined
+      ? clampTouchSensitivity(settings.touchSensitivity)
+      : DEFAULT_TOUCH_SENSITIVITY;
+  return { touchLayout, touchSensitivity };
+}
+
+/**
+ * 更新移动端触控自定义设置（左右手布局镜像 + 摇杆灵敏度 0.6..1.6）
+ */
+export function updateTouchSettings(
+  save: SaveDataV2,
+  patch: TouchSettingsPatch,
+  nowMs: number = Date.now(),
+): SaveDataV2 {
+  const nextSettings: PersistedSettings = {
+    ...save.settings,
+  };
+  let changed = false;
+
+  if (patch.touchLayout === 'right-jump' || patch.touchLayout === 'left-jump') {
+    if (nextSettings.touchLayout !== patch.touchLayout) {
+      nextSettings.touchLayout = patch.touchLayout;
+      changed = true;
+    }
+  }
+
+  if (patch.touchSensitivity !== undefined) {
+    const clamped = clampTouchSensitivity(patch.touchSensitivity);
+    if (nextSettings.touchSensitivity !== clamped) {
+      nextSettings.touchSensitivity = clamped;
+      changed = true;
+    }
+  }
+
+  if (!changed) {
+    return save;
+  }
+
+  return {
+    ...save,
+    updatedAt: Math.max(0, Math.round(nowMs)),
+    settings: nextSettings,
+  };
+}
+
+/**
+ * 将单关完赛幽灵轨迹写入存档（仅在尚无 PB 幽灵或本次用时更短时更新）
+ */
+export function recordLevelGhost(
+  save: SaveDataV2,
+  levelId: string,
+  ghost?: LevelGhostRecord | null,
+  nowMs: number = Date.now(),
+): LevelGhostMergeResult {
+  if (!levelId || !ghost || !Number.isFinite(ghost.timeMs) || ghost.timeMs < 0) {
+    return { nextSave: save, updated: false };
+  }
+
+  const normalized = normalizeGhostRecord(ghost);
+  if (normalized.samples.length === 0) {
+    return { nextSave: save, updated: false };
+  }
+
+  const existing = save.ghosts?.[levelId];
+  if (existing && normalized.timeMs >= existing.timeMs) {
+    return { nextSave: save, updated: false };
+  }
+
+  return {
+    nextSave: {
+      ...save,
+      updatedAt: Math.max(0, Math.round(nowMs)),
+      ghosts: {
+        ...(save.ghosts ?? {}),
+        [levelId]: normalized,
+      },
+    },
+    updated: true,
+  };
+}
+
+/**
+ * 记录关卡通关结算与可选 PB 幽灵轨迹，统一计算解锁关卡、成就与皮肤成长结果
+ */
+export function recordLevelCompletion(
+  save: SaveDataV2,
+  settlement: LevelSettlement,
+  ghost?: LevelGhostRecord | null,
+  options: {
+    catalog?: readonly LevelCatalogItem[];
+    nowMs?: number;
+  } = {},
+): GrowthEvaluationResult {
+  const catalog = options.catalog ?? BUILTIN_LEVEL_CATALOG;
+  const nowMs = options.nowMs ?? Date.now();
+  const baseEval = evaluateGrowthProgress({
+    save,
+    catalog,
+    settlement,
+    nowMs,
+  });
+
+  const ghostMerge = recordLevelGhost(baseEval.nextSave, settlement.levelId, ghost, nowMs);
+  if (!ghostMerge.updated) {
+    return baseEval;
+  }
+
+  return {
+    ...baseEval,
+    nextSave: ghostMerge.nextSave,
+    changed: true,
+  };
 }
 
 /**
@@ -57,12 +208,44 @@ export function createProgressionService(
   });
   const achievementSystem = new AchievementSystem({ catalog, nowMs });
 
+  const evaluateProgress: ProgressionService['evaluateProgress'] = (save, input) => {
+    const evalNow = nowMs();
+    const baseEval = achievementSystem.evaluate({
+      save,
+      settlement: input.settlement,
+      comboCount: input.comboCount,
+      coinsGainedDelta: input.coinsGainedDelta,
+      portalUsedDelta: input.portalUsedDelta,
+      nowMs: evalNow,
+    });
+
+    if (input.settlement && input.ghost) {
+      const ghostMerge = recordLevelGhost(
+        baseEval.nextSave,
+        input.settlement.levelId,
+        input.ghost,
+        evalNow,
+      );
+      if (ghostMerge.updated) {
+        return {
+          ...baseEval,
+          nextSave: ghostMerge.nextSave,
+          changed: true,
+        };
+      }
+    }
+
+    return baseEval;
+  };
+
   return {
     catalog,
     load: () => saveManager.load(),
     save: (data) => saveManager.save(data),
     reset: () => saveManager.reset(),
     createDefault: () => createDefaultSaveData(catalog, nowMs()),
-    evaluateProgress: (save, input) => achievementSystem.evaluate({ save, ...input }),
+    evaluateProgress,
+    recordLevelCompletion: (save, settlement, ghost) =>
+      evaluateProgress(save, { settlement, ghost }),
   };
 }

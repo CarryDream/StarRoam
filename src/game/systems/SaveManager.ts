@@ -4,6 +4,10 @@ import {
   BALL_SKIN_PRESETS,
   DEFAULT_AUDIO_SETTINGS,
   DEFAULT_FEEDBACK_SETTINGS,
+  DEFAULT_TOUCH_SENSITIVITY,
+  MAX_GHOST_SAMPLES,
+  MAX_TOUCH_SENSITIVITY,
+  MIN_TOUCH_SENSITIVITY,
   SAVE_SCHEMA_VERSION,
   SAVE_STORAGE_KEY,
   STARTER_UNLOCKED_SKIN_IDS,
@@ -11,12 +15,14 @@ import {
   type AchievementUnlockRecord,
   type GrowthStatsSnapshot,
   type LevelCatalogItem,
+  type LevelGhostRecord,
   type LevelRecordSummary,
   type PersistedSettings,
   type SaveDataV2,
   type SaveLoadResult,
   type SaveWriteResult,
   type StorageAdapter,
+  type Vec3,
 } from '@/game/contracts';
 
 export const SAVE_NOTICES = {
@@ -62,6 +68,19 @@ const NonNegIntSchema = z.number().int().min(0);
 const QualityPresetSchema = z.enum(['low', 'medium', 'high']);
 const LocaleSchema = z.enum(['zh-CN', 'en-US']);
 const RespawnModeSchema = z.enum(['auto', 'prompt']);
+const TouchLayoutModeSchema = z.enum(['right-jump', 'left-jump']);
+const TouchSensitivitySchema = z
+  .number()
+  .finite()
+  .min(MIN_TOUCH_SENSITIVITY)
+  .max(MAX_TOUCH_SENSITIVITY);
+const Vec3Schema = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
+const LevelGhostRecordSchema = z.object({
+  timeMs: z.number().finite().min(0),
+  sampleIntervalMs: z.number().finite().positive().optional().default(150),
+  samples: z.array(Vec3Schema).max(MAX_GHOST_SAMPLES),
+  checkpointSplits: z.record(z.string(), z.number().finite().min(0)).optional().default({}),
+});
 const AchievementIdSchema = z.enum(ACHIEVEMENT_ID_TUPLE);
 
 const AudioSettingsV2Schema = z.object({
@@ -81,6 +100,8 @@ const PersistedSettingsV2Schema = z.object({
   hapticsEnabled: z.boolean(),
   locale: LocaleSchema,
   respawnMode: RespawnModeSchema,
+  touchLayout: TouchLayoutModeSchema.optional(),
+  touchSensitivity: TouchSensitivitySchema.optional(),
 });
 
 const LevelRecordSummaryV2Schema = z.object({
@@ -113,6 +134,7 @@ export const SaveDataV2Schema = z.object({
   unlockedSkinIds: z.array(z.string().min(1)),
   achievements: z.record(z.string(), AchievementUnlockRecordSchema),
   stats: GrowthStatsV2Schema,
+  ghosts: z.record(z.string(), LevelGhostRecordSchema).optional(),
 });
 
 const AudioSettingsV1Schema = z.object({
@@ -132,6 +154,8 @@ const PersistedSettingsV1Schema = z.object({
   hapticsEnabled: z.boolean().optional(),
   locale: LocaleSchema.optional(),
   respawnMode: RespawnModeSchema.optional(),
+  touchLayout: TouchLayoutModeSchema.optional(),
+  touchSensitivity: TouchSensitivitySchema.optional(),
 });
 
 const LevelRecordSummaryV1Schema = z.object({
@@ -197,6 +221,53 @@ function normalizeTimestamp(value: number): number {
   return Math.round(value);
 }
 
+export function clampTouchSensitivity(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_TOUCH_SENSITIVITY;
+  }
+  const clamped = Math.max(MIN_TOUCH_SENSITIVITY, Math.min(MAX_TOUCH_SENSITIVITY, value));
+  return Math.round(clamped * 100) / 100;
+}
+
+export function normalizeGhostRecord(record: LevelGhostRecord): LevelGhostRecord {
+  const safeSamples: Vec3[] = [];
+  const limit = Math.min(record.samples.length, MAX_GHOST_SAMPLES);
+  for (let i = 0; i < limit; i += 1) {
+    const sample = record.samples[i];
+    if (
+      sample &&
+      Number.isFinite(sample[0]) &&
+      Number.isFinite(sample[1]) &&
+      Number.isFinite(sample[2])
+    ) {
+      safeSamples.push([
+        Math.round(sample[0] * 1000) / 1000,
+        Math.round(sample[1] * 1000) / 1000,
+        Math.round(sample[2] * 1000) / 1000,
+      ]);
+    }
+  }
+
+  const safeSplits: Record<string, number> = {};
+  if (record.checkpointSplits) {
+    for (const [checkpointId, splitMs] of Object.entries(record.checkpointSplits)) {
+      if (checkpointId && Number.isFinite(splitMs) && splitMs >= 0) {
+        safeSplits[checkpointId] = Math.round(splitMs);
+      }
+    }
+  }
+
+  return {
+    timeMs: Number.isFinite(record.timeMs) && record.timeMs >= 0 ? Math.round(record.timeMs) : 0,
+    sampleIntervalMs:
+      Number.isFinite(record.sampleIntervalMs) && record.sampleIntervalMs > 0
+        ? Math.round(record.sampleIntervalMs)
+        : 150,
+    samples: safeSamples,
+    checkpointSplits: safeSplits,
+  };
+}
+
 function createInitialCatalogRecords(
   catalog: readonly LevelCatalogItem[],
 ): Record<string, LevelRecordSummary> {
@@ -252,6 +323,7 @@ export function createDefaultSaveData(
     unlockedSkinIds: [...STARTER_UNLOCKED_SKIN_IDS],
     achievements: {},
     stats: createDefaultStats(),
+    ghosts: {},
   };
 }
 
@@ -335,6 +407,12 @@ export function normalizeSaveData(
     hapticsEnabled: Boolean(data.settings.hapticsEnabled),
     locale: data.settings.locale,
     respawnMode: data.settings.respawnMode,
+    ...(data.settings.touchLayout === 'right-jump' || data.settings.touchLayout === 'left-jump'
+      ? { touchLayout: data.settings.touchLayout }
+      : {}),
+    ...(data.settings.touchSensitivity !== undefined
+      ? { touchSensitivity: clampTouchSensitivity(data.settings.touchSensitivity) }
+      : {}),
   };
 
   const normalizedStats: GrowthStatsSnapshot = {
@@ -345,6 +423,15 @@ export function normalizeSaveData(
     zeroDeathClears: Math.max(0, Math.floor(data.stats.zeroDeathClears)),
   };
 
+  const normalizedGhosts: Record<string, LevelGhostRecord> = {};
+  if (data.ghosts) {
+    for (const [levelId, ghost] of Object.entries(data.ghosts)) {
+      if (levelId && ghost) {
+        normalizedGhosts[levelId] = normalizeGhostRecord(ghost);
+      }
+    }
+  }
+
   return {
     schemaVersion: SAVE_SCHEMA_VERSION,
     updatedAt: normalizeTimestamp(data.updatedAt),
@@ -354,6 +441,7 @@ export function normalizeSaveData(
     unlockedSkinIds,
     achievements: normalizedAchievements,
     stats: normalizedStats,
+    ghosts: normalizedGhosts,
   };
 }
 
@@ -402,6 +490,10 @@ function migrateV1ToV2(
     hapticsEnabled: v1.settings?.hapticsEnabled ?? defaults.settings.hapticsEnabled,
     locale: v1.settings?.locale ?? defaults.settings.locale,
     respawnMode: v1.settings?.respawnMode ?? defaults.settings.respawnMode,
+    ...(v1.settings?.touchLayout ? { touchLayout: v1.settings.touchLayout } : {}),
+    ...(v1.settings?.touchSensitivity !== undefined
+      ? { touchSensitivity: clampTouchSensitivity(v1.settings.touchSensitivity) }
+      : {}),
   };
 
   const mergedStats: GrowthStatsSnapshot = {
@@ -421,6 +513,7 @@ function migrateV1ToV2(
     unlockedSkinIds: v1.unlockedSkinIds ?? [...STARTER_UNLOCKED_SKIN_IDS],
     achievements: v1.achievements ?? {},
     stats: mergedStats,
+    ghosts: {},
   };
 
   return normalizeSaveData(migrated, catalog);

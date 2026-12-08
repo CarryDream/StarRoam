@@ -1,9 +1,11 @@
 import { motion } from 'motion/react';
-import type { FailureSummary } from '@/game/contracts';
+import type { FailureSummary, Locale } from '@/game/contracts';
+import { getUiText } from '@/app/i18n/translations';
 
 export interface FailureOverlayProps {
   summary: FailureSummary;
   reducedMotion: boolean;
+  locale?: Locale;
   onContinue: () => void;
   onRestart: () => void;
 }
@@ -11,11 +13,13 @@ export interface FailureOverlayProps {
 export function FailureOverlay({
   summary,
   reducedMotion,
+  locale = 'zh-CN',
   onContinue,
   onRestart,
 }: FailureOverlayProps) {
+  const t = getUiText(locale);
   const progressPercent = Math.round(summary.progress * 100);
-  const reasonLabel = summary.reason === 'hazard' ? '触碰危险机关' : '跌落星际轨道';
+  const reasonLabel = t.failure.reasons[summary.reason];
 
   return (
     <motion.section
@@ -23,7 +27,7 @@ export function FailureOverlay({
       data-testid="level-failure-panel"
       role="dialog"
       aria-modal="true"
-      aria-label="挑战失败结算"
+      aria-label={t.failure.ariaLabel}
       initial={reducedMotion ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={reducedMotion ? { duration: 0 } : { duration: 0.18 }}
@@ -45,45 +49,48 @@ export function FailureOverlay({
           <line x1="12" y1="9" x2="12" y2="13" />
           <line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
-        <span>{reasonLabel} · 无限重试</span>
+        <span>
+          {reasonLabel}
+          {t.failure.infiniteRetrySuffix}
+        </span>
       </div>
 
-      <h1 className="sr-error-title">能量球脱离轨道</h1>
+      <h1 className="sr-error-title">{t.failure.title}</h1>
       <p className="sr-error-message">
-        {summary.canContinueFromCheckpoint
-          ? '已激活中途检查点：继续挑战将保留已收集金币与当前得分，连击已重置。'
-          : '再试一次，你可以的！立即重试可无等待重新出发，或重开清空计数。'}
+        {summary.canContinueFromCheckpoint ? t.failure.descWithCheckpoint : t.failure.descFresh}
       </p>
 
       <dl className="sr-status-grid">
         <div className="sr-status-item">
-          <dt>赛道进度</dt>
+          <dt>{t.failure.statProgress}</dt>
           <dd className="sr-tabular" data-testid="failure-progress">
             {progressPercent}%
           </dd>
         </div>
         <div className="sr-status-item">
-          <dt>当前得分</dt>
+          <dt>{t.failure.statScore}</dt>
           <dd className="sr-value-warn sr-tabular">{summary.score}</dd>
         </div>
         <div className="sr-status-item">
-          <dt>已收金币</dt>
+          <dt>{t.failure.statCoins}</dt>
           <dd className="sr-tabular">
             ★ {summary.collectedCoins} / {summary.totalCoins}
           </dd>
         </div>
         <div className="sr-status-item">
-          <dt>累计死亡</dt>
+          <dt>{t.failure.statDeaths}</dt>
           <dd className="sr-tabular">{summary.deaths}</dd>
         </div>
       </dl>
 
       <div className="sr-error-actions sr-complete-actions">
         <button type="button" className="sr-btn sr-btn-primary" onClick={onContinue}>
-          {summary.canContinueFromCheckpoint ? '从检查点继续' : '立即重试'}
+          {summary.canContinueFromCheckpoint
+            ? t.failure.continueCheckpointBtn
+            : t.failure.retryNowBtn}
         </button>
         <button type="button" className="sr-btn sr-btn-secondary" onClick={onRestart}>
-          重开本关
+          {t.failure.restartLevelBtn}
         </button>
       </div>
     </motion.section>

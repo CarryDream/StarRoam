@@ -16,8 +16,15 @@ export {
 } from './createAssetShowcase';
 export {
   createProgressionService,
+  recordLevelCompletion,
+  recordLevelGhost,
+  resolveTouchSettings,
+  updateTouchSettings,
   type CreateProgressionServiceOptions,
+  type LevelGhostMergeResult,
   type ProgressionService,
+  type ResolvedTouchSettings,
+  type TouchSettingsPatch,
 } from './progressionService';
 export {
   getWorldLifecycleCounters,

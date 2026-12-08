@@ -1,6 +1,10 @@
+import type { Locale } from '@/game/contracts';
+import { getUiText } from '@/app/i18n/translations';
+
 export interface SaveNoticeBannerProps {
   notice: string | null;
   tone?: 'warning' | 'info';
+  locale?: Locale;
   onDismiss: () => void;
 }
 
@@ -10,12 +14,14 @@ export interface SaveNoticeBannerProps {
 export function SaveNoticeBanner({
   notice,
   tone = 'warning',
+  locale = 'zh-CN',
   onDismiss,
 }: SaveNoticeBannerProps) {
   if (!notice) {
     return null;
   }
 
+  const t = getUiText(locale);
   const isWarning = tone === 'warning';
 
   return (
@@ -61,17 +67,19 @@ export function SaveNoticeBanner({
           )}
         </span>
         <div className="sr-save-notice-body">
-          <span className="sr-save-notice-tag">{isWarning ? '存档异常提示' : '存档同步提示'}</span>
+          <span className="sr-save-notice-tag">
+            {isWarning ? t.saveNotice.warningTag : t.saveNotice.infoTag}
+          </span>
           <p className="sr-save-notice-text">{notice}</p>
         </div>
         <button
           type="button"
           className="sr-toggle-btn sr-btn-compact sr-save-notice-close"
           data-testid="dismiss-save-notice-btn"
-          aria-label="关闭存档提示"
+          aria-label={t.saveNotice.closeAria}
           onClick={onDismiss}
         >
-          知道了
+          {t.saveNotice.dismissBtn}
         </button>
       </aside>
     </div>

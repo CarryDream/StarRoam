@@ -24,7 +24,10 @@ import { PauseOverlay } from '@/app/components/PauseOverlay';
 import { RobotGuideToast } from '@/app/components/RobotGuideToast';
 import { SaveNoticeBanner } from '@/app/components/SaveNoticeBanner';
 import { SettlementOverlay } from '@/app/components/SettlementOverlay';
+import { SplitDeltaToast } from '@/app/components/SplitDeltaToast';
+import { TitleOverlay } from '@/app/components/TitleOverlay';
 import { TouchControls } from '@/app/components/TouchControls';
+import { getUiText } from '@/app/i18n/translations';
 import { detectRuntimeCapabilities } from '@/app/utils/runtimeCapabilities';
 import { getTotalEarnedStars, getUnlockedLevelCount } from '@/store/levelProgression';
 import { useAppStore } from '@/store/useAppStore';
@@ -35,6 +38,7 @@ export interface GamePageProps {
   sessionFactory?: SessionFactory;
   defaultLevelId?: string;
   autoStart?: boolean;
+  showTitleScreen?: boolean;
   enforceCapabilitiesCheck?: boolean;
   onOpenShowcase?: () => void;
 }
@@ -71,12 +75,14 @@ export function GamePage({
   sessionFactory = createGameSession,
   defaultLevelId = DEFAULT_LEVEL_ID,
   autoStart = true,
+  showTitleScreen = false,
   enforceCapabilitiesCheck,
   onOpenShowcase,
 }: GamePageProps) {
   const [capabilities, setLocalCapabilities] = useState(() => detectRuntimeCapabilities());
   const [canvasMounted, setCanvasMounted] = useState(true);
   const [touchVisible, setTouchVisible] = useState<boolean>(() => detectTouchDevice());
+  const [titleOpen, setTitleOpen] = useState<boolean>(() => showTitleScreen);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [telemetryOpen, setTelemetryOpen] = useState(false);
   const [controlsHintDismissed, setControlsHintDismissed] = useState(false);
@@ -84,7 +90,12 @@ export function GamePage({
   const [growthOpen, setGrowthOpen] = useState(false);
   const [revealedSettlement, setRevealedSettlement] = useState<LevelSettlement | null>(null);
   const pausedByModalRef = useRef(false);
+  const titleOpenRef = useRef(titleOpen);
   const sessionRef = useRef<StarRoamSession | null>(null);
+
+  useEffect(() => {
+    titleOpenRef.current = titleOpen;
+  }, [titleOpen]);
 
   const phase = useAppStore((state) => state.phase);
   const currentLevelId = useAppStore((state) => state.levelId);
@@ -95,6 +106,8 @@ export function GamePage({
   const scoreHud = useAppStore((state) => state.scoreHud);
   const scoreGainSeq = useAppStore((state) => state.scoreGainSeq);
   const robotMessage = useAppStore((state) => state.robotMessage);
+  const latestSplit = useAppStore((state) => state.latestSplit);
+  const gamepadConnected = useAppStore((state) => state.gamepadConnected);
   const respawnMode = useAppStore((state) => state.respawnMode);
   const landingCount = useAppStore((state) => state.landingCount);
   const jumpCount = useAppStore((state) => state.jumpCount);
@@ -111,6 +124,8 @@ export function GamePage({
   const audioSettings = useAppStore((state) => state.audioSettings);
   const screenShakeEnabled = useAppStore((state) => state.screenShakeEnabled);
   const hapticsEnabled = useAppStore((state) => state.hapticsEnabled);
+  const touchLayout = useAppStore((state) => state.touchLayout);
+  const touchSensitivity = useAppStore((state) => state.touchSensitivity);
   const locale = useAppStore((state) => state.locale);
   const setCapabilities = useAppStore((state) => state.setCapabilities);
   const setQualityPreset = useAppStore((state) => state.setQualityPreset);
@@ -119,9 +134,13 @@ export function GamePage({
   const updateAudioSettings = useAppStore((state) => state.updateAudioSettings);
   const setScreenShakeEnabled = useAppStore((state) => state.setScreenShakeEnabled);
   const setHapticsEnabled = useAppStore((state) => state.setHapticsEnabled);
+  const setTouchLayout = useAppStore((state) => state.setTouchLayout);
+  const setTouchSensitivity = useAppStore((state) => state.setTouchSensitivity);
   const setLocale = useAppStore((state) => state.setLocale);
   const setRespawnModeStore = useAppStore((state) => state.setRespawnMode);
   const applySessionSnapshot = useAppStore((state) => state.applySessionSnapshot);
+  const setLatestSplit = useAppStore((state) => state.setLatestSplit);
+  const recordLevelGhost = useAppStore((state) => state.recordLevelGhost);
   const recordGrowthDelta = useAppStore((state) => state.recordGrowthDelta);
   const dismissAchievementToast = useAppStore((state) => state.dismissAchievementToast);
   const dismissSaveNotice = useAppStore((state) => state.dismissSaveNotice);
@@ -130,6 +149,8 @@ export function GamePage({
   const recordJump = useAppStore((state) => state.recordJump);
   const recordRespawn = useAppStore((state) => state.recordRespawn);
   const resetTelemetryMetrics = useAppStore((state) => state.resetTelemetryMetrics);
+
+  const t = getUiText(locale);
 
   useEffect(() => {
     setCapabilities(capabilities);
@@ -156,6 +177,14 @@ export function GamePage({
   useEffect(() => {
     sessionRef.current?.setAudioSettings?.(audioSettings);
   }, [audioSettings]);
+
+  useEffect(() => {
+    sessionRef.current?.setTouchSensitivity?.(touchSensitivity);
+  }, [touchSensitivity]);
+
+  useEffect(() => {
+    sessionRef.current?.setTitleOrbitMode?.(titleOpen);
+  }, [titleOpen]);
 
   useEffect(() => {
     sessionRef.current?.setFeedbackSettings?.({
@@ -219,9 +248,17 @@ export function GamePage({
       }
       session.playUiClick?.();
       resetTelemetryMetrics();
-      void session.restart();
+      setLatestSplit(null);
+      const state = useAppStore.getState();
+      const activeId = state.levelId ?? state.levelProgress?.levelId ?? defaultLevelId;
+      session.setGhostPlayback?.(state.ghosts[activeId] ?? null);
+      void session.restart().then(() => {
+        const latest = useAppStore.getState();
+        const id = latest.levelId ?? latest.levelProgress?.levelId ?? defaultLevelId;
+        session.setGhostPlayback?.(latest.ghosts[id] ?? null);
+      });
     },
-    [resetTelemetryMetrics],
+    [defaultLevelId, resetTelemetryMetrics, setLatestSplit],
   );
 
   // 暂停快捷键 Esc / P（若选关或成长弹窗打开则优先关闭弹窗）与速通重开快捷键 R
@@ -230,15 +267,24 @@ export function GamePage({
       if (event.repeat || isEditableTarget(event.target)) {
         return;
       }
-      if (event.code === 'Escape' && (levelSelectOpen || growthOpen)) {
+      if (event.code === 'Escape' && (levelSelectOpen || growthOpen || settingsOpen)) {
         event.preventDefault();
         setLevelSelectOpen(false);
         setGrowthOpen(false);
+        setSettingsOpen(false);
         const session = sessionRef.current;
-        if (pausedByModalRef.current && session && session.getPhase() === 'paused') {
+        if (
+          !titleOpenRef.current &&
+          pausedByModalRef.current &&
+          session &&
+          session.getPhase() === 'paused'
+        ) {
           session.resume();
         }
         pausedByModalRef.current = false;
+        return;
+      }
+      if (titleOpen) {
         return;
       }
       if (
@@ -285,10 +331,11 @@ export function GamePage({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [growthOpen, handleRestart, levelSelectOpen, settingsOpen]);
+  }, [growthOpen, handleRestart, levelSelectOpen, settingsOpen, titleOpen]);
 
   const controlsHintContextActive =
     canvasMounted &&
+    !titleOpen &&
     phase === 'playing' &&
     !levelSelectOpen &&
     !growthOpen &&
@@ -338,15 +385,19 @@ export function GamePage({
       session.setBallSkin?.(storeState.ballSkinId);
       session.setReducedMotion?.(storeState.reducedMotion);
       session.setAudioSettings?.(storeState.audioSettings);
+      session.setTouchSensitivity?.(storeState.touchSensitivity);
       session.setFeedbackSettings?.({
         screenShakeEnabled: storeState.screenShakeEnabled,
         hapticsEnabled: storeState.hapticsEnabled,
         locale: storeState.locale,
       });
       resetTelemetryMetrics();
+      setLatestSplit(null);
 
       const unsubscribeSnapshot = session.subscribeSnapshot((snapshot) => {
-        applySessionSnapshot(snapshot);
+        const completedGhost =
+          snapshot.phase === 'completed' ? (session.getLastCompletedGhost?.() ?? null) : null;
+        applySessionSnapshot(snapshot, completedGhost);
       });
       const unsubscribeLanding = session.events.on('player:land', ({ impact }) => {
         recordLanding(impact);
@@ -369,16 +420,38 @@ export function GamePage({
       const unsubscribeTeleport = session.events.on('player:teleported', () => {
         recordGrowthDelta({ portalUsedDelta: 1 });
       });
+      const unsubscribeSplit = session.events.on('checkpoint:split', (split) => {
+        setLatestSplit(split);
+      });
+      const unsubscribeCompleted = session.events.on('level:completed', () => {
+        const ghost = session.getLastCompletedGhost?.() ?? null;
+        const completedLevelId = session.getSnapshot().levelId ?? defaultLevelId;
+        if (ghost && completedLevelId) {
+          recordLevelGhost(completedLevelId, ghost);
+        }
+      });
 
       let cancelled = false;
       void session.load(defaultLevelId).then(() => {
-        if (!cancelled && autoStart && session.getPhase() === 'ready') {
-          session.start();
+        if (cancelled) {
+          return;
+        }
+        const latestGhosts = useAppStore.getState().ghosts;
+        session.setGhostPlayback?.(latestGhosts[defaultLevelId] ?? null);
+        if (session.getPhase() === 'ready') {
+          if (titleOpenRef.current) {
+            session.setTitleOrbitMode?.(true);
+          } else if (autoStart) {
+            session.setTitleOrbitMode?.(false);
+            session.start();
+          }
         }
       });
 
       return () => {
         cancelled = true;
+        unsubscribeCompleted();
+        unsubscribeSplit();
         unsubscribeTeleport();
         unsubscribeCombo();
         unsubscribeCoin();
@@ -399,9 +472,11 @@ export function GamePage({
       recordGrowthDelta,
       recordJump,
       recordLanding,
+      recordLevelGhost,
       recordRespawn,
       resetTelemetryMetrics,
       sessionFactory,
+      setLatestSplit,
     ],
   );
 
@@ -429,6 +504,39 @@ export function GamePage({
       grounded: diag.ball.grounded,
     };
   }, []);
+
+  const handleLaunchFromTitle = () => {
+    setTitleOpen(false);
+    titleOpenRef.current = false;
+    setSettingsOpen(false);
+    setLevelSelectOpen(false);
+    setGrowthOpen(false);
+    const session = sessionRef.current;
+    if (!session) {
+      return;
+    }
+    session.unlockAudio?.();
+    session.playUiClick?.();
+    session.setTitleOrbitMode?.(false);
+    const currentPhase = session.getPhase();
+    if (currentPhase === 'ready') {
+      session.start();
+    } else if (currentPhase === 'paused') {
+      session.resume();
+    }
+  };
+
+  const handleReturnToTitle = () => {
+    const session = sessionRef.current;
+    session?.playUiClick?.();
+    setSettingsOpen(false);
+    setLevelSelectOpen(false);
+    setGrowthOpen(false);
+    pausedByModalRef.current = false;
+    setTitleOpen(true);
+    titleOpenRef.current = true;
+    session?.setTitleOrbitMode?.(true);
+  };
 
   const handleTogglePause = (event?: React.MouseEvent<HTMLButtonElement>) => {
     event?.currentTarget.blur();
@@ -459,8 +567,13 @@ export function GamePage({
     }
     resetTelemetryMetrics();
     void session.retry().then(() => {
-      if (autoStart && session.getPhase() === 'ready') {
-        session.start();
+      if (session.getPhase() === 'ready') {
+        if (titleOpenRef.current) {
+          session.setTitleOrbitMode?.(true);
+        } else if (autoStart) {
+          session.setTitleOrbitMode?.(false);
+          session.start();
+        }
       }
     });
   };
@@ -470,6 +583,8 @@ export function GamePage({
     const nextMounted = !canvasMounted;
     setCanvasMounted(nextMounted);
     if (!nextMounted) {
+      setTitleOpen(false);
+      titleOpenRef.current = false;
       resetTelemetryMetrics();
     }
   };
@@ -516,7 +631,7 @@ export function GamePage({
     session?.playUiClick?.();
     setSettingsOpen(false);
     setGrowthOpen(false);
-    if (session && session.getPhase() === 'playing') {
+    if (!titleOpen && session && session.getPhase() === 'playing') {
       session.pause();
       pausedByModalRef.current = true;
     } else if (!growthOpen) {
@@ -529,7 +644,7 @@ export function GamePage({
     const session = sessionRef.current;
     session?.playUiClick?.();
     setLevelSelectOpen(false);
-    if (pausedByModalRef.current && session && session.getPhase() === 'paused') {
+    if (!titleOpen && pausedByModalRef.current && session && session.getPhase() === 'paused') {
       session.resume();
     }
     pausedByModalRef.current = false;
@@ -540,7 +655,7 @@ export function GamePage({
     session?.playUiClick?.();
     setSettingsOpen(false);
     setLevelSelectOpen(false);
-    if (session && session.getPhase() === 'playing') {
+    if (!titleOpen && session && session.getPhase() === 'playing') {
       session.pause();
       pausedByModalRef.current = true;
     } else if (!levelSelectOpen) {
@@ -553,7 +668,7 @@ export function GamePage({
     const session = sessionRef.current;
     session?.playUiClick?.();
     setGrowthOpen(false);
-    if (pausedByModalRef.current && session && session.getPhase() === 'paused') {
+    if (!titleOpen && pausedByModalRef.current && session && session.getPhase() === 'paused') {
       session.resume();
     }
     pausedByModalRef.current = false;
@@ -568,10 +683,18 @@ export function GamePage({
     setLevelSelectOpen(false);
     setSettingsOpen(false);
     resetTelemetryMetrics();
+    setLatestSplit(null);
     if (session) {
+      session.setGhostPlayback?.(null);
+      session.setTouchSensitivity?.(useAppStore.getState().touchSensitivity);
       void session.load(defaultLevelId).then(() => {
-        if (autoStart && session.getPhase() === 'ready') {
-          session.start();
+        if (session.getPhase() === 'ready') {
+          if (titleOpenRef.current) {
+            session.setTitleOrbitMode?.(true);
+          } else if (autoStart) {
+            session.setTitleOrbitMode?.(false);
+            session.start();
+          }
         }
       });
     }
@@ -579,17 +702,24 @@ export function GamePage({
 
   const handleSelectLevel = (targetLevelId: string) => {
     const session = sessionRef.current;
-    const record = useAppStore.getState().levelRecords[targetLevelId];
+    const store = useAppStore.getState();
+    const record = store.levelRecords[targetLevelId];
     if (!session || !record?.unlocked) {
       return;
     }
+    session.unlockAudio?.();
     session.playUiClick?.();
     pausedByModalRef.current = false;
+    setTitleOpen(false);
+    titleOpenRef.current = false;
+    session.setTitleOrbitMode?.(false);
     setLevelSelectOpen(false);
     setGrowthOpen(false);
     setSettingsOpen(false);
     resetTelemetryMetrics();
+    setLatestSplit(null);
     void session.load(targetLevelId).then(() => {
+      session.setGhostPlayback?.(useAppStore.getState().ghosts[targetLevelId] ?? null);
       if (autoStart && session.getPhase() === 'ready') {
         session.start();
       }
@@ -603,7 +733,10 @@ export function GamePage({
     : null;
   const unlockedLevelCount = getUnlockedLevelCount(levelRecords, BUILTIN_LEVEL_CATALOG);
   const totalEarnedStars = getTotalEarnedStars(levelRecords, BUILTIN_LEVEL_CATALOG);
+  const maxStars = BUILTIN_LEVEL_CATALOG.length * 3;
   const unlockedAchievementCount = Object.keys(achievements).length;
+  const hasStartedProgress =
+    phase === 'paused' || unlockedLevelCount > 1 || totalEarnedStars > 0 || stats.totalClears > 0;
 
   const handleNextLevel = () => {
     if (!nextLevelMeta) {
@@ -618,7 +751,7 @@ export function GamePage({
   const isInitFailure = canvasMounted && phase === 'failed' && errorMessage !== null;
   const isGameplayFailure =
     canvasMounted && phase === 'failed' && errorMessage === null && scoreHud.failureSummary !== null;
-  const touchDisabled = !canvasMounted || phase !== 'playing';
+  const touchDisabled = !canvasMounted || titleOpen || phase !== 'playing';
 
   const shouldGateCapabilities =
     enforceCapabilitiesCheck ?? sessionFactory === createGameSession;
@@ -634,6 +767,7 @@ export function GamePage({
       >
         <CompatibilityFallback
           capabilities={capabilities}
+          locale={locale}
           onRecheck={handleRecheckCapabilities}
         />
       </main>
@@ -653,48 +787,86 @@ export function GamePage({
       )}
 
       <div className="sr-hud-layer">
-        <GameHud
-          canvasMounted={canvasMounted}
-          phase={phase}
-          elapsedMs={elapsedMs}
-          levelProgress={levelProgress}
-          scoreHud={scoreHud}
-          scoreGainSeq={scoreGainSeq}
-          qualityPreset={qualityPreset}
-          ballSkinId={ballSkinId}
-          reducedMotion={reducedMotion}
-          muted={audioSettings.muted}
-          settingsOpen={settingsOpen}
-          unlockedLevelCount={unlockedLevelCount}
-          totalLevelCount={BUILTIN_LEVEL_CATALOG.length}
-          unlockedAchievementCount={unlockedAchievementCount}
-          totalAchievementCount={ACHIEVEMENT_DEFINITIONS.length}
-          onOpenLevelSelect={handleOpenLevelSelect}
-          onOpenGrowth={handleOpenGrowth}
-          onCycleQuality={handleCycleQuality}
-          onCycleBallSkin={handleCycleBallSkin}
-          onToggleMute={handleToggleMute}
-          onToggleSettings={() => {
-            sessionRef.current?.playUiClick?.();
-            setSettingsOpen((prev) => !prev);
-          }}
-        />
+        {!titleOpen && (
+          <GameHud
+            canvasMounted={canvasMounted}
+            phase={phase}
+            elapsedMs={elapsedMs}
+            levelProgress={levelProgress}
+            scoreHud={scoreHud}
+            scoreGainSeq={scoreGainSeq}
+            qualityPreset={qualityPreset}
+            ballSkinId={ballSkinId}
+            reducedMotion={reducedMotion}
+            muted={audioSettings.muted}
+            settingsOpen={settingsOpen}
+            locale={locale}
+            gamepadConnected={gamepadConnected}
+            unlockedLevelCount={unlockedLevelCount}
+            totalLevelCount={BUILTIN_LEVEL_CATALOG.length}
+            unlockedAchievementCount={unlockedAchievementCount}
+            totalAchievementCount={ACHIEVEMENT_DEFINITIONS.length}
+            onOpenLevelSelect={handleOpenLevelSelect}
+            onOpenGrowth={handleOpenGrowth}
+            onCycleQuality={handleCycleQuality}
+            onCycleBallSkin={handleCycleBallSkin}
+            onToggleMute={handleToggleMute}
+            onToggleSettings={() => {
+              sessionRef.current?.playUiClick?.();
+              setSettingsOpen((prev) => !prev);
+            }}
+          />
+        )}
 
         <SaveNoticeBanner
           notice={saveNotice}
           tone={saveNoticeTone}
+          locale={locale}
           onDismiss={dismissSaveNotice}
         />
 
-        <AchievementToast
-          achievement={activeAchievementToast}
-          reducedMotion={reducedMotion}
-          onDismiss={dismissAchievementToast}
-        />
+        {!titleOpen && (
+          <AchievementToast
+            achievement={activeAchievementToast}
+            reducedMotion={reducedMotion}
+            locale={locale}
+            onDismiss={dismissAchievementToast}
+          />
+        )}
 
-        {canvasMounted && (
+        {canvasMounted && !titleOpen && (
+          <SplitDeltaToast split={latestSplit} locale={locale} reducedMotion={reducedMotion} />
+        )}
+
+        {canvasMounted && !titleOpen && (
           <RobotGuideToast message={robotMessage} reducedMotion={reducedMotion} />
         )}
+
+        <TitleOverlay
+          open={canvasMounted && titleOpen && !isInitFailure && phase !== 'loading'}
+          locale={locale}
+          reducedMotion={reducedMotion}
+          unlockedLevelCount={unlockedLevelCount}
+          totalLevelCount={BUILTIN_LEVEL_CATALOG.length}
+          totalEarnedStars={totalEarnedStars}
+          maxStars={maxStars}
+          unlockedAchievementCount={unlockedAchievementCount}
+          totalAchievementCount={ACHIEVEMENT_DEFINITIONS.length}
+          hasStartedProgress={hasStartedProgress}
+          isLoading={phase === 'loading'}
+          onLaunch={handleLaunchFromTitle}
+          onOpenLevelSelect={handleOpenLevelSelect}
+          onOpenGrowth={handleOpenGrowth}
+          onOpenSettings={() => {
+            sessionRef.current?.playUiClick?.();
+            setSettingsOpen((prev) => !prev);
+          }}
+          onToggleLocale={() => {
+            sessionRef.current?.playUiClick?.();
+            setLocale(locale === 'zh-CN' ? 'en-US' : 'zh-CN');
+          }}
+          onOpenShowcase={onOpenShowcase}
+        />
 
         <AudioSettingsPanel
           open={settingsOpen}
@@ -706,10 +878,14 @@ export function GamePage({
           hapticsEnabled={hapticsEnabled}
           hapticsSupported={hapticsSupported}
           locale={locale}
+          touchLayout={touchLayout}
+          touchSensitivity={touchSensitivity}
           telemetry={{ landingCount, jumpCount, respawnCount }}
           onUpdateAudio={handleUpdateAudio}
           onSelectQuality={(preset) => setQualityPreset(preset)}
           onSelectBallSkin={(skinId) => setBallSkinId(skinId)}
+          onSelectTouchLayout={(layout) => setTouchLayout(layout)}
+          onChangeTouchSensitivity={(sensitivity) => setTouchSensitivity(sensitivity)}
           onToggleScreenShake={() => setScreenShakeEnabled(!screenShakeEnabled)}
           onToggleHaptics={() => setHapticsEnabled(!hapticsEnabled)}
           onToggleLocale={() => setLocale(locale === 'zh-CN' ? 'en-US' : 'zh-CN')}
@@ -721,24 +897,24 @@ export function GamePage({
           <section className="sr-center-card sr-compact-card" aria-live="polite">
             <div className="sr-card-eyebrow">
               <span className="sr-status-dot sr-status-dot-safe" aria-hidden="true" />
-              <span>INITIALIZING BABYLON + HAVOK</span>
+              <span>{t.loading.eyebrow}</span>
             </div>
-            <h1 className="sr-card-title">正在装载物理与轨道场景</h1>
-            <p className="sr-card-desc">
-              正在初始化 WebGL 引擎与 Havok Physics V2 WASM 模块，完成后可使用 WASD/方向键与空格或触屏操控能量球。
-            </p>
+            <h1 className="sr-card-title">{t.loading.title}</h1>
+            <p className="sr-card-desc">{t.loading.desc}</p>
           </section>
         )}
 
-        {canvasMounted && phase === 'paused' && !levelSelectOpen && !growthOpen && (
+        {canvasMounted && phase === 'paused' && !titleOpen && !levelSelectOpen && !growthOpen && (
           <PauseOverlay
             elapsedMs={elapsedMs}
             levelProgress={levelProgress}
             scoreHud={scoreHud}
             reducedMotion={reducedMotion}
+            locale={locale}
             onResume={() => handleTogglePause()}
             onRestart={() => handleRestart()}
             onOpenLevelSelect={handleOpenLevelSelect}
+            onReturnToTitle={handleReturnToTitle}
             onExit={() => handleToggleEngineMount()}
           />
         )}
@@ -767,12 +943,10 @@ export function GamePage({
                 <line x1="12" y1="9" x2="12" y2="13" />
                 <line x1="12" y1="17" x2="12.01" y2="17" />
               </svg>
-              <span>物理 / 渲染初始化失败 · 未降级</span>
+              <span>{t.initError.badge}</span>
             </div>
-            <h1 className="sr-error-title">无法启动 3D 物理引擎</h1>
-            <p className="sr-error-message">
-              StarRoam 需要 WebGL2 与 Havok WASM 物理运行时才能正常游玩，系统不会静默降级为无物理模式。
-            </p>
+            <h1 className="sr-error-title">{t.initError.title}</h1>
+            <p className="sr-error-message">{t.initError.desc}</p>
             <pre className="sr-error-detail" data-testid="engine-error-message">
               {errorMessage}
             </pre>
@@ -782,44 +956,47 @@ export function GamePage({
                 className="sr-btn sr-btn-primary"
                 onClick={handleRetryInit}
               >
-                重试初始化
+                {t.initError.retryBtn}
               </button>
               <button
                 type="button"
                 className="sr-btn sr-btn-secondary"
                 onClick={handleToggleEngineMount}
               >
-                退出画布
+                {t.initError.exitBtn}
               </button>
             </div>
           </section>
         )}
 
-        {isGameplayFailure && scoreHud.failureSummary && (
+        {isGameplayFailure && !titleOpen && scoreHud.failureSummary && (
           <FailureOverlay
             summary={scoreHud.failureSummary}
             reducedMotion={reducedMotion}
+            locale={locale}
             onContinue={handleContinueFromFailure}
             onRestart={() => handleRestart()}
           />
         )}
 
         {canvasMounted &&
+          !titleOpen &&
           phase === 'completed' &&
           scoreHud.settlement &&
           settlementVisible &&
           !levelSelectOpen &&
           !growthOpen && (
             <SettlementOverlay
-            settlement={scoreHud.settlement}
-            reducedMotion={reducedMotion}
-            nextLevel={nextLevelMeta ? { id: nextLevelMeta.id, name: nextLevelMeta.name } : null}
-            isFinalCampaignLevel={nextLevelMeta === null}
-            onNextLevel={handleNextLevel}
-            onOpenLevelSelect={handleOpenLevelSelect}
-            onRestart={() => handleRestart()}
-          />
-        )}
+              settlement={scoreHud.settlement}
+              reducedMotion={reducedMotion}
+              locale={locale}
+              nextLevel={nextLevelMeta ? { id: nextLevelMeta.id, name: nextLevelMeta.name } : null}
+              isFinalCampaignLevel={nextLevelMeta === null}
+              onNextLevel={handleNextLevel}
+              onOpenLevelSelect={handleOpenLevelSelect}
+              onRestart={() => handleRestart()}
+            />
+          )}
 
         <LevelSelectModal
           open={levelSelectOpen}
@@ -827,6 +1004,7 @@ export function GamePage({
           records={levelRecords}
           currentLevelId={activeLevelId}
           reducedMotion={reducedMotion}
+          locale={locale}
           onSelectLevel={handleSelectLevel}
           onClose={handleCloseLevelSelect}
         />
@@ -839,6 +1017,7 @@ export function GamePage({
           stats={stats}
           totalStars={totalEarnedStars}
           reducedMotion={reducedMotion}
+          locale={locale}
           onSelectSkin={(skinId) => {
             sessionRef.current?.playUiClick?.();
             setBallSkinId(skinId);
@@ -851,28 +1030,30 @@ export function GamePage({
           <section className="sr-center-card sr-compact-card" data-testid="engine-exited-panel">
             <div className="sr-card-eyebrow">
               <span className="sr-status-dot sr-status-dot-neutral" aria-hidden="true" />
-              <span>SESSION DISPOSED</span>
+              <span>{t.exited.eyebrow}</span>
             </div>
-            <h1 className="sr-card-title">引擎会话已完整销毁</h1>
-            <p className="sr-card-desc">
-              Canvas 宿主、渲染循环、物理刚体与输入监听器已全部释放。点击下方按钮重新进入 3D 轨道场景。
-            </p>
+            <h1 className="sr-card-title">{t.exited.title}</h1>
+            <p className="sr-card-desc">{t.exited.desc}</p>
             <div className="sr-error-actions">
               <button
                 type="button"
                 className="sr-btn sr-btn-primary"
                 onClick={handleToggleEngineMount}
               >
-                进入轨道场景
+                {t.exited.enterBtn}
               </button>
             </div>
           </section>
         )}
 
         <TouchControls
-          visible={touchVisible && canvasMounted && phase !== 'failed' && phase !== 'completed'}
+          visible={
+            touchVisible && !titleOpen && canvasMounted && phase !== 'failed' && phase !== 'completed'
+          }
           disabled={touchDisabled}
           reducedMotion={reducedMotion}
+          layout={touchLayout}
+          locale={locale}
           readMotion={readJoystickMotion}
           onMove={handleTouchMove}
           onJumpChange={handleTouchJump}
@@ -886,140 +1067,150 @@ export function GamePage({
             aria-hidden={!showControlsHint}
           >
             <span className="sr-controls-hint-item">
-              <kbd className="sr-kbd">WASD</kbd> / 方向键移动
+              <kbd className="sr-kbd">{t.controlsHint.moveKey}</kbd> {t.controlsHint.moveLabel}
             </span>
             <span className="sr-controls-hint-sep" aria-hidden="true">
               {' · '}
             </span>
             <span className="sr-controls-hint-item">
-              <kbd className="sr-kbd">空格</kbd>跳跃
+              <kbd className="sr-kbd">{t.controlsHint.jumpKey}</kbd>
+              {locale === 'en-US' ? ' ' : ''}
+              {t.controlsHint.jumpLabel}
             </span>
             <span className="sr-controls-hint-sep" aria-hidden="true">
               {' · '}
             </span>
             <span className="sr-controls-hint-item">
-              <kbd className="sr-kbd">R</kbd> 重开
+              <kbd className="sr-kbd">{t.controlsHint.restartKey}</kbd> {t.controlsHint.restartLabel}
             </span>
             <span className="sr-controls-hint-sep" aria-hidden="true">
               {' · '}
             </span>
             <span className="sr-controls-hint-item">
-              <kbd className="sr-kbd">Esc</kbd> 暂停
+              <kbd className="sr-kbd">{t.controlsHint.pauseKey}</kbd> {t.controlsHint.pauseLabel}
             </span>
           </div>
         )}
 
-        <footer className="sr-bottombar" aria-label="游戏控制栏">
-          <div className="sr-control-bar sr-arcade-dock">
-            <button
-              type="button"
-              className="sr-btn sr-btn-primary sr-btn-sm sr-dock-btn"
-              disabled={!canvasMounted || (phase !== 'playing' && phase !== 'paused' && phase !== 'ready')}
-              onClick={handleTogglePause}
-            >
-              {phase === 'playing' ? '暂停' : phase === 'paused' ? '继续' : '开始'}
-            </button>
-            <button
-              type="button"
-              className="sr-btn sr-btn-secondary sr-btn-sm sr-dock-btn"
-              data-testid="restart-level-btn"
-              aria-label="重新开始（重新下落）"
-              title="重新开始本关（快捷键 R）"
-              disabled={!canvasMounted || phase === 'loading' || phase === 'disposed'}
-              onClick={handleRestart}
-            >
-              重新开始
-            </button>
-            <button
-              type="button"
-              className="sr-btn sr-btn-secondary sr-btn-sm sr-dock-btn"
-              data-testid="toggle-engine-mount-btn"
-              onClick={handleToggleEngineMount}
-            >
-              {canvasMounted ? '退出引擎' : '进入引擎'}
-            </button>
-            <span className="sr-control-divider" aria-hidden="true" />
-            <button
-              type="button"
-              className="sr-dock-chip"
-              data-testid="toggle-respawn-mode-btn"
-              title="切换跌落处理模式：无缝重生或弹出失败结算"
-              aria-pressed={respawnMode === 'prompt'}
-              onClick={(event) => {
-                event.currentTarget.blur();
-                handleToggleRespawnMode();
-              }}
-            >
-              {respawnMode === 'prompt' ? '失败：结算弹窗' : '失败：无缝重生'}
-            </button>
-            <button
-              type="button"
-              className="sr-dock-chip"
-              data-testid="toggle-touch-btn"
-              aria-pressed={touchVisible}
-              onClick={(event) => {
-                event.currentTarget.blur();
-                sessionRef.current?.playUiClick?.();
-                setTouchVisible((prev) => !prev);
-              }}
-            >
-              {touchVisible ? '触控：开' : '触控：关'}
-            </button>
-            <button
-              type="button"
-              className="sr-dock-chip"
-              data-testid="toggle-reduced-motion-btn"
-              aria-pressed={reducedMotion}
-              onClick={(event) => {
-                event.currentTarget.blur();
-                sessionRef.current?.playUiClick?.();
-                setReducedMotion(!reducedMotion);
-              }}
-            >
-              {reducedMotion ? '动态效果：已减弱' : '动态效果：标准'}
-            </button>
-            {onOpenShowcase && (
+        {!titleOpen && (
+          <footer className="sr-bottombar" aria-label={t.dock.ariaLabel}>
+            <div className="sr-control-bar sr-arcade-dock">
+              <button
+                type="button"
+                className="sr-btn sr-btn-primary sr-btn-sm sr-dock-btn"
+                disabled={
+                  !canvasMounted || (phase !== 'playing' && phase !== 'paused' && phase !== 'ready')
+                }
+                onClick={handleTogglePause}
+              >
+                {phase === 'playing'
+                  ? t.dock.pause
+                  : phase === 'paused'
+                    ? t.dock.resume
+                    : t.dock.start}
+              </button>
+              <button
+                type="button"
+                className="sr-btn sr-btn-secondary sr-btn-sm sr-dock-btn"
+                data-testid="restart-level-btn"
+                aria-label={t.dock.restartAria}
+                title={t.dock.restartTitle}
+                disabled={!canvasMounted || phase === 'loading' || phase === 'disposed'}
+                onClick={handleRestart}
+              >
+                {t.dock.restart}
+              </button>
+              <button
+                type="button"
+                className="sr-btn sr-btn-secondary sr-btn-sm sr-dock-btn"
+                data-testid="toggle-engine-mount-btn"
+                onClick={handleToggleEngineMount}
+              >
+                {canvasMounted ? t.dock.exitEngine : t.dock.enterEngine}
+              </button>
+              <span className="sr-control-divider" aria-hidden="true" />
               <button
                 type="button"
                 className="sr-dock-chip"
-                data-testid="open-showcase-btn"
-                title="打开固定相机核心资产验收展台"
+                data-testid="toggle-respawn-mode-btn"
+                title={t.dock.respawnTitle}
+                aria-pressed={respawnMode === 'prompt'}
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  handleToggleRespawnMode();
+                }}
+              >
+                {respawnMode === 'prompt' ? t.dock.respawnPrompt : t.dock.respawnAuto}
+              </button>
+              <button
+                type="button"
+                className="sr-dock-chip"
+                data-testid="toggle-touch-btn"
+                aria-pressed={touchVisible}
                 onClick={(event) => {
                   event.currentTarget.blur();
                   sessionRef.current?.playUiClick?.();
-                  onOpenShowcase();
+                  setTouchVisible((prev) => !prev);
                 }}
               >
-                资产展台
+                {touchVisible ? t.dock.touchOn : t.dock.touchOff}
               </button>
-            )}
-            <button
-              type="button"
-              className={`sr-dock-chip sr-dock-telemetry-toggle ${telemetryOpen ? 'sr-dock-chip-active' : ''}`}
-              data-testid="toggle-telemetry-btn"
-              aria-expanded={telemetryOpen}
-              title={telemetryOpen ? '收起运行遥测数据' : '展开运行遥测数据'}
-              onClick={(event) => {
-                event.currentTarget.blur();
-                sessionRef.current?.playUiClick?.();
-                setTelemetryOpen((prev) => !prev);
-              }}
-            >
-              遥测
-            </button>
-            <span
-              className={`sr-dock-telemetry ${telemetryOpen ? 'sr-dock-telemetry-expanded' : 'sr-dock-telemetry-collapsed'}`}
-              data-testid="dock-telemetry-readout"
-              data-expanded={telemetryOpen ? 'true' : 'false'}
-              aria-label="物理遥测"
-            >
-              <span data-testid="landing-counter">着陆 {landingCount}</span>
-              <span data-testid="jump-counter">跳跃 {jumpCount}</span>
-              <span data-testid="respawn-counter">重生 {respawnCount}</span>
-              <span>Style v{STYLE_VERSION}</span>
-            </span>
-          </div>
-        </footer>
+              <button
+                type="button"
+                className="sr-dock-chip"
+                data-testid="toggle-reduced-motion-btn"
+                aria-pressed={reducedMotion}
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  sessionRef.current?.playUiClick?.();
+                  setReducedMotion(!reducedMotion);
+                }}
+              >
+                {reducedMotion ? t.dock.reducedMotionOn : t.dock.reducedMotionOff}
+              </button>
+              {onOpenShowcase && (
+                <button
+                  type="button"
+                  className="sr-dock-chip"
+                  data-testid="open-showcase-btn"
+                  title={t.dock.showcaseTitle}
+                  onClick={(event) => {
+                    event.currentTarget.blur();
+                    sessionRef.current?.playUiClick?.();
+                    onOpenShowcase();
+                  }}
+                >
+                  {t.dock.showcaseBtn}
+                </button>
+              )}
+              <button
+                type="button"
+                className={`sr-dock-chip sr-dock-telemetry-toggle ${telemetryOpen ? 'sr-dock-chip-active' : ''}`}
+                data-testid="toggle-telemetry-btn"
+                aria-expanded={telemetryOpen}
+                title={telemetryOpen ? t.dock.telemetryCollapseTitle : t.dock.telemetryExpandTitle}
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  sessionRef.current?.playUiClick?.();
+                  setTelemetryOpen((prev) => !prev);
+                }}
+              >
+                {t.dock.telemetryBtn}
+              </button>
+              <span
+                className={`sr-dock-telemetry ${telemetryOpen ? 'sr-dock-telemetry-expanded' : 'sr-dock-telemetry-collapsed'}`}
+                data-testid="dock-telemetry-readout"
+                data-expanded={telemetryOpen ? 'true' : 'false'}
+                aria-label={t.dock.telemetryAria}
+              >
+                <span data-testid="landing-counter">{t.dock.landingCount(landingCount)}</span>
+                <span data-testid="jump-counter">{t.dock.jumpCount(jumpCount)}</span>
+                <span data-testid="respawn-counter">{t.dock.respawnCount(respawnCount)}</span>
+                <span>Style v{STYLE_VERSION}</span>
+              </span>
+            </div>
+          </footer>
+        )}
       </div>
     </main>
   );

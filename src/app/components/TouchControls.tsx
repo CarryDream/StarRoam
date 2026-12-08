@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import type { Locale, TouchLayoutMode } from '@/game/contracts';
+import { getUiText } from '@/app/i18n/translations';
 
 export interface JoystickMotionSample {
   /** 实时输入方向（[-1, 1]，世界 X/Z） */
@@ -19,6 +21,8 @@ export interface TouchControlsProps {
   visible: boolean;
   disabled: boolean;
   reducedMotion?: boolean;
+  layout?: TouchLayoutMode;
+  locale?: Locale;
   readMotion?: () => JoystickMotionSample | null;
   onMove: (x: number, z: number) => void;
   onJumpChange: (pressed: boolean) => void;
@@ -51,6 +55,8 @@ export function TouchControls({
   visible,
   disabled,
   reducedMotion = false,
+  layout = 'right-jump',
+  locale = 'zh-CN',
   readMotion,
   onMove,
   onJumpChange,
@@ -412,11 +418,15 @@ export function TouchControls({
     resetJump();
   };
 
+  const t = getUiText(locale);
+  const isLeftJump = layout === 'left-jump';
+
   return (
     <div
-      className="sr-touch-layer"
+      className={`sr-touch-layer ${isLeftJump ? 'sr-touch-layer-left-jump' : ''}`}
       data-testid="touch-controls"
-      aria-label="触屏操控区"
+      data-touch-layout={layout}
+      aria-label={t.touch.controlsAria}
     >
       <div
         ref={baseRef}
@@ -425,8 +435,8 @@ export function TouchControls({
         data-moving="false"
         data-direction-angle=""
         role="slider"
-        aria-label="方向摇杆"
-        aria-valuetext="方向控制"
+        aria-label={t.touch.joystickAria}
+        aria-valuetext={t.touch.joystickValueText}
         aria-disabled={disabled}
         onPointerDown={handleStickDown}
         onPointerMove={handleStickMove}
@@ -481,7 +491,7 @@ export function TouchControls({
         data-testid="touch-jump-btn"
         data-jumping="false"
         data-jump-lift="0"
-        aria-label="跳跃"
+        aria-label={t.touch.jumpAria}
         disabled={disabled}
         onPointerDown={handleJumpDown}
         onPointerUp={handleJumpEnd}
@@ -492,7 +502,7 @@ export function TouchControls({
         <span ref={jumpIconRef} className="sr-jump-pad-icon" aria-hidden="true">
           ▲
         </span>
-        <span className="sr-jump-pad-label">JUMP</span>
+        <span className="sr-jump-pad-label">{t.touch.jumpLabel}</span>
       </button>
     </div>
   );
