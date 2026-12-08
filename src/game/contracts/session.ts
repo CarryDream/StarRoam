@@ -1,4 +1,6 @@
+import type { EventBusContract } from './events';
 import type { Phase } from './types';
+import type { BallTelemetry, WorldLifecycleCounters } from './world';
 
 export interface GameSession {
   load(levelId: string): Promise<void>;
@@ -14,6 +16,25 @@ export interface GameSessionSnapshot {
   levelId: string | null;
   elapsedMs: number;
   errorMessage: string | null;
+}
+
+export interface SessionDiagnostics {
+  phase: Phase;
+  stepCount: number;
+  elapsedMs: number;
+  eventListenerCount: number;
+  domListenerCount: number;
+  ball: BallTelemetry;
+  lifecycle: WorldLifecycleCounters;
+}
+
+export interface StarRoamSession extends GameSession {
+  readonly events: EventBusContract;
+  getPhase(): Phase;
+  getSnapshot(): GameSessionSnapshot;
+  subscribeSnapshot(listener: (snapshot: GameSessionSnapshot) => void): () => void;
+  retry(): Promise<void>;
+  getDiagnostics(): SessionDiagnostics;
 }
 
 export interface CanvasHostCallbacks {

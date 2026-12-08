@@ -1,5 +1,17 @@
-/**
- * src/game/core — 核心引擎编排层
- * 将在 P1 阶段实现 GameEngine、GameSession、EventBus 与固定步长 Clock。
- */
-export {};
+export { EventBus } from './EventBus';
+export {
+  GameClock,
+  DEFAULT_FIXED_STEP_HZ,
+  DEFAULT_MAX_FRAME_DELTA_MS,
+  DEFAULT_MAX_SUB_STEPS,
+  type GameClockOptions,
+} from './Clock';
+export { GameEngine, type GameEngineCallbacks } from './GameEngine';
+export { GameSessionImpl, type GameSessionOptions } from './GameSession';
+export { createGameSession, type CreateGameSessionOptions } from './createGameSession';
+export {
+  getWorldLifecycleCounters,
+  trackActiveEngine,
+  trackActiveRenderLoop,
+  trackActiveSceneListener,
+} from './runtimeRegistry';

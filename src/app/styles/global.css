@@ -394,6 +394,70 @@ body,
   outline: none;
 }
 
+.sr-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.sr-btn-sm {
+  padding: 7px 14px;
+  font-size: 13px;
+}
+
+.sr-status-pill-safe {
+  color: var(--sr-safe-emerald);
+  background: rgba(69, 230, 160, 0.12);
+  border-color: rgba(69, 230, 160, 0.48);
+}
+
+.sr-status-pill-danger {
+  color: var(--sr-danger-crimson);
+  background: rgba(255, 69, 108, 0.14);
+  border-color: rgba(255, 69, 108, 0.55);
+}
+
+.sr-status-pill-neutral {
+  color: var(--sr-edge-cyan);
+  background: rgba(57, 223, 255, 0.1);
+  border-color: rgba(57, 223, 255, 0.38);
+}
+
+.sr-status-dot-neutral {
+  background-color: var(--sr-accent-violet);
+  box-shadow: 0 0 8px rgba(145, 101, 255, 0.65);
+}
+
+.sr-canvas-unmounted {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(57, 223, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(57, 223, 255, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.sr-compact-card {
+  width: min(460px, 100%);
+}
+
+.sr-center-overlay-error {
+  align-self: center;
+  pointer-events: auto;
+}
+
+.sr-control-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--sr-surface-panel);
+  border: 1px solid var(--sr-border-subtle);
+  border-radius: 6px;
+  backdrop-filter: blur(10px);
+}
+
 [data-reduced-motion='true'] .sr-toggle-btn,
 [data-reduced-motion='true'] .sr-btn {
   transition: none;

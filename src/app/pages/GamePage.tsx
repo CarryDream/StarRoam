@@ -1,36 +1,191 @@
-import { useEffect, useState } from 'react';
-import { STYLE_VERSION } from '@/game/contracts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  STYLE_VERSION,
+  type Phase,
+  type SessionDiagnostics,
+  type StarRoamSession,
+  type WorldLifecycleCounters,
+} from '@/game/contracts';
+import { createGameSession, getWorldLifecycleCounters } from '@/game/core';
 import { CanvasHost } from '@/app/components/CanvasHost';
 import { detectRuntimeCapabilities } from '@/app/utils/runtimeCapabilities';
 import { useAppStore } from '@/store/useAppStore';
 
-const ROADMAP_STAGES = [
-  { id: 'P0', label: '工程初始化', active: true },
-  { id: 'P1', label: '引擎与物理', active: false },
-  { id: 'P2', label: '操作与手感', active: false },
-  { id: 'P3', label: '首关配置', active: false },
-  { id: 'P4', label: '计分与HUD', active: false },
-  { id: 'P5', label: '视觉打磨', active: false },
-] as const;
+export type SessionFactory = (canvas: HTMLCanvasElement) => StarRoamSession;
 
-export function GamePage() {
-  const [overlayVisible, setOverlayVisible] = useState(true);
-  const capabilities = useAppStore((state) => state.capabilities);
-  const canvasSize = useAppStore((state) => state.canvasSize);
+export interface GamePageProps {
+  sessionFactory?: SessionFactory;
+  defaultLevelId?: string;
+  autoStart?: boolean;
+}
+
+interface ReadonlyDiagnosticsWindow extends Window {
+  __STARROAM_READONLY_DIAGNOSTICS__?: () => {
+    mounted: boolean;
+    session: SessionDiagnostics | null;
+    lifecycle: WorldLifecycleCounters;
+  };
+}
+
+const PHASE_LABELS: Record<Phase, string> = {
+  loading: '正在初始化引擎与物理…',
+  ready: '已就绪',
+  playing: '物理模拟运行中',
+  paused: '已暂停',
+  failed: '初始化失败',
+  completed: '已完成',
+  disposed: '引擎已销毁',
+};
+
+function formatElapsedTime(elapsedMs: number): string {
+  const safeMs = Math.max(0, elapsedMs);
+  const totalTenths = Math.floor(safeMs / 100);
+  const tenths = totalTenths % 10;
+  const totalSeconds = Math.floor(totalTenths / 10);
+  const seconds = totalSeconds % 60;
+  const minutes = Math.floor(totalSeconds / 60);
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${tenths}`;
+}
+
+export function GamePage({
+  sessionFactory = createGameSession,
+  defaultLevelId = 'p1-sandbox',
+  autoStart = true,
+}: GamePageProps) {
+  const [canvasMounted, setCanvasMounted] = useState(true);
+  const sessionRef = useRef<StarRoamSession | null>(null);
+
+  const phase = useAppStore((state) => state.phase);
+  const elapsedMs = useAppStore((state) => state.elapsedMs);
+  const errorMessage = useAppStore((state) => state.errorMessage);
+  const landingCount = useAppStore((state) => state.landingCount);
   const reducedMotion = useAppStore((state) => state.reducedMotion);
   const setCapabilities = useAppStore((state) => state.setCapabilities);
   const setReducedMotion = useAppStore((state) => state.setReducedMotion);
+  const applySessionSnapshot = useAppStore((state) => state.applySessionSnapshot);
+  const recordLanding = useAppStore((state) => state.recordLanding);
+  const resetLandingMetrics = useAppStore((state) => state.resetLandingMetrics);
 
   useEffect(() => {
     setCapabilities(detectRuntimeCapabilities());
   }, [setCapabilities]);
 
+  useEffect(() => {
+    const diagWindow = window as ReadonlyDiagnosticsWindow;
+    diagWindow.__STARROAM_READONLY_DIAGNOSTICS__ = () => ({
+      mounted: sessionRef.current !== null,
+      session: sessionRef.current ? sessionRef.current.getDiagnostics() : null,
+      lifecycle: getWorldLifecycleCounters(),
+    });
+    return () => {
+      delete diagWindow.__STARROAM_READONLY_DIAGNOSTICS__;
+    };
+  }, []);
+
+  const handleCanvasReady = useCallback(
+    (canvas: HTMLCanvasElement) => {
+      const session = sessionFactory(canvas);
+      sessionRef.current = session;
+      resetLandingMetrics();
+
+      const unsubscribeSnapshot = session.subscribeSnapshot((snapshot) => {
+        applySessionSnapshot(snapshot);
+      });
+      const unsubscribeLanding = session.events.on('player:land', ({ impact }) => {
+        recordLanding(impact);
+      });
+
+      let cancelled = false;
+      void session.load(defaultLevelId).then(() => {
+        if (!cancelled && autoStart && session.getPhase() === 'ready') {
+          session.start();
+        }
+      });
+
+      return () => {
+        cancelled = true;
+        unsubscribeLanding();
+        session.dispose();
+        unsubscribeSnapshot();
+        if (sessionRef.current === session) {
+          sessionRef.current = null;
+        }
+      };
+    },
+    [
+      applySessionSnapshot,
+      autoStart,
+      defaultLevelId,
+      recordLanding,
+      resetLandingMetrics,
+      sessionFactory,
+    ],
+  );
+
+  const handleTogglePause = () => {
+    const session = sessionRef.current;
+    if (!session) {
+      return;
+    }
+    if (phase === 'playing') {
+      session.pause();
+    } else if (phase === 'paused') {
+      session.resume();
+    } else if (phase === 'ready') {
+      session.start();
+    }
+  };
+
+  const handleRestart = () => {
+    const session = sessionRef.current;
+    if (!session) {
+      return;
+    }
+    resetLandingMetrics();
+    void session.restart();
+  };
+
+  const handleRetry = () => {
+    const session = sessionRef.current;
+    if (!session) {
+      return;
+    }
+    resetLandingMetrics();
+    void session.retry().then(() => {
+      if (autoStart && session.getPhase() === 'ready') {
+        session.start();
+      }
+    });
+  };
+
+  const handleToggleEngineMount = () => {
+    setCanvasMounted((prev) => {
+      const next = !prev;
+      if (!next) {
+        resetLandingMetrics();
+      }
+      return next;
+    });
+  };
+
+  const statusToneClass =
+    phase === 'playing' || phase === 'ready'
+      ? 'sr-status-pill-safe'
+      : phase === 'failed'
+        ? 'sr-status-pill-danger'
+        : 'sr-status-pill-neutral';
+
   return (
     <main
       className="sr-viewport"
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
+      data-phase={canvasMounted ? phase : 'disposed'}
     >
-      <CanvasHost />
+      {canvasMounted ? (
+        <CanvasHost onCanvasReady={handleCanvasReady} />
+      ) : (
+        <div className="sr-canvas-unmounted" data-testid="canvas-unmounted" />
+      )}
 
       <div className="sr-hud-layer">
         <header className="sr-topbar">
@@ -40,10 +195,18 @@ export function GamePage() {
               <span className="sr-brand-name">STARROAM</span>
               <span className="sr-brand-sub">星球漫游 · 星际启航</span>
             </div>
-            <span className="sr-stage-pill">P0 · 基础设施就绪</span>
+            <span className={`sr-stage-pill ${statusToneClass}`} data-testid="session-phase-badge">
+              P1 · {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
+            </span>
           </div>
 
           <div className="sr-topbar-controls">
+            <span className="sr-meta-chip" data-testid="session-timer" title="游戏模拟时钟 (10Hz)">
+              {formatElapsedTime(elapsedMs)}
+            </span>
+            <span className="sr-meta-chip" data-testid="landing-counter" title="着陆碰撞事件计数">
+              着陆 {landingCount}
+            </span>
             <span className="sr-meta-chip" title="视觉风格基准版本">
               Style v{STYLE_VERSION}
             </span>
@@ -55,83 +218,123 @@ export function GamePage() {
             >
               {reducedMotion ? '动态效果：已减弱' : '动态效果：标准'}
             </button>
-            <button
-              type="button"
-              className="sr-toggle-btn"
-              aria-pressed={!overlayVisible}
-              onClick={() => setOverlayVisible((prev) => !prev)}
-            >
-              {overlayVisible ? '隐藏面板' : '显示面板'}
-            </button>
           </div>
         </header>
 
-        {overlayVisible && (
-          <section className="sr-center-card" aria-label="P0 运行状态说明">
+        {canvasMounted && phase === 'loading' && (
+          <section className="sr-center-card sr-compact-card" aria-live="polite">
             <div className="sr-card-eyebrow">
               <span className="sr-status-dot sr-status-dot-safe" aria-hidden="true" />
-              <span>CANVAS HOST ONLINE</span>
+              <span>INITIALIZING BABYLON + HAVOK</span>
             </div>
-
-            <h1 className="sr-card-title">轨道宿主容器已初始化</h1>
+            <h1 className="sr-card-title">正在装载物理与轨道场景</h1>
             <p className="sr-card-desc">
-              当前处于 P0 工程初始化阶段：React 宿主、单 Canvas 生命周期容器、ErrorBoundary、
-              架构依赖门禁与美术资产清单已就绪。Babylon.js 渲染与 Havok 物理引擎将在 P1 阶段接入。
+              正在初始化 WebGL 引擎与 Havok Physics V2 WASM 模块，完成后能量球将在轨道上方释放。
             </p>
-
-            <dl className="sr-status-grid">
-              <div className="sr-status-item">
-                <dt>WebGL2 支持</dt>
-                <dd
-                  className={
-                    capabilities.webgl2 ? 'sr-value-safe' : 'sr-value-warn'
-                  }
-                >
-                  {capabilities.webgl2 ? '✓ 可用' : '⚠ 未检测到上下文'}
-                </dd>
-              </div>
-              <div className="sr-status-item">
-                <dt>WebAssembly</dt>
-                <dd
-                  className={
-                    capabilities.wasm ? 'sr-value-safe' : 'sr-value-danger'
-                  }
-                >
-                  {capabilities.wasm ? '✓ 可用' : '✕ 不支持'}
-                </dd>
-              </div>
-              <div className="sr-status-item">
-                <dt>画布容器尺寸</dt>
-                <dd>
-                  {canvasSize.width > 0 && canvasSize.height > 0
-                    ? `${canvasSize.width} × ${canvasSize.height} px`
-                    : '自适应视口'}
-                </dd>
-              </div>
-              <div className="sr-status-item">
-                <dt>主视觉基准</dt>
-                <dd>星际启航 · Style v{STYLE_VERSION}</dd>
-              </div>
-            </dl>
           </section>
         )}
 
-        <footer className="sr-bottombar" aria-label="阶段进度概览">
-          <ol className="sr-stage-track">
-            {ROADMAP_STAGES.map((stage) => (
-              <li
-                key={stage.id}
-                className={
-                  stage.active
-                    ? 'sr-stage-step sr-stage-step-active'
-                    : 'sr-stage-step'
-                }
+        {canvasMounted && phase === 'failed' && (
+          <section
+            className="sr-error-card sr-center-overlay-error"
+            role="alert"
+            aria-live="assertive"
+            data-testid="engine-error-panel"
+          >
+            <div className="sr-error-badge">
+              <svg
+                className="sr-icon-danger"
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               >
-                <span className="sr-stage-id">{stage.id}</span>
-                <span className="sr-stage-label">{stage.label}</span>
-              </li>
-            ))}
-          </ol>
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
+              <span>物理 / 渲染初始化失败 · 未降级</span>
+            </div>
+            <h1 className="sr-error-title">无法启动 3D 物理引擎</h1>
+            <p className="sr-error-message">
+              StarRoam 需要 WebGL2 与 Havok WASM 物理运行时才能正常游玩，系统不会静默降级为无物理模式。
+            </p>
+            <pre className="sr-error-detail" data-testid="engine-error-message">
+              {errorMessage ?? '未知初始化错误'}
+            </pre>
+            <div className="sr-error-actions">
+              <button
+                type="button"
+                className="sr-btn sr-btn-primary"
+                onClick={handleRetry}
+              >
+                重试初始化
+              </button>
+              <button
+                type="button"
+                className="sr-btn sr-btn-secondary"
+                onClick={handleToggleEngineMount}
+              >
+                退出画布
+              </button>
+            </div>
+          </section>
+        )}
+
+        {!canvasMounted && (
+          <section className="sr-center-card sr-compact-card" data-testid="engine-exited-panel">
+            <div className="sr-card-eyebrow">
+              <span className="sr-status-dot sr-status-dot-neutral" aria-hidden="true" />
+              <span>SESSION DISPOSED</span>
+            </div>
+            <h1 className="sr-card-title">引擎会话已完整销毁</h1>
+            <p className="sr-card-desc">
+              Canvas 宿主、渲染循环、物理刚体及 DOM 事件监听器已全部释放。点击下方按钮重新进入 3D 轨道场景。
+            </p>
+            <div className="sr-error-actions">
+              <button
+                type="button"
+                className="sr-btn sr-btn-primary"
+                onClick={handleToggleEngineMount}
+              >
+                进入轨道场景
+              </button>
+            </div>
+          </section>
+        )}
+
+        <footer className="sr-bottombar" aria-label="P1 生命周期控制栏">
+          <div className="sr-control-bar">
+            <button
+              type="button"
+              className="sr-btn sr-btn-primary sr-btn-sm"
+              disabled={!canvasMounted || (phase !== 'playing' && phase !== 'paused' && phase !== 'ready')}
+              onClick={handleTogglePause}
+            >
+              {phase === 'playing' ? '暂停' : phase === 'paused' ? '继续' : '开始'}
+            </button>
+            <button
+              type="button"
+              className="sr-btn sr-btn-secondary sr-btn-sm"
+              disabled={!canvasMounted || phase === 'loading' || phase === 'disposed'}
+              onClick={handleRestart}
+            >
+              重新下落
+            </button>
+            <button
+              type="button"
+              className="sr-btn sr-btn-secondary sr-btn-sm"
+              data-testid="toggle-engine-mount-btn"
+              onClick={handleToggleEngineMount}
+            >
+              {canvasMounted ? '退出引擎' : '进入引擎'}
+            </button>
+          </div>
         </footer>
       </div>
     </main>

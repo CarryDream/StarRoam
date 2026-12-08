@@ -10,6 +10,7 @@ export interface GameEvents {
   'level:completed': { timeMs: number; coins: number; deaths: number; score: number };
   'record:broken': { previous: number; current: number };
   'session:phase-changed': { previous: Phase; current: Phase; error?: string };
+  'session:error': { message: string; recoverable: boolean };
 }
 
 export type GameEventKey = keyof GameEvents;

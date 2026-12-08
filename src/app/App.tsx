@@ -1,10 +1,10 @@
 import { ErrorBoundary } from '@/app/components/ErrorBoundary';
-import { GamePage } from '@/app/pages/GamePage';
+import { GamePage, type GamePageProps } from '@/app/pages/GamePage';
 
-export function App() {
+export function App(props: GamePageProps = {}) {
   return (
     <ErrorBoundary>
-      <GamePage />
+      <GamePage {...props} />
     </ErrorBoundary>
   );
 }

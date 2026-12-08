@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Locale, Phase, QualityPreset } from '@/game/contracts';
+import type { GameSessionSnapshot, Locale, Phase, QualityPreset } from '@/game/contracts';
 
 export interface RuntimeCapabilities {
   webgl2: boolean;
@@ -13,11 +13,19 @@ export interface CanvasSize {
 
 interface AppState {
   phase: Phase;
+  levelId: string | null;
+  elapsedMs: number;
+  errorMessage: string | null;
+  landingCount: number;
+  lastLandingImpact: number;
   locale: Locale;
   qualityPreset: QualityPreset;
   reducedMotion: boolean;
   capabilities: RuntimeCapabilities;
   canvasSize: CanvasSize;
+  applySessionSnapshot: (snapshot: GameSessionSnapshot) => void;
+  recordLanding: (impact: number) => void;
+  resetLandingMetrics: () => void;
   setPhase: (phase: Phase) => void;
   setLocale: (locale: Locale) => void;
   setQualityPreset: (preset: QualityPreset) => void;
@@ -34,7 +42,12 @@ function detectInitialReducedMotion(): boolean {
 }
 
 export const useAppStore = create<AppState>((set) => ({
-  phase: 'ready',
+  phase: 'loading',
+  levelId: null,
+  elapsedMs: 0,
+  errorMessage: null,
+  landingCount: 0,
+  lastLandingImpact: 0,
   locale: 'zh-CN',
   qualityPreset: 'medium',
   reducedMotion: detectInitialReducedMotion(),
@@ -46,6 +59,29 @@ export const useAppStore = create<AppState>((set) => ({
     width: 0,
     height: 0,
   },
+  applySessionSnapshot: (snapshot) =>
+    set((state) => {
+      if (
+        state.phase === snapshot.phase &&
+        state.levelId === snapshot.levelId &&
+        state.elapsedMs === snapshot.elapsedMs &&
+        state.errorMessage === snapshot.errorMessage
+      ) {
+        return state;
+      }
+      return {
+        phase: snapshot.phase,
+        levelId: snapshot.levelId,
+        elapsedMs: snapshot.elapsedMs,
+        errorMessage: snapshot.errorMessage,
+      };
+    }),
+  recordLanding: (impact) =>
+    set((state) => ({
+      landingCount: state.landingCount + 1,
+      lastLandingImpact: impact,
+    })),
+  resetLandingMetrics: () => set({ landingCount: 0, lastLandingImpact: 0 }),
   setPhase: (phase) => set({ phase }),
   setLocale: (locale) => set({ locale }),
   setQualityPreset: (qualityPreset) => set({ qualityPreset }),

@@ -2,7 +2,7 @@
 
 浏览器端第三人称 3D 太空滚球闯关游戏。玩家控制能量球在悬浮模块化轨道上收集金币、避开机关、跨越平台并抵达传送门。
 
-> 当前进度：**P0 工程初始化**（已完成基础工程、契约定义、资产清单、单 Canvas 宿主与错误边界；3D 引擎与物理循环将于 P1 接入）。详见 [docs/PROGRESS.md](docs/PROGRESS.md)。
+> 当前进度：**P1 引擎与生命周期**（已接入 Babylon.js 9 + Havok Physics V2、固定 60Hz 时钟、GameSession 状态机、类型化 EventBus、暂停/重置/销毁与失败重试恢复，并通过单元测试与真实浏览器 E2E 验收；操作手感与移动跳跃控制将于 P2 接入）。详见 [docs/PROGRESS.md](docs/PROGRESS.md)。
 
 ## 核心规范与设计入口
 
@@ -68,6 +68,6 @@ npm run test
 # 生产构建
 npm run build
 
-# 运行 Playwright 端到端测试（涉及浏览器阶段后启用）
+# 运行 Playwright 端到端测试（真实 Chromium WebGL2 + Havok WASM 验收）
 npm run test:e2e
 ```

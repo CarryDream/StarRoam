@@ -1,0 +1,246 @@
+import type {
+  GameSessionSnapshot,
+  Phase,
+  SessionDiagnostics,
+  StarRoamSession,
+  WorldAdapter,
+} from '@/game/contracts';
+import { GameClock, type GameClockOptions } from './Clock';
+import { EventBus } from './EventBus';
+import { GameEngine } from './GameEngine';
+import { getWorldLifecycleCounters } from './runtimeRegistry';
+
+const VALID_TRANSITIONS: Record<Phase, ReadonlySet<Phase>> = {
+  loading: new Set<Phase>(['ready', 'failed', 'disposed']),
+  ready: new Set<Phase>(['playing', 'loading', 'disposed']),
+  playing: new Set<Phase>(['paused', 'failed', 'completed', 'loading', 'disposed']),
+  paused: new Set<Phase>(['playing', 'loading', 'disposed']),
+  failed: new Set<Phase>(['loading', 'disposed']),
+  completed: new Set<Phase>(['loading', 'disposed']),
+  disposed: new Set<Phase>([]),
+};
+
+const SNAPSHOT_THROTTLE_MS = 100;
+
+export interface GameSessionOptions {
+  world: WorldAdapter;
+  clockOptions?: GameClockOptions;
+  snapshotThrottleMs?: number;
+}
+
+export class GameSessionImpl implements StarRoamSession {
+  public readonly events: EventBus;
+
+  private readonly clock: GameClock;
+  private readonly engine: GameEngine;
+  private readonly snapshotThrottleMs: number;
+  private readonly snapshotListeners = new Set<(snapshot: GameSessionSnapshot) => void>();
+
+  private phase: Phase = 'loading';
+  private levelId: string | null = null;
+  private errorMessage: string | null = null;
+  private loadGeneration = 0;
+  private lastSnapshotEmitElapsedMs = -SNAPSHOT_THROTTLE_MS;
+
+  public constructor(options: GameSessionOptions) {
+    this.events = new EventBus();
+    this.clock = new GameClock(options.clockOptions);
+    this.snapshotThrottleMs = options.snapshotThrottleMs ?? SNAPSHOT_THROTTLE_MS;
+    this.engine = new GameEngine(options.world, this.clock, this.events, {
+      isSimulationActive: () => this.phase === 'playing',
+      onTick: (elapsedMs) => {
+        if (elapsedMs - this.lastSnapshotEmitElapsedMs >= this.snapshotThrottleMs) {
+          this.lastSnapshotEmitElapsedMs = elapsedMs;
+          this.notifySnapshot();
+        }
+      },
+    });
+  }
+
+  public getPhase(): Phase {
+    return this.phase;
+  }
+
+  public getSnapshot(): GameSessionSnapshot {
+    return {
+      phase: this.phase,
+      levelId: this.levelId,
+      elapsedMs: Math.round(this.clock.getElapsedMs()),
+      errorMessage: this.errorMessage,
+    };
+  }
+
+  public subscribeSnapshot(listener: (snapshot: GameSessionSnapshot) => void): () => void {
+    if (this.phase === 'disposed') {
+      return () => {};
+    }
+    this.snapshotListeners.add(listener);
+    listener(this.getSnapshot());
+    return () => {
+      this.snapshotListeners.delete(listener);
+    };
+  }
+
+  public async load(levelId: string): Promise<void> {
+    if (this.phase === 'disposed') {
+      return;
+    }
+
+    const generation = ++this.loadGeneration;
+    this.levelId = levelId;
+    this.errorMessage = null;
+    this.clock.pause();
+    this.clock.reset();
+    this.lastSnapshotEmitElapsedMs = -this.snapshotThrottleMs;
+
+    if (this.phase !== 'loading') {
+      this.transitionTo('loading');
+    } else {
+      this.notifySnapshot();
+    }
+
+    try {
+      await this.engine.initializeAndLoad(levelId);
+    } catch (err) {
+      if (this.isDisposed() || generation !== this.loadGeneration) {
+        return;
+      }
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : '3D 渲染或 Havok 物理初始化失败，请检查 WebGL2/WASM 支持后重试。';
+      this.errorMessage = message;
+      this.transitionTo('failed', message);
+      this.events.emit('session:error', { message, recoverable: true });
+      return;
+    }
+
+    if (this.isDisposed() || generation !== this.loadGeneration) {
+      return;
+    }
+
+    this.transitionTo('ready');
+  }
+
+  public start(): void {
+    if (this.phase !== 'ready') {
+      return;
+    }
+    this.clock.resume();
+    this.transitionTo('playing');
+  }
+
+  public pause(): void {
+    if (this.phase !== 'playing') {
+      return;
+    }
+    this.clock.pause();
+    this.transitionTo('paused');
+  }
+
+  public resume(): void {
+    if (this.phase !== 'paused') {
+      return;
+    }
+    this.clock.resume();
+    this.transitionTo('playing');
+  }
+
+  public async restart(): Promise<void> {
+    if (this.phase === 'disposed') {
+      return;
+    }
+    if (!this.levelId) {
+      return;
+    }
+
+    if (!this.engine.isInitialized() || this.phase === 'failed') {
+      await this.load(this.levelId);
+      if (this.phase === 'ready') {
+        this.start();
+      }
+      return;
+    }
+
+    this.clock.pause();
+    this.engine.resetLevelEntities();
+    this.lastSnapshotEmitElapsedMs = -this.snapshotThrottleMs;
+    this.errorMessage = null;
+
+    if (this.phase !== 'ready') {
+      if (this.phase === 'playing' || this.phase === 'paused' || this.phase === 'completed') {
+        this.transitionTo('loading');
+        this.transitionTo('ready');
+      }
+    }
+    this.start();
+  }
+
+  public async retry(): Promise<void> {
+    if (this.phase === 'disposed') {
+      return;
+    }
+    const targetLevel = this.levelId ?? 'p1-sandbox';
+    await this.load(targetLevel);
+  }
+
+  public dispose(): void {
+    if (this.phase === 'disposed') {
+      return;
+    }
+
+    this.loadGeneration += 1;
+    const previous = this.phase;
+    this.phase = 'disposed';
+    this.clock.pause();
+    this.engine.dispose();
+
+    this.events.emit('session:phase-changed', {
+      previous,
+      current: 'disposed',
+    });
+    this.notifySnapshot();
+    this.snapshotListeners.clear();
+    this.events.clear();
+  }
+
+  public getDiagnostics(): SessionDiagnostics {
+    return {
+      phase: this.phase,
+      stepCount: this.clock.getStepCount(),
+      elapsedMs: Math.round(this.clock.getElapsedMs()),
+      eventListenerCount: this.events.getListenerCount(),
+      domListenerCount: this.engine.getDomListenerCount(),
+      ball: this.engine.getBallTelemetry(),
+      lifecycle: getWorldLifecycleCounters(),
+    };
+  }
+
+  private isDisposed(): boolean {
+    return this.phase === 'disposed';
+  }
+
+  private transitionTo(next: Phase, error?: string): void {
+    const previous = this.phase;
+    if (previous === next) {
+      return;
+    }
+    if (!VALID_TRANSITIONS[previous].has(next)) {
+      throw new Error(`Invalid GameSession phase transition: ${previous} -> ${next}`);
+    }
+    this.phase = next;
+    this.events.emit('session:phase-changed', {
+      previous,
+      current: next,
+      ...(error ? { error } : {}),
+    });
+    this.notifySnapshot();
+  }
+
+  private notifySnapshot(): void {
+    const snapshot = this.getSnapshot();
+    for (const listener of Array.from(this.snapshotListeners)) {
+      listener(snapshot);
+    }
+  }
+}
