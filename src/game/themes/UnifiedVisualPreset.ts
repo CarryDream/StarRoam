@@ -14,6 +14,7 @@ import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
@@ -37,6 +38,24 @@ export interface UnifiedThemePreset {
   lockedSemantics: typeof SEMANTIC_LOCKED_COLORS;
 }
 
+export interface LevelAtmospherePreset {
+  readonly levelId: string;
+  readonly skyClearHex: string;
+  readonly fogColorHex: string;
+  readonly fogDensity: number;
+  readonly skyNebulaLift: readonly [number, number, number];
+  readonly skyYawOffset: number;
+  readonly hemiDiffuseHex: string;
+  readonly hemiGroundHex: string;
+  readonly hemiIntensity: number;
+  readonly rimDiffuseHex: string;
+  readonly rimIntensity: number;
+  readonly vistaRimDiffuseHex: string;
+  readonly vistaRimIntensity: number;
+  readonly planetFresnelHex: string;
+  readonly coronaAlpha: number;
+}
+
 export interface UnifiedEnvironmentHandle {
   readonly theme: UnifiedThemePreset;
   readonly glowLayer: GlowLayer;
@@ -44,6 +63,8 @@ export interface UnifiedEnvironmentHandle {
   readonly skyboxMesh: Mesh;
   readonly lights: Light[];
   setReducedMotion: (reduced: boolean) => void;
+  update: (elapsedSec: number, reducedMotion?: boolean) => void;
+  applyLevelAtmosphere: (levelId: string) => void;
   dispose: () => void;
 }
 
@@ -68,6 +89,108 @@ const DEFAULT_ORBIT_THEME: UnifiedThemePreset = {
   },
   lockedSemantics: SEMANTIC_LOCKED_COLORS,
 };
+
+const DEFAULT_LEVEL_ATMOSPHERE: LevelAtmospherePreset = {
+  levelId: 'orbit-01',
+  skyClearHex: '#080D20',
+  fogColorHex: '#080D20',
+  fogDensity: 0.0042,
+  skyNebulaLift: [0, 0, 0],
+  skyYawOffset: 0,
+  hemiDiffuseHex: '#D4EAFF',
+  hemiGroundHex: '#2E2B5C',
+  hemiIntensity: 0.92,
+  rimDiffuseHex: '#B595FF',
+  rimIntensity: 0.78,
+  vistaRimDiffuseHex: '#8A6BFF',
+  vistaRimIntensity: 0.28,
+  planetFresnelHex: '#368CE8',
+  coronaAlpha: 0.72,
+};
+
+/**
+ * 5 关渐进宇宙氛围预设（严格限定在审定蓝-紫-青霓虹科幻色谱内，绝不破坏赛道可读性或三大锁定语义色）：
+ * - orbit-01 星际起点：基准深空蓝宝石
+ * - orbit-02 悬空之路：高空电青地平线，拉清晰度凸显斜坡与双分支
+ * - orbit-03 旋转危机：深靛星云紫张力，凸显猩红激光与旋转扫杆
+ * - orbit-04 极限跳跃：高空钴蓝星域，略降雾度保障远距移动台落点可读
+ * - orbit-05 星际穿越：星穹紫青虫洞共鸣，强化终章星门跃迁史诗感
+ */
+export const LEVEL_ATMOSPHERE_PRESETS: Readonly<Record<string, LevelAtmospherePreset>> = {
+  'orbit-01': DEFAULT_LEVEL_ATMOSPHERE,
+  'orbit-02': {
+    levelId: 'orbit-02',
+    skyClearHex: '#071026',
+    fogColorHex: '#0A1630',
+    fogDensity: 0.0038,
+    skyNebulaLift: [0, 0.012, 0.024],
+    skyYawOffset: 0.38,
+    hemiDiffuseHex: '#D6F3FF',
+    hemiGroundHex: '#24335E',
+    hemiIntensity: 0.95,
+    rimDiffuseHex: '#6BD8FF',
+    rimIntensity: 0.82,
+    vistaRimDiffuseHex: '#4AC4FF',
+    vistaRimIntensity: 0.32,
+    planetFresnelHex: '#39DFFF',
+    coronaAlpha: 0.76,
+  },
+  'orbit-03': {
+    levelId: 'orbit-03',
+    skyClearHex: '#0B0A24',
+    fogColorHex: '#110E2E',
+    fogDensity: 0.0045,
+    skyNebulaLift: [0.018, 0.004, 0.032],
+    skyYawOffset: 0.95,
+    hemiDiffuseHex: '#D2E4FF',
+    hemiGroundHex: '#33255E',
+    hemiIntensity: 0.9,
+    rimDiffuseHex: '#9E78FF',
+    rimIntensity: 0.86,
+    vistaRimDiffuseHex: '#9165FF',
+    vistaRimIntensity: 0.34,
+    planetFresnelHex: '#7C6BFF',
+    coronaAlpha: 0.78,
+  },
+  'orbit-04': {
+    levelId: 'orbit-04',
+    skyClearHex: '#060E24',
+    fogColorHex: '#08142C',
+    fogDensity: 0.0036,
+    skyNebulaLift: [0.004, 0.016, 0.028],
+    skyYawOffset: 1.62,
+    hemiDiffuseHex: '#CEF0FF',
+    hemiGroundHex: '#1E3158',
+    hemiIntensity: 0.94,
+    rimDiffuseHex: '#52D1FF',
+    rimIntensity: 0.84,
+    vistaRimDiffuseHex: '#3EB8FF',
+    vistaRimIntensity: 0.33,
+    planetFresnelHex: '#38B6FF',
+    coronaAlpha: 0.74,
+  },
+  'orbit-05': {
+    levelId: 'orbit-05',
+    skyClearHex: '#0D0A28',
+    fogColorHex: '#131034',
+    fogDensity: 0.0044,
+    skyNebulaLift: [0.022, 0.008, 0.038],
+    skyYawOffset: 2.28,
+    hemiDiffuseHex: '#DCE8FF',
+    hemiGroundHex: '#382866',
+    hemiIntensity: 0.94,
+    rimDiffuseHex: '#B07DFF',
+    rimIntensity: 0.9,
+    vistaRimDiffuseHex: '#A46EFF',
+    vistaRimIntensity: 0.38,
+    planetFresnelHex: '#6E8CFF',
+    coronaAlpha: 0.82,
+  },
+};
+
+export function resolveLevelAtmospherePreset(levelId: string): LevelAtmospherePreset {
+  return LEVEL_ATMOSPHERE_PRESETS[levelId] ?? DEFAULT_LEVEL_ATMOSPHERE;
+}
 
 export function resolveUnifiedThemePreset(themeId = 'orbit'): UnifiedThemePreset {
   if (themeId !== 'orbit') {
@@ -358,12 +481,46 @@ function createUnifiedSpaceSkybox(
  * - 1024x1024 多带冰尘星环（C/B/卡西尼暗缝/A/恩克缝/F环 + 真实行星本影暗区 + 冰晶微闪）
  * - 右上受光冰蓝陨坑伴星 + 5 颗远景逆光深空陨石带剪影，全面拉升宇宙景深与高级感
  */
-function createCosmicVistaPlanets(scene: Scene): {
+interface CosmicVistaAsteroidRef {
+  mesh: Mesh;
+  baseRot: readonly [number, number, number];
+  basePos: readonly [number, number, number];
+  speed: number;
+}
+
+interface CosmicVistaBundle {
   meshes: Mesh[];
   litMeshes: Mesh[];
   materials: StandardMaterial[];
   textures: DynamicTexture[];
-} {
+  planet: Mesh;
+  planetMat: StandardMaterial;
+  ring: Mesh;
+  ringMat: StandardMaterial;
+  coronaMat: StandardMaterial;
+  moon: Mesh;
+  moonCorona: Mesh;
+  asteroids: CosmicVistaAsteroidRef[];
+  meteor: Mesh;
+  meteorMat: StandardMaterial;
+}
+
+const PLANET_BASE_ROT: readonly [number, number, number] = [0.22, 0.48, -0.28];
+const RING_BASE_ROT: readonly [number, number, number] = [Math.PI * 0.375, 0.14, -0.28];
+const RING_BASE_ALPHA = 0.9;
+const MOON_BASE_POS: readonly [number, number, number] = [66, -10, 144];
+const SKY_BASE_YAW = Math.PI * 0.55;
+
+const METEOR_TRACKS: ReadonlyArray<{
+  start: readonly [number, number, number];
+  end: readonly [number, number, number];
+}> = [
+  { start: [-52, 54, 152], end: [28, 26, 152] },
+  { start: [62, 58, 154], end: [-16, 30, 154] },
+  { start: [-18, 64, 156], end: [68, 36, 156] },
+];
+
+function createCosmicVistaPlanets(scene: Scene): CosmicVistaBundle {
   // 1. 英雄星环气态巨行星等距柱状云带贴图（1024x512，深蓝宝石-紫罗兰-银青流云 + 细腻风暴涡旋）
   const pw = 1024;
   const ph = 512;
@@ -683,7 +840,9 @@ function createCosmicVistaPlanets(scene: Scene): {
   ];
 
   const asteroidMeshes: Mesh[] = [];
-  for (const [name, pos, rad, rot] of asteroidSpecs) {
+  const asteroidRefs: CosmicVistaAsteroidRef[] = [];
+  for (let i = 0; i < asteroidSpecs.length; i += 1) {
+    const [name, pos, rad, rot] = asteroidSpecs[i]!;
     const ast = CreateIcoSphere(
       name,
       { radiusX: rad[0], radiusY: rad[1], radiusZ: rad[2], flat: true, subdivisions: 1 },
@@ -696,13 +855,71 @@ function createCosmicVistaPlanets(scene: Scene): {
     ast.isPickable = false;
     ast.applyFog = false;
     asteroidMeshes.push(ast);
+    asteroidRefs.push({
+      mesh: ast,
+      baseRot: [rot[0], rot[1], rot[2]],
+      basePos: [pos[0], pos[1], pos[2]],
+      speed: 0.032 + i * 0.009,
+    });
   }
 
+  // 6. 远空偶发克制深空流星拖迹（仅在高空划过，绝不抢戏或干扰赛道视觉）
+  const meteorTex = new DynamicTexture('sr-vista-meteor-tex', { width: 128, height: 16 }, scene, false);
+  const mtrCtx = meteorTex.getContext();
+  mtrCtx.clearRect(0, 0, 128, 16);
+  const mtrGrad = mtrCtx.createLinearGradient(0, 8, 128, 8);
+  mtrGrad.addColorStop(0.0, 'rgba(145, 101, 255, 0.0)');
+  mtrGrad.addColorStop(0.45, 'rgba(122, 138, 255, 0.16)');
+  mtrGrad.addColorStop(0.82, 'rgba(92, 224, 255, 0.56)');
+  mtrGrad.addColorStop(0.96, 'rgba(225, 250, 255, 0.94)');
+  mtrGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  mtrCtx.fillStyle = mtrGrad;
+  mtrCtx.fillRect(0, 5, 128, 6);
+  // 细亮芯线增强远空星光锐利度
+  const coreGrad = mtrCtx.createLinearGradient(42, 8, 126, 8);
+  coreGrad.addColorStop(0.0, 'rgba(200, 245, 255, 0.0)');
+  coreGrad.addColorStop(0.75, 'rgba(225, 250, 255, 0.65)');
+  coreGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.98)');
+  mtrCtx.fillStyle = coreGrad;
+  mtrCtx.fillRect(42, 7, 84, 2);
+  meteorTex.hasAlpha = true;
+  meteorTex.update(false);
+
+  const meteorMat = new StandardMaterial('sr-vista-meteor-mat', scene);
+  meteorMat.disableLighting = true;
+  meteorMat.diffuseColor = Color3.Black();
+  meteorMat.specularColor = Color3.Black();
+  meteorMat.emissiveColor = Color3.Black();
+  meteorMat.emissiveTexture = meteorTex;
+  meteorMat.opacityTexture = meteorTex;
+  meteorMat.alpha = 0;
+  meteorMat.alphaMode = Constants.ALPHA_ADD;
+  meteorMat.backFaceCulling = false;
+  meteorMat.disableDepthWrite = true;
+  meteorMat.fogEnabled = false;
+
+  const meteor = CreatePlane('sr-vista-meteor-streak', { width: 12.5, height: 0.34 }, scene);
+  meteor.material = meteorMat;
+  meteor.infiniteDistance = true;
+  meteor.isPickable = false;
+  meteor.applyFog = false;
+  meteor.setEnabled(false);
+
   return {
-    meshes: [planet, corona, ring, moon, moonCorona, ...asteroidMeshes],
+    meshes: [planet, corona, ring, moon, moonCorona, ...asteroidMeshes, meteor],
     litMeshes: [planet, moon, ...asteroidMeshes],
-    materials: [planetMat, coronaMat, ringMat, moonMat, asteroidMat],
-    textures: [pTex, coronaTex, rTex, mTex],
+    materials: [planetMat, coronaMat, ringMat, moonMat, asteroidMat, meteorMat],
+    textures: [pTex, coronaTex, rTex, mTex, meteorTex],
+    planet,
+    planetMat,
+    ring,
+    ringMat,
+    coronaMat,
+    moon,
+    moonCorona,
+    asteroids: asteroidRefs,
+    meteor,
+    meteorMat,
   };
 }
 
@@ -780,11 +997,184 @@ export function applyUnifiedSceneEnvironment(
 
   const lights: Light[] = [hemiLight, keyLight, rimLight, vistaSunLight, vistaRimLight];
 
+  let reducedMotionEnabled = false;
+  let baseCoronaAlpha = DEFAULT_LEVEL_ATMOSPHERE.coronaAlpha;
+  let disposed = false;
+
+  const applyLevelAtmosphere = (levelId: string) => {
+    if (disposed) {
+      return;
+    }
+    const preset = resolveLevelAtmospherePreset(levelId);
+    scene.clearColor = Color4.FromHexString(`${preset.skyClearHex}FF`);
+    scene.fogColor = Color3.FromHexString(preset.fogColorHex);
+    scene.fogDensity = preset.fogDensity;
+
+    // 极微弱星云色温微抬（<= 0.04），在不洗白深空星幕的前提下赋予每关可辨识的宇宙纵深层次
+    sky.material.emissiveColor.set(
+      preset.skyNebulaLift[0],
+      preset.skyNebulaLift[1],
+      preset.skyNebulaLift[2],
+    );
+    if (!sky.mesh.isDisposed()) {
+      sky.mesh.rotation.y = SKY_BASE_YAW + preset.skyYawOffset;
+    }
+
+    hemiLight.diffuse = Color3.FromHexString(preset.hemiDiffuseHex);
+    hemiLight.groundColor = Color3.FromHexString(preset.hemiGroundHex);
+    hemiLight.intensity = preset.hemiIntensity;
+
+    rimLight.diffuse = Color3.FromHexString(preset.rimDiffuseHex);
+    rimLight.intensity = preset.rimIntensity;
+
+    vistaRimLight.diffuse = Color3.FromHexString(preset.vistaRimDiffuseHex);
+    vistaRimLight.intensity = preset.vistaRimIntensity;
+
+    if (vista.planetMat.emissiveFresnelParameters) {
+      vista.planetMat.emissiveFresnelParameters.leftColor = Color3.FromHexString(
+        preset.planetFresnelHex,
+      );
+    }
+    baseCoronaAlpha = preset.coronaAlpha;
+    vista.coronaMat.alpha = baseCoronaAlpha;
+  };
+
+  const update = (elapsedSec: number, reducedMotion?: boolean) => {
+    if (disposed) {
+      return;
+    }
+    const isReduced = reducedMotion ?? reducedMotionEnabled;
+    const t = Math.max(0, elapsedSec);
+
+    if (isReduced) {
+      if (!vista.planet.isDisposed()) {
+        vista.planet.rotation.set(PLANET_BASE_ROT[0], PLANET_BASE_ROT[1], PLANET_BASE_ROT[2]);
+      }
+      if (!vista.ring.isDisposed()) {
+        vista.ring.rotation.set(RING_BASE_ROT[0], RING_BASE_ROT[1], RING_BASE_ROT[2]);
+      }
+      vista.ringMat.alpha = RING_BASE_ALPHA;
+      vista.coronaMat.alpha = baseCoronaAlpha;
+      if (!vista.moon.isDisposed()) {
+        vista.moon.position.set(MOON_BASE_POS[0], MOON_BASE_POS[1], MOON_BASE_POS[2]);
+        vista.moon.rotation.y = 0;
+      }
+      if (!vista.moonCorona.isDisposed()) {
+        vista.moonCorona.position.set(
+          MOON_BASE_POS[0] * 1.09,
+          MOON_BASE_POS[1] * 1.09,
+          MOON_BASE_POS[2] * 1.09,
+        );
+      }
+      for (const ast of vista.asteroids) {
+        if (!ast.mesh.isDisposed()) {
+          ast.mesh.position.set(ast.basePos[0], ast.basePos[1], ast.basePos[2]);
+          ast.mesh.rotation.set(ast.baseRot[0], ast.baseRot[1], ast.baseRot[2]);
+        }
+      }
+      if (!vista.meteor.isDisposed()) {
+        vista.meteor.setEnabled(false);
+        vista.meteorMat.alpha = 0;
+      }
+      return;
+    }
+
+    // 1. 巨行星极缓自转
+    if (!vista.planet.isDisposed()) {
+      vista.planet.rotation.set(
+        PLANET_BASE_ROT[0],
+        PLANET_BASE_ROT[1] + t * 0.012,
+        PLANET_BASE_ROT[2],
+      );
+    }
+
+    // 2. 星环微幅倾角摇曳 + 冰尘光晕呼吸微闪
+    if (!vista.ring.isDisposed()) {
+      vista.ring.rotation.set(
+        RING_BASE_ROT[0] + Math.sin(t * 0.24) * 0.018,
+        RING_BASE_ROT[1],
+        RING_BASE_ROT[2] + Math.cos(t * 0.19) * 0.014,
+      );
+    }
+    vista.ringMat.alpha = RING_BASE_ALPHA + Math.sin(t * 0.85) * 0.045;
+    vista.coronaMat.alpha = baseCoronaAlpha + Math.sin(t * 0.55) * 0.04;
+
+    // 3. 伴星缓慢公转漂移 + 缓转，背面大气光晕同步跟随
+    const moonDriftX = Math.sin(t * 0.09) * 1.6;
+    const moonDriftY = Math.cos(t * 0.075) * 1.1;
+    const mx = MOON_BASE_POS[0] + moonDriftX;
+    const my = MOON_BASE_POS[1] + moonDriftY;
+    const mz = MOON_BASE_POS[2];
+    if (!vista.moon.isDisposed()) {
+      vista.moon.position.set(mx, my, mz);
+      vista.moon.rotation.y = t * 0.022;
+    }
+    if (!vista.moonCorona.isDisposed()) {
+      vista.moonCorona.position.set(mx * 1.09, my * 1.09, mz * 1.09);
+    }
+
+    // 4. 远景小行星带极缓翻滚漂浮
+    for (let i = 0; i < vista.asteroids.length; i += 1) {
+      const ast = vista.asteroids[i]!;
+      if (ast.mesh.isDisposed()) {
+        continue;
+      }
+      ast.mesh.rotation.set(
+        ast.baseRot[0] + t * ast.speed * 0.45,
+        ast.baseRot[1] + t * ast.speed,
+        ast.baseRot[2],
+      );
+      ast.mesh.position.set(
+        ast.basePos[0],
+        ast.basePos[1] + Math.sin(t * 0.22 + i * 1.3) * 0.45,
+        ast.basePos[2],
+      );
+    }
+
+    // 5. 深空偶发流星拖迹（每 13.5 秒在高空柔和掠过 1.15 秒）
+    if (!vista.meteor.isDisposed()) {
+      const meteorPeriod = 13.5;
+      const meteorStart = 3.2;
+      const meteorDuration = 1.15;
+      const phase = t % meteorPeriod;
+      if (phase >= meteorStart && phase <= meteorStart + meteorDuration) {
+        const u = (phase - meteorStart) / meteorDuration;
+        const cycleIdx = Math.floor(t / meteorPeriod);
+        const track = METEOR_TRACKS[cycleIdx % METEOR_TRACKS.length]!;
+        const dx = track.end[0] - track.start[0];
+        const dy = track.end[1] - track.start[1];
+        const eased = 1 - (1 - u) * (1 - u);
+        vista.meteor.position.set(
+          track.start[0] + dx * eased,
+          track.start[1] + dy * eased,
+          track.start[2],
+        );
+        vista.meteor.rotation.set(0, 0, Math.atan2(dy, dx));
+        const envelope = Math.sin(u * Math.PI);
+        vista.meteor.scaling.set(0.65 + envelope * 0.55, 1, 1);
+        vista.meteorMat.alpha = envelope * 0.62;
+        vista.meteor.setEnabled(true);
+      } else {
+        vista.meteor.setEnabled(false);
+        vista.meteorMat.alpha = 0;
+      }
+    }
+  };
+
   const setReducedMotion = (reduced: boolean) => {
+    reducedMotionEnabled = reduced;
     glowLayer.intensity = reduced ? 0.2 : 0.45;
+    if (reduced && !disposed && !vista.meteor.isDisposed()) {
+      vista.meteor.setEnabled(false);
+      vista.meteorMat.alpha = 0;
+    }
   };
 
   const dispose = () => {
+    if (disposed) {
+      return;
+    }
+    disposed = true;
     glowLayer.dispose();
     for (const vistaMesh of vista.meshes) {
       if (!vistaMesh.isDisposed()) {
@@ -816,6 +1206,8 @@ export function applyUnifiedSceneEnvironment(
     skyboxMesh: sky.mesh,
     lights,
     setReducedMotion,
+    update,
+    applyLevelAtmosphere,
     dispose,
   };
 }

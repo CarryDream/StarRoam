@@ -190,7 +190,12 @@ test.describe('P3 Config-Driven Level orbit-01 Full Gameplay Loop', () => {
     await expect
       .poll(async () => (await readDiagnostics(page)).session?.phase, { timeout: 6_000 })
       .toBe('completed');
-    await expect(page.getByTestId('level-complete-panel')).toBeVisible();
+    // 确认球体真正抵达星门门洞平面（z ≈ 73.35..74.65）才触发过关，且动效播放期间结算卡片不会提前弹出
+    const justCompleted = await readDiagnostics(page);
+    expect(justCompleted.session!.ball.position[2]).toBeGreaterThanOrEqual(73.2);
+    await expect(page.getByTestId('level-complete-panel')).toBeHidden();
+    // 等待球体吸入星门跃迁与星爆庆祝动效播完后再弹出过关结算卡片
+    await expect(page.getByTestId('level-complete-panel')).toBeVisible({ timeout: 4_000 });
 
     // 验证通关态幂等冻结
     const completedSnap = await readDiagnostics(page);

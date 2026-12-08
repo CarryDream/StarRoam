@@ -374,6 +374,7 @@ export class GameSessionImpl implements StarRoamSession {
       audio: this.engine.getAudioDiagnostics(),
       emotion: this.engine.getEmotionDiagnostics(),
       lifecycle: getWorldLifecycleCounters(),
+      performance: this.engine.getPerformanceSnapshot(),
     };
   }
 

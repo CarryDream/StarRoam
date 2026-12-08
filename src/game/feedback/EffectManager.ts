@@ -18,6 +18,9 @@ const COMBO_TIER_THRESHOLDS: ReadonlyArray<{ count: number; tier: 1 | 2 | 3 | 4 
   { count: 3, tier: 1 },
 ];
 
+const COMPLETE_FANFARE_DELAY_MS = 400;
+const COMPLETE_FANFARE_REDUCED_DELAY_MS = 160;
+
 function resolveComboTier(count: number): 0 | 1 | 2 | 3 | 4 | 5 {
   for (const item of COMBO_TIER_THRESHOLDS) {
     if (count >= item.count) {
@@ -48,6 +51,7 @@ export class EffectManager {
   private shakeDurationSec = 0.001;
   private shakeAmplitude = 0;
   private shakePhaseSec = 0;
+  private completeFanfareTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
 
   public constructor(options: EffectManagerOptions) {
@@ -76,6 +80,7 @@ export class EffectManager {
     this.currentComboCount = 0;
     this.lastComboTier = 0;
     this.clearShake();
+    this.clearCompleteFanfareTimer();
   }
 
   public stepShake(dtSec: number): Vec3 {
@@ -107,6 +112,7 @@ export class EffectManager {
     }
     this.disposed = true;
     this.clearShake();
+    this.clearCompleteFanfareTimer();
     for (const unsub of this.unsubscribers) {
       unsub();
     }
@@ -214,8 +220,17 @@ export class EffectManager {
     this.unsubscribers.push(
       this.events.on('level:completed', () => {
         this.audio.playSfx('portal');
-        this.audio.playSfx('complete');
         this.haptics.pulse(FEEDBACK_CONFIG.haptics.completePattern);
+        this.clearCompleteFanfareTimer();
+        const delayMs = this.reducedMotion
+          ? COMPLETE_FANFARE_REDUCED_DELAY_MS
+          : COMPLETE_FANFARE_DELAY_MS;
+        this.completeFanfareTimer = setTimeout(() => {
+          this.completeFanfareTimer = null;
+          if (!this.disposed) {
+            this.audio.playSfx('complete');
+          }
+        }, delayMs);
       }),
     );
   }
@@ -235,5 +250,12 @@ export class EffectManager {
   private clearShake(): void {
     this.shakeRemainingSec = 0;
     this.shakeAmplitude = 0;
+  }
+
+  private clearCompleteFanfareTimer(): void {
+    if (this.completeFanfareTimer !== null) {
+      clearTimeout(this.completeFanfareTimer);
+      this.completeFanfareTimer = null;
+    }
   }
 }

@@ -82,7 +82,10 @@ test.describe('P6 Audio Synthesis, Volume Settings, Robot Guide & Background Pau
     await page.goto('/');
 
     await expect
-      .poll(async () => (await readDiagnostics(page)).session?.phase, { timeout: 15_000 })
+      .poll(async () => (await readDiagnostics(page)).session?.phase, {
+        timeout: 15_000,
+        intervals: [100, 150, 200],
+      })
       .toBe('playing');
 
     // 1. 首次交互前 AudioContext 保持未解锁，机器人欢迎提示已轻量呈现

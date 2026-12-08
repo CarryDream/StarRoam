@@ -6,6 +6,7 @@ import {
   type AchievementDefinition,
   type AchievementUnlockRecord,
   type AudioSettings,
+  type CheckpointProgressTick,
   type GameSessionSnapshot,
   type GrowthStatsSnapshot,
   type LevelProgressSnapshot,
@@ -22,6 +23,26 @@ import {
 } from '@/game/contracts';
 import { createProgressionService, type ProgressionService } from '@/game/core';
 import { createInitialLevelRecords } from './levelProgression';
+
+function areCheckpointTicksEqual(
+  prev: readonly CheckpointProgressTick[] | undefined,
+  next: readonly CheckpointProgressTick[] | undefined,
+): boolean {
+  if (prev === next) {
+    return true;
+  }
+  if (!prev || !next || prev.length !== next.length) {
+    return false;
+  }
+  for (let i = 0; i < prev.length; i += 1) {
+    const a = prev[i];
+    const b = next[i];
+    if (!a || !b || a.id !== b.id || a.reached !== b.reached || a.progress !== b.progress) {
+      return false;
+    }
+  }
+  return true;
+}
 
 export interface RuntimeCapabilities {
   webgl2: boolean;
@@ -210,15 +231,18 @@ export const useAppStore = create<AppState>((set) => ({
   },
   applySessionSnapshot: (snapshot) =>
     set((state) => {
+      const prevProgress = state.levelProgress;
+      const nextProgress = snapshot.levelProgress;
       const sameProgress =
-        state.levelProgress?.levelId === snapshot.levelProgress?.levelId &&
-        state.levelProgress?.collectedCoins === snapshot.levelProgress?.collectedCoins &&
-        state.levelProgress?.totalCoins === snapshot.levelProgress?.totalCoins &&
-        state.levelProgress?.activeCheckpointId === snapshot.levelProgress?.activeCheckpointId &&
-        state.levelProgress?.deaths === snapshot.levelProgress?.deaths &&
-        state.levelProgress?.rawScore === snapshot.levelProgress?.rawScore &&
-        state.levelProgress?.completed === snapshot.levelProgress?.completed &&
-        state.levelProgress?.progress === snapshot.levelProgress?.progress;
+        prevProgress?.levelId === nextProgress?.levelId &&
+        prevProgress?.collectedCoins === nextProgress?.collectedCoins &&
+        prevProgress?.totalCoins === nextProgress?.totalCoins &&
+        prevProgress?.activeCheckpointId === nextProgress?.activeCheckpointId &&
+        prevProgress?.deaths === nextProgress?.deaths &&
+        prevProgress?.rawScore === nextProgress?.rawScore &&
+        prevProgress?.completed === nextProgress?.completed &&
+        prevProgress?.progress === nextProgress?.progress &&
+        areCheckpointTicksEqual(prevProgress?.checkpointTicks, nextProgress?.checkpointTicks);
 
       const sameScore =
         state.scoreHud.score === snapshot.scoreHud.score &&

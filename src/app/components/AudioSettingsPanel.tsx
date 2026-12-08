@@ -1,10 +1,17 @@
 import {
   BALL_SKIN_PRESETS,
   SKIN_UNLOCK_RULES,
+  STYLE_VERSION,
   type AudioSettings,
   type Locale,
   type QualityPreset,
 } from '@/game/contracts';
+
+export interface SessionTelemetrySummary {
+  landingCount: number;
+  jumpCount: number;
+  respawnCount: number;
+}
 
 export interface AudioSettingsPanelProps {
   open: boolean;
@@ -16,6 +23,7 @@ export interface AudioSettingsPanelProps {
   hapticsEnabled: boolean;
   hapticsSupported: boolean;
   locale: Locale;
+  telemetry?: SessionTelemetrySummary;
   onUpdateAudio: (partial: Partial<AudioSettings>) => void;
   onSelectQuality: (preset: QualityPreset) => void;
   onSelectBallSkin: (skinId: string) => void;
@@ -77,6 +85,7 @@ export function AudioSettingsPanel({
   hapticsEnabled,
   hapticsSupported,
   locale,
+  telemetry,
   onUpdateAudio,
   onSelectQuality,
   onSelectBallSkin,
@@ -296,6 +305,16 @@ export function AudioSettingsPanel({
           提示语言：{locale === 'zh-CN' ? '中文' : 'EN'}
         </button>
       </div>
+
+      {telemetry && (
+        <div className="sr-settings-telemetry" data-testid="settings-telemetry-footer">
+          <span className="sr-tabular">
+            本局遥测：着陆 {telemetry.landingCount} · 跳跃 {telemetry.jumpCount} · 重生{' '}
+            {telemetry.respawnCount}
+          </span>
+          <span className="sr-tabular">规范 v{STYLE_VERSION}</span>
+        </div>
+      )}
     </section>
   );
 }

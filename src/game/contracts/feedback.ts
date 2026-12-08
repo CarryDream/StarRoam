@@ -9,6 +9,7 @@ export type SoundEffectId =
   | 'respawn'
   | 'checkpoint'
   | 'portal'
+  | 'laser-warn'
   | 'button'
   | 'combo-1'
   | 'combo-2'

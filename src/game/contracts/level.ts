@@ -363,6 +363,12 @@ export interface LevelEntityCounts {
   bodies: number;
 }
 
+export interface CheckpointProgressTick {
+  readonly id: string;
+  readonly progress: number;
+  readonly reached: boolean;
+}
+
 export interface LevelProgressSnapshot {
   levelId: string;
   levelName: string;
@@ -375,6 +381,7 @@ export interface LevelProgressSnapshot {
   spawnPosition: Vec3;
   progress?: number;
   checkpointProgresses?: number[];
+  readonly checkpointTicks?: CheckpointProgressTick[];
 }
 
 export class LevelValidationError extends Error {

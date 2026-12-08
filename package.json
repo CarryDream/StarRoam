@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "validate:assets": "node scripts/validate-assets.mjs"
+    "validate:assets": "node scripts/validate-assets.mjs",
+    "verify:deploy": "node scripts/verify-static-deploy.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

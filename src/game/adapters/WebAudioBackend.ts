@@ -229,6 +229,28 @@ export class WebAudioBackend implements AudioBackend {
         this.scheduleTone(this.sfxGain, 'triangle', 480, 1320, t0 + 0.04, 0.32, 0.12 * vol);
         return 400;
       }
+      case 'laser-warn': {
+        this.scheduleTone(
+          this.sfxGain,
+          'triangle',
+          980 * pitch,
+          1240 * pitch,
+          t0,
+          0.045,
+          0.095 * vol,
+          2200,
+        );
+        this.scheduleTone(
+          this.sfxGain,
+          'sine',
+          1480 * pitch,
+          1560 * pitch,
+          t0 + 0.055,
+          0.05,
+          0.075 * vol,
+        );
+        return 130;
+      }
       case 'button': {
         this.scheduleTone(this.sfxGain, 'sine', 740, 920, t0, 0.055, 0.15 * vol);
         return 70;

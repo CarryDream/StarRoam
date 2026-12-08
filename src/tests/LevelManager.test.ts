@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import orbit01Raw from '@/content/levels/orbit-01.json';
+import orbit05Raw from '@/content/levels/orbit-05.json';
 import type { BallTelemetry, LevelConfig, LevelEntityCounts, Vec3, WorldAdapter } from '@/game/contracts';
 import { GameSessionImpl } from '@/game/core';
 import { LevelManager } from '@/game/systems';
@@ -78,6 +79,118 @@ describe('LevelManager', () => {
     expect(restartedSnap.activeCheckpointId).toBeNull();
     expect(restartedSnap.completed).toBe(false);
     expect(manager.getActiveRespawnPosition()).toEqual([0, 1.5, 0]);
+  });
+
+  it('populates per-checkpoint progress ticks with individual reached flags and resets cleanly on restart', () => {
+    const manager = new LevelManager([orbit05Raw]);
+    manager.activateLevel('orbit-05');
+
+    const initialSnap = manager.getProgressSnapshot()!;
+    expect(initialSnap.checkpointTicks).toHaveLength(2);
+    expect(initialSnap.checkpointProgresses).toEqual(
+      initialSnap.checkpointTicks!.map((t) => t.progress),
+    );
+    expect(initialSnap.checkpointTicks).toEqual([
+      { id: 'o5-cp1-nexus', progress: expect.any(Number), reached: false },
+      { id: 'o5-cp2-final-gate', progress: expect.any(Number), reached: false },
+    ]);
+    expect(initialSnap.checkpointTicks![0]!.progress).toBeGreaterThan(0);
+    expect(initialSnap.checkpointTicks![1]!.progress).toBeGreaterThan(
+      initialSnap.checkpointTicks![0]!.progress,
+    );
+
+    // 仅触发第 1 个检查点：仅第 1 项 reached 为 true
+    manager.evaluateStep([0, 4.5, 63.0], 0.45, 1000);
+    const afterFirstCp = manager.getProgressSnapshot()!;
+    expect(afterFirstCp.checkpointTicks![0]!.reached).toBe(true);
+    expect(afterFirstCp.checkpointTicks![1]!.reached).toBe(false);
+
+    // 死亡后保留已达检查点状态
+    manager.recordFailure();
+    const afterDeath = manager.getProgressSnapshot()!;
+    expect(afterDeath.checkpointTicks![0]!.reached).toBe(true);
+    expect(afterDeath.checkpointTicks![1]!.reached).toBe(false);
+
+    // 触发第 2 个检查点：两项均为 true
+    manager.evaluateStep([0, 4.5, 103.8], 0.45, 2000);
+    const afterSecondCp = manager.getProgressSnapshot()!;
+    expect(afterSecondCp.checkpointTicks!.every((t) => t.reached)).toBe(true);
+
+    // 重开后所有检查点刻度复位为未达成
+    manager.resetForRestart();
+    const afterRestart = manager.getProgressSnapshot()!;
+    expect(afterRestart.checkpointTicks!.every((t) => !t.reached)).toBe(true);
+  });
+
+  it('uses yaw-aware portal-plane aperture detection to reject premature triggers while passing cleanly through orbit-05 and rotated portals', () => {
+    const orbit05Manager = new LevelManager([orbit05Raw]);
+    orbit05Manager.activateLevel('orbit-05');
+
+    // orbit-05 首座传送门位于 [0, 2.6, 28.0] (radius 1.35, yaw 0)，甲板滚球高度 Y=1.95
+    // 门前约 1.6m 与 1.1m 处绝不能过早触发
+    expect(orbit05Manager.evaluateStep([0, 1.95, 26.4], 0.45, 500).portalTrigger).toBeNull();
+    expect(orbit05Manager.evaluateStep([0, 1.95, 26.9], 0.45, 550).portalTrigger).toBeNull();
+    // 横向偏出门框外侧或过高越过门顶均不得触发
+    expect(orbit05Manager.evaluateStep([1.8, 1.95, 28.0], 0.45, 600).portalTrigger).toBeNull();
+    expect(orbit05Manager.evaluateStep([0, 5.2, 28.0], 0.45, 650).portalTrigger).toBeNull();
+
+    // 正常滚入或跃入传送门洞平面应稳定触发
+    const introRoll = orbit05Manager.evaluateStep([0, 1.95, 27.6], 0.45, 700);
+    expect(introRoll.portalTrigger).toEqual({
+      id: 'o5-portal-intro',
+      from: [0, 2.6, 28.0],
+      to: [0, 4.9, 44.0],
+    });
+    // 冷却结束后跳跃穿门同样稳定触发
+    const introJump = orbit05Manager.evaluateStep([0.5, 3.3, 28.0], 0.45, 2100);
+    expect(introJump.portalTrigger?.id).toBe('o5-portal-intro');
+
+    // orbit-05 捷径传送门 [4.0, 5.1, 88.2]：1.6m 前拒绝，穿门平面通过
+    expect(orbit05Manager.evaluateStep([4.0, 4.45, 86.6], 0.45, 3000).portalTrigger).toBeNull();
+    const shortcutTrigger = orbit05Manager.evaluateStep([4.0, 4.45, 88.2], 0.45, 3100);
+    expect(shortcutTrigger.portalTrigger).toEqual({
+      id: 'o5-portal-shortcut',
+      from: [4.0, 5.1, 88.2],
+      to: [0, 4.9, 102.0],
+    });
+
+    // 旋转 90° 的双向传送门（门框沿 Z 轴展开、法线沿 X 轴）验证 yaw 与 targetYaw 本地投影
+    const rotatedPortalLevel = {
+      ...SECOND_LEVEL_FIXTURE,
+      id: 'rotated-portal-fixture',
+      portals: [
+        {
+          id: 'rot-warp',
+          position: [0, 1.1, 6],
+          target: [10, 1.1, 6],
+          radius: 1.25,
+          cooldownMs: 1000,
+          bidirectional: true,
+          yaw: Math.PI / 2,
+          targetYaw: Math.PI / 2,
+        },
+      ],
+    };
+    const rotManager = new LevelManager([rotatedPortalLevel]);
+    rotManager.activateLevel('rotated-portal-fixture');
+
+    // 沿法线 X 方向提前 1.2m 逼近 -> 拒绝触发
+    expect(rotManager.evaluateStep([1.2, 1.0, 6], 0.45, 100).portalTrigger).toBeNull();
+    // 沿门洞横向 Z 偏移 1.0m 且位于门平面 X=0 -> 正常触发
+    const enterRot = rotManager.evaluateStep([0, 1.0, 7.0], 0.45, 200);
+    expect(enterRot.portalTrigger).toEqual({
+      id: 'rot-warp',
+      from: [0, 1.1, 6],
+      to: [10, 1.1, 6],
+    });
+    // 冷却结束后在出口门前法线方向 1.2m 拒绝，真正穿过出口平面触发双向返回
+    expect(rotManager.evaluateStep([8.8, 1.0, 6], 0.45, 1400).portalTrigger).toBeNull();
+    const returnRot = rotManager.evaluateStep([10, 1.0, 6.9], 0.45, 1500);
+    expect(returnRot.portalTrigger).toEqual({
+      id: 'rot-warp',
+      from: [10, 1.1, 6],
+      to: [0, 1.1, 6],
+    });
   });
 });
 

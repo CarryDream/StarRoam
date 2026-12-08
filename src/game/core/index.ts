@@ -25,3 +25,4 @@ export {
   trackActiveRenderLoop,
   trackActiveSceneListener,
 } from './runtimeRegistry';
+export { PerformanceMonitor } from './performanceTelemetry';

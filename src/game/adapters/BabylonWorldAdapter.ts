@@ -7,6 +7,7 @@ import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { PhysicsRaycastResult } from '@babylonjs/core/Physics/physicsRaycastResult';
 import {
   PhysicsPrestepType,
@@ -101,6 +102,8 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private effectsRig: UnifiedEffectsRig | null = null;
 
   private ballMesh: Mesh | null = null;
+  private ballSquashNode: TransformNode | null = null;
+  private ballSpinNode: TransformNode | null = null;
   private ballVisualInstance: InstantiatedAsset | null = null;
   private ballAggregate: PhysicsAggregate | null = null;
   private playerVisualMeshes: AbstractMesh[] = [];
@@ -116,6 +119,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private currentGoalCenter: Vec3 = [0, 1.82, 10];
   private currentFallY = DEFAULT_FALL_Y;
   private lastEntityElapsedSec = 0;
+  private vistaElapsedSec = 0;
   private qualityPreset: QualityPreset = 'high';
   private reducedMotion = false;
   private ballSkinId: string = DEFAULT_BALL_SKIN_ID;
@@ -278,7 +282,11 @@ export class BabylonWorldAdapter implements WorldAdapter {
     ];
     this.currentFallY = level.fallY;
     this.lastEntityElapsedSec = 0;
+    this.vistaElapsedSec = 0;
     this.goalWarpState = null;
+
+    this.environment?.applyLevelAtmosphere(level.id);
+    this.environment?.update(0, this.reducedMotion);
 
     // 按本关实际引用的平台/机关/装饰按需补全核心 GLB（保持 orbit-01 首屏仅加载 9 项核心资产）
     const requiredExtraAssets = new Set<CoreAssetId>();
@@ -367,23 +375,32 @@ export class BabylonWorldAdapter implements WorldAdapter {
     const dt = Math.max(0, elapsedSec - this.lastEntityElapsedSec);
     const clampedDt = dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
     this.lastEntityElapsedSec = elapsedSec;
+    this.vistaElapsedSec = elapsedSec;
+
+    this.environment?.update(this.vistaElapsedSec, this.reducedMotion);
 
     for (const handle of this.levelEntityHandles) {
       handle.update?.(elapsedSec, this.reducedMotion);
     }
 
     if (this.ballMesh && this.ballAggregate && !this.ballMesh.isDisposed()) {
+      this.syncBallVisualTransform();
       this.ballAggregate.body.getLinearVelocityToRef(this.velocityScratch);
       const speed = Math.hypot(this.velocityScratch.x, this.velocityScratch.z);
       const pos = this.ballMesh.position;
       const ballPos: Vec3 = [pos.x, pos.y, pos.z];
       this.effectsRig?.syncBallPosition(ballPos, speed, clampedDt);
 
-      // 向下投射实时落点圆晕与接触阴影，辅助跳跃判断落点是否在平台上
+      // 向下投射实时落点圆晕与接触阴影（含斜坡表面法向），辅助跳跃判断落点是否在平台上
       const shadowHit = this.castGroundShadowRay(pos);
-      this.effectsRig?.updateGroundShadow(ballPos, shadowHit.surfaceY, shadowHit.grounded);
+      this.effectsRig?.updateGroundShadow(
+        ballPos,
+        shadowHit.surfaceY,
+        shadowHit.grounded,
+        shadowHit.surfaceNormal,
+      );
 
-      // 纯视觉球体弹性微形变弹簧（绝不影响物理球体半径）
+      // 纯视觉世界竖直轴球体弹性微形变弹簧（绝不影响物理球体半径）
       this.stepBallSquashVisual(clampedDt);
     }
 
@@ -479,12 +496,19 @@ export class BabylonWorldAdapter implements WorldAdapter {
         ? this.ballMesh.position.clone()
         : new Vector3(position[0], position[1], position[2]);
 
-    // 将球体视觉节点解绑至世界坐标，在不改动 Havok 物理步数的前提下演绎平滑吸入星门跃迁动画
+    // 重置形变节点并将球体视觉节点解绑至世界坐标，在不改动 Havok 物理步数的前提下演绎平滑吸入星门跃迁动画
+    this.ballSquashAmount = 0;
+    if (this.ballSquashNode && !this.ballSquashNode.isDisposed()) {
+      this.ballSquashNode.position.copyFrom(startPos);
+      this.ballSquashNode.scaling.set(1, 1, 1);
+    }
     if (this.ballVisualInstance && !this.ballVisualInstance.root.isDisposed()) {
       const root = this.ballVisualInstance.root;
       root.parent = null;
       root.position.copyFrom(startPos);
       root.rotationQuaternion = null;
+      root.rotation.set(0, Math.PI * 0.25, 0);
+      root.scaling.set(1, 1, 1);
       root.setEnabled(true);
     }
     this.effectsRig?.updateGroundShadow(position, null, false);
@@ -557,6 +581,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
   public resetEntities(): void {
     this.lastEntityElapsedSec = 0;
+    this.vistaElapsedSec = 0;
     this.goalWarpState = null;
     this.restoreBallVisualAttachment();
     this.effectsRig?.clearLevelEffects();
@@ -567,6 +592,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     for (const handle of this.levelEntityHandles) {
       handle.reset?.();
     }
+    this.environment?.update(0, this.reducedMotion);
   }
 
   public teleportBall(position: Vec3): void {
@@ -583,6 +609,22 @@ export class BabylonWorldAdapter implements WorldAdapter {
     body.setLinearVelocity(Vector3.Zero());
     body.setAngularVelocity(Vector3.Zero());
     body.setPrestepType(PhysicsPrestepType.DISABLED);
+
+    this.ballSquashAmount = 0;
+    if (this.ballSquashNode && !this.ballSquashNode.isDisposed()) {
+      this.ballSquashNode.position.set(position[0], position[1], position[2]);
+      this.ballSquashNode.rotationQuaternion = null;
+      this.ballSquashNode.rotation.set(0, 0, 0);
+      this.ballSquashNode.scaling.set(1, 1, 1);
+    }
+    if (this.ballSpinNode && !this.ballSpinNode.isDisposed()) {
+      if (!this.ballSpinNode.rotationQuaternion) {
+        this.ballSpinNode.rotationQuaternion = Quaternion.Identity();
+      } else {
+        this.ballSpinNode.rotationQuaternion.set(0, 0, 0, 1);
+      }
+    }
+
     this.effectsRig?.resetBallTrail(position);
   }
 
@@ -642,7 +684,11 @@ export class BabylonWorldAdapter implements WorldAdapter {
     }
     if (this.goalWarpState?.active) {
       const dtSec = Math.min(0.05, Math.max(0.004, (this.engine?.getDeltaTime() ?? 16.67) / 1000));
+      this.vistaElapsedSec += dtSec;
+      this.environment?.update(this.vistaElapsedSec, this.reducedMotion);
       this.stepGoalWarpVisual(dtSec);
+    } else {
+      this.syncBallVisualTransform();
     }
     this.scene.render();
   }
@@ -868,6 +914,20 @@ export class BabylonWorldAdapter implements WorldAdapter {
     ballCollider.isVisible = false;
     ballCollider.isPickable = false;
 
+    // 世界空间未旋转形变节点（保证着陆/起跳压扁与拉伸始终沿世界竖直 Y 轴，不随球体滚动倾斜）
+    const ballSquashNode = new TransformNode('sr-player-ball-squash', scene);
+    ballSquashNode.position.set(spawn[0], spawn[1], spawn[2]);
+    ballSquashNode.rotationQuaternion = null;
+    ballSquashNode.rotation.set(0, 0, 0);
+    ballSquashNode.scaling.set(1, 1, 1);
+
+    // 独立自旋子节点（每帧复制物理碰撞体 rotationQuaternion，承载球体滚动旋转）
+    const ballSpinNode = new TransformNode('sr-player-ball-spin', scene);
+    ballSpinNode.parent = ballSquashNode;
+    ballSpinNode.position.set(0, 0, 0);
+    ballSpinNode.rotationQuaternion = Quaternion.Identity();
+    ballSpinNode.scaling.set(1, 1, 1);
+
     // 挂载统一确认版核心小球 GLB（光滑透明外壳 + 蜂窝结构 + 抛光金属装甲带 + 四芒星核心，克隆材质以支持实时 6 款皮肤切换）
     const visual = this.assetLibrary.instantiate(CORE_ASSET_IDS.ballCore, 'player_ball', {
       cloneMaterials: true,
@@ -876,10 +936,12 @@ export class BabylonWorldAdapter implements WorldAdapter {
     if (this.ballSkinId !== DEFAULT_BALL_SKIN_ID) {
       applyBallSkinPreset(visual.ownedMaterials, resolveBallSkinPreset(this.ballSkinId));
     }
-    visual.root.parent = ballCollider;
+    visual.root.parent = ballSpinNode;
     visual.root.position.set(0, 0, 0);
+    visual.root.rotationQuaternion = null;
     // 旋转使侧面四芒星核与蜂窝波浪窗口在初始第三人称视角下层次分明
-    visual.root.rotation.y = Math.PI * 0.25;
+    visual.root.rotation.set(0, Math.PI * 0.25, 0);
+    visual.root.scaling.set(1, 1, 1);
 
     const ballAggregate = new PhysicsAggregate(
       ballCollider,
@@ -897,17 +959,24 @@ export class BabylonWorldAdapter implements WorldAdapter {
     ballAggregate.body.setAngularDamping(0.35);
 
     this.ballMesh = ballCollider;
+    this.ballSquashNode = ballSquashNode;
+    this.ballSpinNode = ballSpinNode;
     this.ballVisualInstance = visual;
     this.ballAggregate = ballAggregate;
+    this.ballSquashAmount = 0;
     this.playerVisualMeshes = [...visual.meshes];
 
     this.effectsRig?.setBallSkin(this.ballSkinId);
     this.effectsRig?.attachBallEffects(spawn);
   }
 
-  private castGroundShadowRay(pos: Vector3): { surfaceY: number | null; grounded: boolean } {
+  private castGroundShadowRay(pos: Vector3): {
+    surfaceY: number | null;
+    grounded: boolean;
+    surfaceNormal: Vec3 | null;
+  } {
     if (!this.havokPlugin || !this.ballAggregate || this.disposed) {
-      return { surfaceY: null, grounded: false };
+      return { surfaceY: null, grounded: false, surfaceNormal: null };
     }
     this.shadowRayFrom.set(pos.x, pos.y, pos.z);
     this.shadowRayTo.set(pos.x, pos.y - 12.0, pos.z);
@@ -917,37 +986,93 @@ export class BabylonWorldAdapter implements WorldAdapter {
       shouldHitTriggers: false,
     });
     if (!this.shadowRayResult.hasHit || this.shadowRayResult.hitNormalWorld.y < GROUND_NORMAL_MIN_Y) {
-      return { surfaceY: null, grounded: false };
+      return { surfaceY: null, grounded: false, surfaceNormal: null };
     }
     const dist = this.shadowRayResult.hitDistance;
+    const normal = this.shadowRayResult.hitNormalWorld;
     return {
       surfaceY: this.shadowRayResult.hitPointWorld.y,
       grounded: dist <= SCALE_STANDARDS.ballPhysicsRadius + GROUND_RAY_MARGIN,
+      surfaceNormal: [normal.x, normal.y, normal.z],
     };
   }
 
+  private syncBallVisualTransform(): void {
+    if (
+      this.goalWarpState?.active ||
+      !this.ballMesh ||
+      this.ballMesh.isDisposed() ||
+      !this.ballSquashNode ||
+      this.ballSquashNode.isDisposed() ||
+      !this.ballSpinNode ||
+      this.ballSpinNode.isDisposed()
+    ) {
+      return;
+    }
+    this.ballSquashNode.position.copyFrom(this.ballMesh.position);
+    if (this.ballMesh.rotationQuaternion) {
+      if (!this.ballSpinNode.rotationQuaternion) {
+        this.ballSpinNode.rotationQuaternion = this.ballMesh.rotationQuaternion.clone();
+      } else {
+        this.ballSpinNode.rotationQuaternion.copyFrom(this.ballMesh.rotationQuaternion);
+      }
+    } else if (!this.ballSpinNode.rotationQuaternion) {
+      this.ballSpinNode.rotationQuaternion = Quaternion.Identity();
+    } else {
+      this.ballSpinNode.rotationQuaternion.set(0, 0, 0, 1);
+    }
+  }
+
   private stepBallSquashVisual(dtSec: number): void {
-    if (!this.ballVisualInstance || this.ballVisualInstance.root.isDisposed()) {
+    if (!this.ballSquashNode || this.ballSquashNode.isDisposed()) {
       return;
     }
     if (this.reducedMotion || Math.abs(this.ballSquashAmount) < 0.002) {
       this.ballSquashAmount = 0;
-      this.ballVisualInstance.root.scaling.set(1, 1, 1);
+      this.ballSquashNode.scaling.set(1, 1, 1);
       return;
     }
     const decay = Math.exp(-14 * dtSec);
     this.ballSquashAmount *= decay;
     const sy = 1 + this.ballSquashAmount;
     const sxz = 1 - this.ballSquashAmount * 0.5;
-    this.ballVisualInstance.root.scaling.set(sxz, sy, sxz);
+    this.ballSquashNode.scaling.set(sxz, sy, sxz);
   }
 
   private restoreBallVisualAttachment(): void {
+    this.ballSquashAmount = 0;
+    if (this.ballSquashNode && !this.ballSquashNode.isDisposed()) {
+      this.ballSquashNode.parent = null;
+      if (this.ballMesh && !this.ballMesh.isDisposed()) {
+        this.ballSquashNode.position.copyFrom(this.ballMesh.position);
+      }
+      this.ballSquashNode.rotationQuaternion = null;
+      this.ballSquashNode.rotation.set(0, 0, 0);
+      this.ballSquashNode.scaling.set(1, 1, 1);
+    }
+    if (this.ballSpinNode && !this.ballSpinNode.isDisposed()) {
+      if (this.ballSquashNode && !this.ballSquashNode.isDisposed()) {
+        this.ballSpinNode.parent = this.ballSquashNode;
+      }
+      this.ballSpinNode.position.set(0, 0, 0);
+      if (this.ballMesh && !this.ballMesh.isDisposed() && this.ballMesh.rotationQuaternion) {
+        if (!this.ballSpinNode.rotationQuaternion) {
+          this.ballSpinNode.rotationQuaternion = this.ballMesh.rotationQuaternion.clone();
+        } else {
+          this.ballSpinNode.rotationQuaternion.copyFrom(this.ballMesh.rotationQuaternion);
+        }
+      } else {
+        this.ballSpinNode.rotationQuaternion = Quaternion.Identity();
+      }
+      this.ballSpinNode.scaling.set(1, 1, 1);
+    }
     if (!this.ballVisualInstance || this.ballVisualInstance.root.isDisposed()) {
       return;
     }
     const root = this.ballVisualInstance.root;
-    if (this.ballMesh && !this.ballMesh.isDisposed()) {
+    if (this.ballSpinNode && !this.ballSpinNode.isDisposed()) {
+      root.parent = this.ballSpinNode;
+    } else if (this.ballMesh && !this.ballMesh.isDisposed()) {
       root.parent = this.ballMesh;
     }
     root.position.set(0, 0, 0);
@@ -1047,12 +1172,14 @@ export class BabylonWorldAdapter implements WorldAdapter {
       this.engine.setHardwareScalingLevel(1 / dpr);
     }
     if (this.environment) {
+      this.environment.setReducedMotion(this.reducedMotion);
       this.environment.glowLayer.intensity = !profile.glowEnabled
         ? 0
         : this.reducedMotion
           ? Math.min(0.25, profile.glowIntensity)
           : profile.glowIntensity;
       this.environment.glowLayer.blurKernelSize = profile.glowBlurKernel;
+      this.environment.update(this.vistaElapsedSec, this.reducedMotion);
     }
     this.effectsRig?.setQualityPreset(this.qualityPreset);
     this.effectsRig?.setReducedMotion(this.reducedMotion);
@@ -1061,6 +1188,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private clearLevelEntities(): void {
     this.goalWarpState = null;
     this.goalPortalHandle = null;
+    this.ballSquashAmount = 0;
     this.effectsRig?.clearLevelEffects();
 
     if (this.ballAggregate) {
@@ -1071,6 +1199,14 @@ export class BabylonWorldAdapter implements WorldAdapter {
       this.ballVisualInstance.dispose();
       this.ballVisualInstance = null;
     }
+    if (this.ballSpinNode && !this.ballSpinNode.isDisposed()) {
+      this.ballSpinNode.dispose(false, false);
+    }
+    this.ballSpinNode = null;
+    if (this.ballSquashNode && !this.ballSquashNode.isDisposed()) {
+      this.ballSquashNode.dispose(false, false);
+    }
+    this.ballSquashNode = null;
     if (this.ballMesh && !this.ballMesh.isDisposed()) {
       this.ballMesh.dispose(false, false);
     }

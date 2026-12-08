@@ -14,6 +14,7 @@
     "respawn": 1,
     "checkpoint": 1,
     "portal": 1,
+    "laser-warn": 1,
     "button": 2,
     "combo": 1,
     "record": 1,

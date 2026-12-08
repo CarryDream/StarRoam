@@ -31,6 +31,19 @@ export interface GameSessionSnapshot {
   robotMessage?: RobotMessage | null;
 }
 
+export interface PerformanceTelemetrySnapshot {
+  sampleCount: number;
+  frameTimeAvgMs: number;
+  frameTimeP50Ms: number;
+  frameTimeP95Ms: number;
+  frameTimeMaxMs: number;
+  estimatedFps: number;
+  lastLoadDurationMs: number;
+  initialLoadDurationMs: number | null;
+  levelSwitchCount: number;
+  jsHeapUsedMb: number | null;
+}
+
 export interface SessionDiagnostics {
   phase: Phase;
   stepCount: number;
@@ -53,6 +66,7 @@ export interface SessionDiagnostics {
   audio: AudioDiagnostics;
   emotion: EmotionDiagnostics;
   lifecycle: WorldLifecycleCounters;
+  performance?: PerformanceTelemetrySnapshot;
 }
 
 export interface StarRoamSession extends GameSession {

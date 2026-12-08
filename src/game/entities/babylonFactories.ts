@@ -706,6 +706,7 @@ export function createWarpPortalEntity(
 
   mountPortalFrame(config.position, config.yaw, 'in', true);
 
+  let targetPadRing: Mesh | null = null;
   if (config.bidirectional) {
     mountPortalFrame(config.target, config.targetYaw, 'out', false);
   } else {
@@ -720,6 +721,7 @@ export function createWarpPortalEntity(
     padRing.isPickable = false;
     colliders.push(padRing);
     meshes.push(padRing);
+    targetPadRing = padRing;
   }
 
   return {
@@ -729,6 +731,19 @@ export function createWarpPortalEntity(
     update: (elapsedSec, reducedMotion = false) => {
       for (const animator of animators) {
         animator.update(elapsedSec, reducedMotion);
+      }
+      if (targetPadRing && !targetPadRing.isDisposed()) {
+        if (reducedMotion) {
+          targetPadRing.scaling.set(1, 1, 1);
+        } else {
+          const padPulse = 1 + Math.sin(elapsedSec * 2.8) * 0.045;
+          targetPadRing.scaling.set(padPulse, 1, padPulse);
+        }
+      }
+    },
+    reset: () => {
+      if (targetPadRing && !targetPadRing.isDisposed()) {
+        targetPadRing.scaling.set(1, 1, 1);
       }
     },
     dispose: () => {
@@ -801,8 +816,14 @@ export function createCheckpointEntity(
   });
   inst.root.position.set(px, floorY, pz);
 
+  const CHECKPOINT_HOLO_PIVOT_Y = 0.96;
   const holoMesh = inst.meshes.find((m) => m.name.includes('checkpoint_holo_emblem')) ?? null;
-  const holoBaseY = holoMesh ? holoMesh.position.y : 1.02;
+  const holoBaseY = holoMesh ? holoMesh.position.y : 0;
+  if (holoMesh) {
+    // glTF 网格默认带有非空 rotationQuaternion，必须清空后 rotation.y 才会生效
+    holoMesh.rotationQuaternion = null;
+    holoMesh.setPivotPoint(new Vector3(0, CHECKPOINT_HOLO_PIVOT_Y, 0));
+  }
 
   const idleAlbedo = Color3.FromHexString('#26648E');
   const idleEmissive = Color3.FromHexString(ART_PALETTE.edge);
@@ -810,6 +831,10 @@ export function createCheckpointEntity(
   const safeEmissive = Color3.FromHexString(ART_PALETTE.safe);
 
   let reached = false;
+  let lastElapsedSec: number | null = null;
+  let holoAngle = 0;
+  let currentSpinSpeed = 0.85;
+  let activationPulseAge = -1;
 
   const applyVisualState = (isReached: boolean) => {
     const albedo = isReached ? safeAlbedo : idleAlbedo;
@@ -833,7 +858,13 @@ export function createCheckpointEntity(
   applyVisualState(false);
 
   const setReached = (nextReached: boolean) => {
+    const justActivated = !reached && nextReached;
     reached = nextReached;
+    if (justActivated) {
+      activationPulseAge = 0;
+    } else if (!nextReached) {
+      activationPulseAge = -1;
+    }
     applyVisualState(reached);
   };
 
@@ -841,16 +872,57 @@ export function createCheckpointEntity(
     if (!holoMesh || holoMesh.isDisposed()) {
       return;
     }
-    if (!reducedMotion) {
-      const bobSpeed = reached ? 3.4 : 2.1;
+    const dt =
+      lastElapsedSec === null ? 1 / 60 : Math.max(0, Math.min(0.1, elapsedSec - lastElapsedSec));
+    lastElapsedSec = elapsedSec;
+
+    const targetSpinSpeed = reducedMotion
+      ? reached
+        ? 0.45
+        : 0.22
+      : reached
+        ? 1.75
+        : 0.85;
+    // 平滑插值转速并积分角度，激活加速时绝无角度跳变
+    const speedBlend = 1 - Math.exp(-5.5 * dt);
+    currentSpinSpeed += (targetSpinSpeed - currentSpinSpeed) * speedBlend;
+    holoAngle = (holoAngle + currentSpinSpeed * dt) % (Math.PI * 2);
+    holoMesh.rotation.y = holoAngle;
+
+    if (reducedMotion) {
+      holoMesh.position.y = holoBaseY;
+    } else {
+      const bobSpeed = reached ? 3.2 : 2.1;
       holoMesh.position.y = holoBaseY + Math.sin(elapsedSec * bobSpeed) * 0.07;
     }
+
+    let scale = reached ? 1.04 : 1.0;
+    if (activationPulseAge >= 0) {
+      const pulseDuration = reducedMotion ? 0.35 : 0.65;
+      activationPulseAge += dt;
+      if (activationPulseAge >= pulseDuration) {
+        activationPulseAge = -1;
+      } else {
+        const u = activationPulseAge / pulseDuration;
+        const amp = reducedMotion ? 0.08 : 0.22;
+        scale += Math.sin(u * Math.PI) * amp * (1 - u * 0.3);
+      }
+    } else if (reached && !reducedMotion) {
+      scale += Math.sin(elapsedSec * 3.2) * 0.025;
+    }
+    holoMesh.scaling.set(scale, scale, scale);
   };
 
   const reset = () => {
     setReached(false);
+    lastElapsedSec = null;
+    holoAngle = 0;
+    currentSpinSpeed = 0.85;
+    activationPulseAge = -1;
     if (holoMesh && !holoMesh.isDisposed()) {
       holoMesh.position.y = holoBaseY;
+      holoMesh.rotation.y = 0;
+      holoMesh.scaling.set(1, 1, 1);
     }
   };
 

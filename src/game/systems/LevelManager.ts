@@ -1,5 +1,6 @@
 import {
   parseLevelConfig,
+  type CheckpointProgressTick,
   type LevelCatalogItem,
   type LevelConfig,
   type LevelProgressSnapshot,
@@ -278,15 +279,22 @@ export class LevelManager {
       }
     }
 
-    // 3. 关卡传送门判定（遵守独立防回弹冷却）
+    // 3. 关卡传送门判定（精确贴合带朝向 yaw 的竖立门洞平面，避免提前触发，并遵守独立防回弹冷却）
     let portalTrigger: LevelPortalTriggerFact | null = null;
     for (const portal of level.portals) {
       const cooldownUntil = this.portalCooldownUntilMs.get(portal.id) ?? -Infinity;
       if (elapsedMs < cooldownUntil) {
         continue;
       }
-      const triggerDist = portal.radius + ballRadius * 0.5;
-      if (distance3D(ballPosition, portal.position) <= triggerDist) {
+      if (
+        isBallInPortalAperture(
+          ballPosition,
+          ballRadius,
+          portal.position,
+          portal.radius,
+          portal.yaw,
+        )
+      ) {
         this.portalCooldownUntilMs.set(portal.id, elapsedMs + portal.cooldownMs);
         portalTrigger = {
           id: portal.id,
@@ -295,7 +303,16 @@ export class LevelManager {
         };
         break;
       }
-      if (portal.bidirectional && distance3D(ballPosition, portal.target) <= triggerDist) {
+      if (
+        portal.bidirectional &&
+        isBallInPortalAperture(
+          ballPosition,
+          ballRadius,
+          portal.target,
+          portal.radius,
+          portal.targetYaw,
+        )
+      ) {
         this.portalCooldownUntilMs.set(portal.id, elapsedMs + portal.cooldownMs);
         portalTrigger = {
           id: portal.id,
@@ -308,15 +325,13 @@ export class LevelManager {
 
     // 4. 终点传送门判定（精确贴合竖立星门门洞平面，避免在门前近 2m 处过早触发结算；严格幂等仅触发一次）
     let completion: LevelCompletionFact | null = null;
-    const goalDx = Math.abs(ballPosition[0] - level.goal.position[0]);
-    const goalDz = Math.abs(ballPosition[2] - level.goal.position[2]);
-    const goalMinY = level.goal.position[1] - 1.25;
-    const goalMaxY = level.goal.position[1] + level.goal.radius * 1.55;
-    const inPortalAperture =
-      goalDx <= level.goal.radius * 0.92 + ballRadius * 0.35 &&
-      goalDz <= Math.max(0.55, ballRadius * 1.45) &&
-      ballPosition[1] >= goalMinY &&
-      ballPosition[1] <= goalMaxY;
+    const inPortalAperture = isBallInPortalAperture(
+      ballPosition,
+      ballRadius,
+      level.goal.position,
+      level.goal.radius,
+      0,
+    );
     if (inPortalAperture) {
       this.completed = true;
       this.currentProgress = 1;
@@ -342,6 +357,11 @@ export class LevelManager {
     if (!level) {
       return null;
     }
+    const checkpointTicks: CheckpointProgressTick[] = level.checkpoints.map((cp) => ({
+      id: cp.id,
+      progress: this.computeProgress(cp.position),
+      reached: this.reachedCheckpointIds.has(cp.id),
+    }));
     return {
       levelId: level.id,
       levelName: level.name ?? level.id,
@@ -353,7 +373,8 @@ export class LevelManager {
       completed: this.completed,
       spawnPosition: [...this.activeRespawnPosition],
       progress: this.currentProgress,
-      checkpointProgresses: level.checkpoints.map((cp) => this.computeProgress(cp.position)),
+      checkpointProgresses: checkpointTicks.map((tick) => tick.progress),
+      checkpointTicks,
     };
   }
 
@@ -372,4 +393,32 @@ export class LevelManager {
 
 function distance3D(a: Vec3, b: Vec3): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+function isBallInPortalAperture(
+  ballPosition: Vec3,
+  ballRadius: number,
+  portalPosition: Vec3,
+  portalRadius: number,
+  yaw: number,
+): boolean {
+  const dx = ballPosition[0] - portalPosition[0];
+  const dz = ballPosition[2] - portalPosition[2];
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  // Babylon 左手系绕 +Y 轴正向旋转的逆变换：localX 沿门框横向，localZ 沿门洞法线方向
+  const localX = dx * cosY - dz * sinY;
+  const localZ = dx * sinY + dz * cosY;
+
+  const lateralLimit = portalRadius * 0.92 + ballRadius * 0.35;
+  const planeDepthLimit = Math.max(0.55, ballRadius * 1.45);
+  const minY = portalPosition[1] - 1.25;
+  const maxY = portalPosition[1] + portalRadius * 1.55;
+
+  return (
+    Math.abs(localX) <= lateralLimit &&
+    Math.abs(localZ) <= planeDepthLimit &&
+    ballPosition[1] >= minY &&
+    ballPosition[1] <= maxY
+  );
 }

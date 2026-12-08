@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WebAudioBackend } from '@/game/adapters';
 import type {
   AudioBackend,
   AudioPlayOptions,
@@ -190,5 +191,111 @@ describe('P6 AudioManager: unlock, 4-channel mix, coin combo pitch, concurrency,
     expect(backend.rollingCalls.at(-1)).toEqual({ ratio: 0, grounded: false });
 
     audio.dispose();
+  });
+
+  it('supports laser-warn cue with single concurrency, mute/background pause enforcement, and slot recovery', () => {
+    let now = 3000;
+    const backend = new MockAudioBackend();
+    const audio = new AudioManager({ backend, nowMs: () => now });
+    audio.unlock();
+
+    // laser-warn 严格单并发，避免多道激光预警叠音刺耳
+    expect(audio.playSfx('laser-warn', { volumeScale: 0.6 })).toBe(true);
+    expect(audio.playSfx('laser-warn', { volumeScale: 0.6 })).toBe(false);
+    expect(backend.playedSfx).toEqual([{ id: 'laser-warn', options: { volumeScale: 0.6 } }]);
+
+    // 时长结束后槽位恢复
+    now += 200;
+    expect(audio.playSfx('laser-warn', { volumeScale: 0.5 })).toBe(true);
+    expect(backend.playedSfx).toHaveLength(2);
+
+    // 静音或切后台时静默拦截
+    now += 200;
+    audio.updateSettings({ muted: true });
+    expect(audio.playSfx('laser-warn')).toBe(false);
+
+    audio.updateSettings({ muted: false });
+    audio.setBackgroundPaused(true);
+    expect(audio.playSfx('laser-warn')).toBe(false);
+
+    audio.dispose();
+  });
+
+  it('synthesizes laser-warn cue cleanly in WebAudioBackend without throwing', () => {
+    const startedOscillators: Array<{ type: OscillatorType }> = [];
+    class StubAudioContext {
+      public state: AudioContextState = 'running';
+      public currentTime = 1.0;
+      public destination = {};
+      public createGain() {
+        return {
+          gain: {
+            setValueAtTime: () => {},
+            setTargetAtTime: () => {},
+            linearRampToValueAtTime: () => {},
+            exponentialRampToValueAtTime: () => {},
+            cancelScheduledValues: () => {},
+          },
+          connect: () => {},
+        };
+      }
+      public createOscillator() {
+        const osc = {
+          type: 'sine' as OscillatorType,
+          frequency: {
+            setValueAtTime: () => {},
+            setTargetAtTime: () => {},
+            exponentialRampToValueAtTime: () => {},
+          },
+          connect: () => {},
+          start: () => {
+            startedOscillators.push({ type: osc.type });
+          },
+          stop: () => {},
+        };
+        return osc;
+      }
+      public createBiquadFilter() {
+        return {
+          type: 'lowpass' as BiquadFilterType,
+          frequency: {
+            setValueAtTime: () => {},
+            setTargetAtTime: () => {},
+          },
+          connect: () => {},
+        };
+      }
+      public resume() {
+        return Promise.resolve();
+      }
+      public suspend() {
+        return Promise.resolve();
+      }
+      public close() {
+        return Promise.resolve();
+      }
+    }
+
+    const originalCtor = window.AudioContext;
+    Object.defineProperty(window, 'AudioContext', {
+      configurable: true,
+      writable: true,
+      value: StubAudioContext,
+    });
+    try {
+      const backend = new WebAudioBackend();
+      expect(backend.unlock()).toBe(true);
+      startedOscillators.length = 0; // 忽略初始化时的滚动共鸣振荡器
+      const durationMs = backend.playSynthSfx('laser-warn', { volumeScale: 0.7 });
+      expect(durationMs).toBe(130);
+      expect(startedOscillators.map((o) => o.type)).toEqual(['triangle', 'sine']);
+      backend.dispose();
+    } finally {
+      Object.defineProperty(window, 'AudioContext', {
+        configurable: true,
+        writable: true,
+        value: originalCtor,
+      });
+    }
   });
 });

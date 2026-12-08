@@ -2,7 +2,7 @@
 
 浏览器端第三人称 3D 太空滚球闯关游戏。玩家控制能量球在悬浮模块化轨道上收集金币、避开机关、跨越平台并抵达传送门。
 
-> 当前进度：**P8 存档与成长**（已交付版本化 `LocalStorage` 存档系统 `SaveManager` 与可替换 `StorageAdapter` 抽象，完整支持 V1→V2 自动迁移、损坏存档自动恢复与双编码提示、`QuotaExceededError`/存储禁用优雅降级；实现 6 款能量球皮肤渐进解锁与 10 项严格非重复成就体系、`GrowthModal` 成就图鉴与皮肤衣橱、`AchievementToast` 浮标与二次确认重置存档；全仓通过 96 项单元测试及 P8 刷新保留/损坏恢复/迁移 E2E 验收；MVP 收官阶段 P9 性能、兼容与发布即将启动）。详见 [docs/PROGRESS.md](docs/PROGRESS.md)。
+> 当前进度：**MVP 阶段（P0–P9）全部完成并已验收**（涵盖 3D 物理核心引擎、5 套递进关卡与四大机关、12 项统一核心 GLB 美术资产与 6 款可解锁皮肤、原创四路合成音频与 36 条双语机器人情绪反馈、版本化 `LocalStorage` 存档与 10 项非重复成就、以及 P9 零分配性能遥测、WebGL2/WASM 友好降级与子路径静态部署校验）。详见 [docs/PROGRESS.md](docs/PROGRESS.md)、[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) 与 [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md)。
 
 ## 核心规范与设计入口
 
@@ -11,6 +11,8 @@
 - 美术规范（唯一视觉基准）：[docs/ART_STYLE_GUIDE.md](docs/ART_STYLE_GUIDE.md)
 - 架构决策记录：[docs/ADR.md](docs/ADR.md)
 - 阶段开发进度：[docs/PROGRESS.md](docs/PROGRESS.md)
+- 生产部署指南：[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+- 性能与兼容基准报告：[docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md)
 - 主视觉参考图：[docs/StarRoam_Art_Assets_Recovered/README.md](docs/StarRoam_Art_Assets_Recovered/README.md)（最新优先参考总览：`02_asset_boards/星球漫游_蓝紫科幻素材总览.png` 与 `03_ball/未来球形机器人界面设计板.png`；概念图仅供审核对照，不可冒充运行截图或直接作为 3D 模型加载）
 
 ## 技术栈
@@ -65,10 +67,13 @@ npm run typecheck
 # 运行单元测试
 npm run test
 
-# 生产构建
+# 生产构建（支持子路径环境变量 VITE_BASE_PATH=/starroam/）
 npm run build
 
-# 运行 Playwright 端到端测试（真实 Chromium WebGL2 + Havok WASM 验收）
+# 自动化静态子路径部署验收（验证 /starroam/ 路径重写、WASM/GLB MIME、缓存头与文件魔数）
+npm run verify:deploy
+
+# 运行 Playwright 端到端测试（真实 Chromium WebGL2 + Havok WASM 全套 P1-P9 验收）
 npm run test:e2e
 
 # 固定相机核心资产验收展台（运行 npm run dev 后浏览器访问）

@@ -3,7 +3,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
@@ -35,6 +35,25 @@ interface TransientRingEffect {
 interface CheckpointPillarEffect {
   mesh: Mesh;
   ageSec: number;
+}
+
+const TRAIL_DIAMETER_BASE = 0.2;
+const TRAIL_DIAMETER_COMBO_3 = 0.24;
+const TRAIL_DIAMETER_COMBO_10 = 0.28;
+const CONTACT_SHADOW_LIFT = 0.03;
+
+/**
+ * Babylon TrailMesh 的 diameter 实际是管截面半径（0.20 = 0.40m 宽），
+ * 随连击阶梯克制增宽，保持锐利流线彗尾而不膨胀成粗带。
+ */
+export function resolveTrailDiameter(comboCount: number): number {
+  if (comboCount >= 10) {
+    return TRAIL_DIAMETER_COMBO_10;
+  }
+  if (comboCount >= 3) {
+    return TRAIL_DIAMETER_COMBO_3;
+  }
+  return TRAIL_DIAMETER_BASE;
 }
 
 function createSoftSparkTexture(scene: Scene): DynamicTexture {
@@ -122,6 +141,10 @@ export class UnifiedEffectsRig {
   private comboCount = 0;
   private disposed = false;
 
+  private readonly shadowDiscLocalNormal = new Vector3(0, 0, -1);
+  private readonly shadowNormalScratch = new Vector3(0, 1, 0);
+  private readonly shadowQuatScratch = new Quaternion();
+
   public constructor(scene: Scene, quality: QualityPreset = 'high') {
     this.scene = scene;
     this.qualityPreset = quality;
@@ -154,7 +177,7 @@ export class UnifiedEffectsRig {
     this.trailMaterial.albedoTexture = this.trailTexture;
     this.trailMaterial.opacityTexture = this.trailTexture;
     this.trailMaterial.albedoColor = Color3.FromHexString(resolveBallSkinPreset(this.skinId).energyHex);
-    this.trailMaterial.alpha = 0.5;
+    this.trailMaterial.alpha = 0.48;
     this.trailMaterial.alphaMode = Constants.ALPHA_ADD;
     this.trailMaterial.backFaceCulling = false;
     this.trailMaterial.disableDepthWrite = true;
@@ -182,8 +205,8 @@ export class UnifiedEffectsRig {
     this.pillarMaterial.backFaceCulling = false;
     this.pillarMaterial.disableDepthWrite = true;
 
-    // 3. 池化波纹/收集爆发光环（固定 8 个对象，运行时零分配）
-    for (let i = 0; i < 8; i += 1) {
+    // 3. 池化波纹/收集/传送门爆发光环（固定 10 个对象，运行时零分配）
+    for (let i = 0; i < 10; i += 1) {
       const mat = new StandardMaterial(`sr-vfx-ring-mat-${i}`, scene);
       mat.disableLighting = true;
       mat.emissiveColor = Color3.FromHexString(ART_PALETTE.edge);
@@ -241,7 +264,7 @@ export class UnifiedEffectsRig {
     const profile = QUALITY_PROFILES[this.qualityPreset];
     const trailEnabled = profile.trailEnabled && !this.reducedMotion;
     const trail = new TrailMesh('sr-ball-energy-trail', anchor, this.scene, {
-      diameter: 0.21,
+      diameter: resolveTrailDiameter(this.comboCount),
       length: profile.trailLength,
       segments: profile.trailLength,
       sections: 6,
@@ -273,16 +296,25 @@ export class UnifiedEffectsRig {
     halo.setEnabled(false);
     this.comboHaloMesh = halo;
 
-    // 球体正下方实时接触投影圆晕与跳跃落点定位环
+    // 球体正下方实时接触投影圆晕与跳跃落点定位环（按法向四元数贴合斜坡/平台）
     const shadow = CreateDisc('sr-ball-contact-shadow', { radius: 0.62, tessellation: 24 }, this.scene);
-    shadow.rotation.x = Math.PI / 2;
+    shadow.rotationQuaternion = Quaternion.FromUnitVectorsToRef(
+      this.shadowDiscLocalNormal,
+      Vector3.Up(),
+      new Quaternion(),
+    );
     shadow.position.set(initialPosition[0], Math.max(0.03, initialPosition[1] - 0.44), initialPosition[2]);
     shadow.material = this.shadowMaterial;
     shadow.isPickable = false;
     this.contactShadowMesh = shadow;
   }
 
-  public updateGroundShadow(ballPos: Vec3, surfaceY: number | null, grounded: boolean): void {
+  public updateGroundShadow(
+    ballPos: Vec3,
+    surfaceY: number | null,
+    grounded: boolean,
+    surfaceNormal: Vec3 | null = null,
+  ): void {
     if (this.disposed || !this.contactShadowMesh || this.contactShadowMesh.isDisposed()) {
       return;
     }
@@ -295,8 +327,35 @@ export class UnifiedEffectsRig {
       this.contactShadowMesh.setEnabled(false);
       return;
     }
+
+    if (surfaceNormal) {
+      this.shadowNormalScratch.set(surfaceNormal[0], surfaceNormal[1], surfaceNormal[2]);
+      if (this.shadowNormalScratch.lengthSquared() > 1e-6) {
+        this.shadowNormalScratch.normalize();
+      } else {
+        this.shadowNormalScratch.set(0, 1, 0);
+      }
+    } else {
+      this.shadowNormalScratch.set(0, 1, 0);
+    }
+
+    Quaternion.FromUnitVectorsToRef(
+      this.shadowDiscLocalNormal,
+      this.shadowNormalScratch,
+      this.shadowQuatScratch,
+    );
+    if (!this.contactShadowMesh.rotationQuaternion) {
+      this.contactShadowMesh.rotationQuaternion = this.shadowQuatScratch.clone();
+    } else {
+      this.contactShadowMesh.rotationQuaternion.copyFrom(this.shadowQuatScratch);
+    }
+
     this.contactShadowMesh.setEnabled(true);
-    this.contactShadowMesh.position.set(ballPos[0], surfaceY + 0.025, ballPos[2]);
+    this.contactShadowMesh.position.set(
+      ballPos[0] + this.shadowNormalScratch.x * CONTACT_SHADOW_LIFT,
+      surfaceY + this.shadowNormalScratch.y * CONTACT_SHADOW_LIFT,
+      ballPos[2] + this.shadowNormalScratch.z * CONTACT_SHADOW_LIFT,
+    );
     const scale = grounded ? 0.92 : Math.max(0.52, 1.05 - heightAbove * 0.09);
     this.contactShadowMesh.scaling.set(scale, scale, scale);
     this.shadowMaterial.alpha = grounded
@@ -315,8 +374,10 @@ export class UnifiedEffectsRig {
       this.ambientDustEmitter.position.set(position[0], position[1] + 2.2, position[2] + 8.5);
     }
     const speedRatio = Math.max(0.18, Math.min(1, horizontalSpeed / 6.5));
-    const comboBoost = this.comboCount >= 10 ? 1.2 : this.comboCount >= 3 ? 1.08 : 1.0;
-    this.trailMaterial.alpha = this.reducedMotion ? 0.18 * speedRatio : 0.52 * speedRatio * comboBoost;
+    const comboBoost = this.comboCount >= 10 ? 1.15 : this.comboCount >= 3 ? 1.07 : 1.0;
+    this.trailMaterial.alpha = this.reducedMotion
+      ? 0.16 * speedRatio
+      : Math.min(0.58, 0.48 * speedRatio * comboBoost);
 
     if (this.comboHaloMesh && this.comboHaloMaterial && this.comboCount >= 3) {
       this.comboHaloMesh.setEnabled(true);
@@ -384,9 +445,9 @@ export class UnifiedEffectsRig {
   }
 
   public setComboState(count: number): void {
-    this.comboCount = count;
+    this.comboCount = Math.max(0, count);
     if (this.trailMesh && !this.trailMesh.isDisposed()) {
-      this.trailMesh.diameter = count >= 10 ? 0.44 : 0.34;
+      this.trailMesh.diameter = resolveTrailDiameter(this.comboCount);
     }
   }
 
@@ -439,8 +500,38 @@ export class UnifiedEffectsRig {
     if (this.disposed) {
       return;
     }
-    this.triggerRing(from, ART_PALETTE.edge, 0.65, 2.7, this.reducedMotion ? 0.22 : 0.38, 0.88);
-    this.triggerRing(to, '#B56BFF', 0.55, 2.9, this.reducedMotion ? 0.24 : 0.44, 0.9);
+    // 门洞竖向青紫跃迁环（与终点星门保持同一视觉语言）+ 落点柔和扩散脉冲
+    this.triggerRing(
+      from,
+      ART_PALETTE.edge,
+      0.58,
+      2.75,
+      this.reducedMotion ? 0.22 : 0.4,
+      0.9,
+      true,
+    );
+    this.triggerRing(
+      to,
+      '#B56BFF',
+      0.52,
+      2.9,
+      this.reducedMotion ? 0.24 : 0.44,
+      0.92,
+      true,
+    );
+    if (!this.reducedMotion) {
+      this.triggerRing(from, '#B56BFF', 0.36, 1.95, 0.32, 0.74, true);
+      this.triggerRing(to, ART_PALETTE.edge, 0.36, 2.05, 0.36, 0.78, true);
+      this.triggerRing(
+        [to[0], Math.max(0.06, to[1] - 0.82), to[2]],
+        ART_PALETTE.edge,
+        0.55,
+        2.3,
+        0.44,
+        0.58,
+        false,
+      );
+    }
   }
 
   public spawnCoinBurst(position: Vec3, comboCount = this.comboCount): void {

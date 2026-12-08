@@ -1,6 +1,7 @@
 import { motion } from 'motion/react';
 import {
   resolveBallSkinPreset,
+  type CheckpointProgressTick,
   type ComboTier,
   type LevelProgressSnapshot,
   type Phase,
@@ -36,11 +37,11 @@ export interface GameHudProps {
 const PHASE_LABELS: Record<Phase, string> = {
   loading: '装载中…',
   ready: '已就绪',
-  playing: '物理模拟运行中',
+  playing: '挑战中',
   paused: '已暂停',
   failed: '挑战中断',
   completed: '已通关',
-  disposed: '引擎已销毁',
+  disposed: '已退出',
 };
 
 const QUALITY_LABELS: Record<QualityPreset, string> = {
@@ -97,7 +98,17 @@ export function GameHud({
   const { combo } = scoreHud;
   const showComboBadge = canvasMounted && combo.count > 0 && phase !== 'completed';
   const progressRatio = Math.max(0, Math.min(1, levelProgress?.progress ?? 0));
-  const checkpointTicks = levelProgress?.checkpointProgresses ?? [];
+  const resolvedCheckpointTicks: CheckpointProgressTick[] = levelProgress?.checkpointTicks
+    ? levelProgress.checkpointTicks.map((tick) => ({
+        id: tick.id,
+        progress: Math.max(0, Math.min(1, tick.progress)),
+        reached: tick.reached,
+      }))
+    : (levelProgress?.checkpointProgresses ?? []).map((cpRatio, idx) => ({
+        id: `cp-${idx}`,
+        progress: Math.max(0, Math.min(1, cpRatio)),
+        reached: Boolean(levelProgress?.activeCheckpointId),
+      }));
 
   return (
     <>
@@ -162,11 +173,13 @@ export function GameHud({
                   className="sr-course-fill"
                   style={{ transform: `scaleX(${progressRatio})` }}
                 />
-                {checkpointTicks.map((cpRatio, idx) => (
+                {resolvedCheckpointTicks.map((tick) => (
                   <span
-                    key={idx}
-                    className={`sr-course-cp-tick ${levelProgress.activeCheckpointId ? 'sr-course-cp-active' : ''}`}
-                    style={{ left: `${Math.round(cpRatio * 100)}%` }}
+                    key={tick.id}
+                    className={`sr-course-cp-tick ${tick.reached ? 'sr-course-cp-active' : ''}`}
+                    data-testid={`course-cp-tick-${tick.id}`}
+                    data-reached={tick.reached ? 'true' : 'false'}
+                    style={{ left: `${Math.round(tick.progress * 100)}%` }}
                     aria-hidden="true"
                   />
                 ))}

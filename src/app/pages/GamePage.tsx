@@ -15,6 +15,7 @@ import { createGameSession, getWorldLifecycleCounters } from '@/game/core';
 import { AchievementToast } from '@/app/components/AchievementToast';
 import { AudioSettingsPanel } from '@/app/components/AudioSettingsPanel';
 import { CanvasHost } from '@/app/components/CanvasHost';
+import { CompatibilityFallback } from '@/app/components/CompatibilityFallback';
 import { FailureOverlay } from '@/app/components/FailureOverlay';
 import { GameHud } from '@/app/components/GameHud';
 import { GrowthModal } from '@/app/components/GrowthModal';
@@ -34,6 +35,7 @@ export interface GamePageProps {
   sessionFactory?: SessionFactory;
   defaultLevelId?: string;
   autoStart?: boolean;
+  enforceCapabilitiesCheck?: boolean;
   onOpenShowcase?: () => void;
 }
 
@@ -69,11 +71,15 @@ export function GamePage({
   sessionFactory = createGameSession,
   defaultLevelId = DEFAULT_LEVEL_ID,
   autoStart = true,
+  enforceCapabilitiesCheck,
   onOpenShowcase,
 }: GamePageProps) {
+  const [capabilities, setLocalCapabilities] = useState(() => detectRuntimeCapabilities());
   const [canvasMounted, setCanvasMounted] = useState(true);
   const [touchVisible, setTouchVisible] = useState<boolean>(() => detectTouchDevice());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [telemetryOpen, setTelemetryOpen] = useState(false);
+  const [controlsHintDismissed, setControlsHintDismissed] = useState(false);
   const [levelSelectOpen, setLevelSelectOpen] = useState(false);
   const [growthOpen, setGrowthOpen] = useState(false);
   const [revealedSettlement, setRevealedSettlement] = useState<LevelSettlement | null>(null);
@@ -126,7 +132,13 @@ export function GamePage({
   const resetTelemetryMetrics = useAppStore((state) => state.resetTelemetryMetrics);
 
   useEffect(() => {
-    setCapabilities(detectRuntimeCapabilities());
+    setCapabilities(capabilities);
+  }, [capabilities, setCapabilities]);
+
+  const handleRecheckCapabilities = useCallback(() => {
+    const nextCapabilities = detectRuntimeCapabilities();
+    setLocalCapabilities(nextCapabilities);
+    setCapabilities(nextCapabilities);
   }, [setCapabilities]);
 
   useEffect(() => {
@@ -198,7 +210,21 @@ export function GamePage({
     };
   }, [activeAchievementToast, dismissAchievementToast]);
 
-  // 暂停快捷键 Esc / P（若选关或成长弹窗打开则优先关闭弹窗）
+  const handleRestart = useCallback(
+    (event?: React.MouseEvent<HTMLButtonElement>) => {
+      event?.currentTarget.blur();
+      const session = sessionRef.current;
+      if (!session) {
+        return;
+      }
+      session.playUiClick?.();
+      resetTelemetryMetrics();
+      void session.restart();
+    },
+    [resetTelemetryMetrics],
+  );
+
+  // 暂停快捷键 Esc / P（若选关或成长弹窗打开则优先关闭弹窗）与速通重开快捷键 R
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || isEditableTarget(event.target)) {
@@ -213,6 +239,30 @@ export function GamePage({
           session.resume();
         }
         pausedByModalRef.current = false;
+        return;
+      }
+      if (
+        event.code === 'KeyR' &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !levelSelectOpen &&
+        !growthOpen &&
+        !settingsOpen
+      ) {
+        const session = sessionRef.current;
+        if (!session) {
+          return;
+        }
+        const currentPhase = session.getPhase();
+        if (
+          currentPhase === 'playing' ||
+          currentPhase === 'paused' ||
+          currentPhase === 'completed'
+        ) {
+          event.preventDefault();
+          handleRestart();
+        }
         return;
       }
       if (event.code !== 'Escape' && event.code !== 'KeyP') {
@@ -235,7 +285,48 @@ export function GamePage({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [growthOpen, levelSelectOpen]);
+  }, [growthOpen, handleRestart, levelSelectOpen, settingsOpen]);
+
+  const controlsHintContextActive =
+    canvasMounted &&
+    phase === 'playing' &&
+    !levelSelectOpen &&
+    !growthOpen &&
+    !settingsOpen;
+  const showControlsHint = controlsHintContextActive && !controlsHintDismissed;
+
+  // 首次进入游玩后约 4 秒或玩家开始移动/跳跃时自动淡出快捷键提示条
+  useEffect(() => {
+    if (!showControlsHint) {
+      return;
+    }
+    const timerId = window.setTimeout(() => {
+      setControlsHintDismissed(true);
+    }, 4000);
+    const handlePlayerActionKey = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) {
+        return;
+      }
+      if (
+        event.code === 'KeyW' ||
+        event.code === 'KeyA' ||
+        event.code === 'KeyS' ||
+        event.code === 'KeyD' ||
+        event.code === 'ArrowUp' ||
+        event.code === 'ArrowDown' ||
+        event.code === 'ArrowLeft' ||
+        event.code === 'ArrowRight' ||
+        event.code === 'Space'
+      ) {
+        setControlsHintDismissed(true);
+      }
+    };
+    window.addEventListener('keydown', handlePlayerActionKey);
+    return () => {
+      window.clearTimeout(timerId);
+      window.removeEventListener('keydown', handlePlayerActionKey);
+    };
+  }, [showControlsHint]);
 
   const handleCanvasReady = useCallback(
     (canvas: HTMLCanvasElement) => {
@@ -262,6 +353,7 @@ export function GamePage({
       });
       const unsubscribeJump = session.events.on('player:jump', () => {
         recordJump();
+        setControlsHintDismissed(true);
       });
       const unsubscribeRespawn = session.events.on('player:respawned', ({ respawnCount: count }) => {
         recordRespawn(count);
@@ -352,17 +444,6 @@ export function GamePage({
     } else if (phase === 'ready') {
       session.start();
     }
-  };
-
-  const handleRestart = (event?: React.MouseEvent<HTMLButtonElement>) => {
-    event?.currentTarget.blur();
-    const session = sessionRef.current;
-    if (!session) {
-      return;
-    }
-    session.playUiClick?.();
-    resetTelemetryMetrics();
-    void session.restart();
   };
 
   const handleContinueFromFailure = () => {
@@ -539,6 +620,26 @@ export function GamePage({
     canvasMounted && phase === 'failed' && errorMessage === null && scoreHud.failureSummary !== null;
   const touchDisabled = !canvasMounted || phase !== 'playing';
 
+  const shouldGateCapabilities =
+    enforceCapabilitiesCheck ?? sessionFactory === createGameSession;
+  const capabilitiesUnsupported =
+    shouldGateCapabilities && (!capabilities.webgl2 || !capabilities.wasm);
+
+  if (capabilitiesUnsupported) {
+    return (
+      <main
+        className="sr-viewport sr-compat-viewport"
+        data-reduced-motion={reducedMotion ? 'true' : 'false'}
+        data-phase="failed"
+      >
+        <CompatibilityFallback
+          capabilities={capabilities}
+          onRecheck={handleRecheckCapabilities}
+        />
+      </main>
+    );
+  }
+
   return (
     <main
       className="sr-viewport"
@@ -605,6 +706,7 @@ export function GamePage({
           hapticsEnabled={hapticsEnabled}
           hapticsSupported={hapticsSupported}
           locale={locale}
+          telemetry={{ landingCount, jumpCount, respawnCount }}
           onUpdateAudio={handleUpdateAudio}
           onSelectQuality={(preset) => setQualityPreset(preset)}
           onSelectBallSkin={(skinId) => setBallSkinId(skinId)}
@@ -776,11 +878,42 @@ export function GamePage({
           onJumpChange={handleTouchJump}
         />
 
+        {controlsHintContextActive && (
+          <div
+            className={`sr-controls-hint-pill ${showControlsHint ? 'sr-controls-hint-visible' : 'sr-controls-hint-hidden'}`}
+            data-testid="controls-hint-pill"
+            data-visible={showControlsHint ? 'true' : 'false'}
+            aria-hidden={!showControlsHint}
+          >
+            <span className="sr-controls-hint-item">
+              <kbd className="sr-kbd">WASD</kbd> / 方向键移动
+            </span>
+            <span className="sr-controls-hint-sep" aria-hidden="true">
+              {' · '}
+            </span>
+            <span className="sr-controls-hint-item">
+              <kbd className="sr-kbd">空格</kbd>跳跃
+            </span>
+            <span className="sr-controls-hint-sep" aria-hidden="true">
+              {' · '}
+            </span>
+            <span className="sr-controls-hint-item">
+              <kbd className="sr-kbd">R</kbd> 重开
+            </span>
+            <span className="sr-controls-hint-sep" aria-hidden="true">
+              {' · '}
+            </span>
+            <span className="sr-controls-hint-item">
+              <kbd className="sr-kbd">Esc</kbd> 暂停
+            </span>
+          </div>
+        )}
+
         <footer className="sr-bottombar" aria-label="游戏控制栏">
-          <div className="sr-control-bar">
+          <div className="sr-control-bar sr-arcade-dock">
             <button
               type="button"
-              className="sr-btn sr-btn-primary sr-btn-sm"
+              className="sr-btn sr-btn-primary sr-btn-sm sr-dock-btn"
               disabled={!canvasMounted || (phase !== 'playing' && phase !== 'paused' && phase !== 'ready')}
               onClick={handleTogglePause}
             >
@@ -788,15 +921,18 @@ export function GamePage({
             </button>
             <button
               type="button"
-              className="sr-btn sr-btn-secondary sr-btn-sm"
+              className="sr-btn sr-btn-secondary sr-btn-sm sr-dock-btn"
+              data-testid="restart-level-btn"
+              aria-label="重新开始（重新下落）"
+              title="重新开始本关（快捷键 R）"
               disabled={!canvasMounted || phase === 'loading' || phase === 'disposed'}
               onClick={handleRestart}
             >
-              重新下落
+              重新开始
             </button>
             <button
               type="button"
-              className="sr-btn sr-btn-secondary sr-btn-sm"
+              className="sr-btn sr-btn-secondary sr-btn-sm sr-dock-btn"
               data-testid="toggle-engine-mount-btn"
               onClick={handleToggleEngineMount}
             >
@@ -857,7 +993,26 @@ export function GamePage({
                 资产展台
               </button>
             )}
-            <span className="sr-dock-telemetry" aria-label="物理遥测">
+            <button
+              type="button"
+              className={`sr-dock-chip sr-dock-telemetry-toggle ${telemetryOpen ? 'sr-dock-chip-active' : ''}`}
+              data-testid="toggle-telemetry-btn"
+              aria-expanded={telemetryOpen}
+              title={telemetryOpen ? '收起运行遥测数据' : '展开运行遥测数据'}
+              onClick={(event) => {
+                event.currentTarget.blur();
+                sessionRef.current?.playUiClick?.();
+                setTelemetryOpen((prev) => !prev);
+              }}
+            >
+              遥测
+            </button>
+            <span
+              className={`sr-dock-telemetry ${telemetryOpen ? 'sr-dock-telemetry-expanded' : 'sr-dock-telemetry-collapsed'}`}
+              data-testid="dock-telemetry-readout"
+              data-expanded={telemetryOpen ? 'true' : 'false'}
+              aria-label="物理遥测"
+            >
               <span data-testid="landing-counter">着陆 {landingCount}</span>
               <span data-testid="jump-counter">跳跃 {jumpCount}</span>
               <span data-testid="respawn-counter">重生 {respawnCount}</span>

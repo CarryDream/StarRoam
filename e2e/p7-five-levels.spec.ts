@@ -206,14 +206,18 @@ async function driveToPoint(
         options.jumpWhenZAtLeast !== undefined &&
         !jumped &&
         bz >= options.jumpWhenZAtLeast &&
-        session.ball.grounded
+        (session.ball.grounded || bz <= options.jumpWhenZAtLeast + 1.2)
       ) {
         jumped = true;
         await page.keyboard.down('Space');
         await page.waitForTimeout(85);
         await page.keyboard.up('Space');
       } else {
-        await page.waitForTimeout(50);
+        const approachingJump =
+          options.jumpWhenZAtLeast !== undefined &&
+          !jumped &&
+          bz >= options.jumpWhenZAtLeast - 3.5;
+        await page.waitForTimeout(approachingJump ? 25 : 50);
       }
     }
     return readDiagnostics(page);
@@ -426,20 +430,22 @@ test.describe('P7 Five-Level Campaign, New Mechanisms & Unlock Progression', () 
     expect(l4Init.session?.assets.loadedIds).toContain('platform-moving-4m');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'p7-orbit04-moving.png') });
 
-    // 连续断桥三连跳抵达升降台码头 (edges at 14.0, 23.6, 33.2，保持连贯跑跳节奏)
-    await driveToPoint(page, 0, 20.1, { jumpWhenZAtLeast: 13.4, tolerance: 1.2 });
-    await driveToPoint(page, 1.2, 29.7, { jumpWhenZAtLeast: 23.0, tolerance: 1.2 });
-    await driveToPoint(page, 0, 43.2, { jumpWhenZAtLeast: 32.6, tolerance: 0.9, stopAtTarget: true });
+    // 连续断桥三连跳抵达升降台码头 (edges at 14.0, 23.6, 33.2，保持连贯跑跳节奏并留足 1.2m 起跳窗口)
+    await driveToPoint(page, 0, 20.1, { jumpWhenZAtLeast: 12.8, tolerance: 1.2 });
+    await driveToPoint(page, 1.2, 29.7, { jumpWhenZAtLeast: 22.4, tolerance: 1.2 });
+    await driveToPoint(page, 0, 43.2, { jumpWhenZAtLeast: 32.0, tolerance: 0.9, stopAtTarget: true });
 
-    // 等待竖直升降台到达低位 -> 上车 -> 松开所有按键静待电梯将球托升至高空 Y=+3.0
+    // 等待竖直升降台到达低位且留足 >= 0.9s 停靠裕度 -> 上车 -> 松开所有按键静待电梯将球托升至高空 Y=+3.0
     await waitForMovingCondition(
       page,
-      (sec) => evalMovingFactor(sec, 5.5, -Math.PI / 2, 1.6) <= -0.82,
+      (sec) =>
+        evalMovingFactor(sec, 5.5, -Math.PI / 2, 1.6) <= -0.82 &&
+        evalMovingFactor(sec + 0.9, 5.5, -Math.PI / 2, 1.6) <= -0.75,
     );
     await driveToPoint(page, 0, 47.4, { tolerance: 0.65, stopAtTarget: true });
     await expect
       .poll(async () => (await readDiagnostics(page)).session?.ball.position[1] ?? 0, {
-        timeout: 8_000,
+        timeout: 12_000,
       })
       .toBeGreaterThan(3.15);
 
@@ -452,15 +458,17 @@ test.describe('P7 Five-Level Campaign, New Mechanisms & Unlock Progression', () 
       .toBe('o4-cp1-sky-dock');
     await driveToPoint(page, 0, 60.4, { tolerance: 0.7, stopAtTarget: true });
 
-    // 等待 Z 向水平摆渡平台靠岸 -> 上车 -> 放手验证无打滑随车摆渡至 Z>=71.2
+    // 等待 Z 向水平摆渡平台靠岸且留足 >= 0.9s 停靠裕度 -> 上车 -> 放手验证无打滑随车摆渡至 Z>=71.2
     await waitForMovingCondition(
       page,
-      (sec) => evalMovingFactor(sec, 5.6, -Math.PI / 2, 1.5) <= -0.82,
+      (sec) =>
+        evalMovingFactor(sec, 5.6, -Math.PI / 2, 1.5) <= -0.82 &&
+        evalMovingFactor(sec + 0.9, 5.6, -Math.PI / 2, 1.5) <= -0.75,
     );
     await driveToPoint(page, 0, 65.0, { tolerance: 0.8, stopAtTarget: true });
     await expect
       .poll(async () => (await readDiagnostics(page)).session?.ball.position[2] ?? 0, {
-        timeout: 8_000,
+        timeout: 12_000,
       })
       .toBeGreaterThan(71.2);
     await driveToPoint(page, 0, 80.2, { tolerance: 0.8, stopAtTarget: true });
@@ -480,9 +488,9 @@ test.describe('P7 Five-Level Campaign, New Mechanisms & Unlock Progression', () 
         { timeout: 8_000, intervals: [55] },
       )
       .toBe(true);
-    await driveToPoint(page, 0, 95.0, { jumpWhenZAtLeast: 88.9, tolerance: 1.3 });
-    await driveToPoint(page, 0, 104.2, { jumpWhenZAtLeast: 97.4, tolerance: 1.3 });
-    await driveToPoint(page, 0, 121.0, { jumpWhenZAtLeast: 106.6, tolerance: 1.2 });
+    await driveToPoint(page, 0, 95.0, { jumpWhenZAtLeast: 88.7, tolerance: 1.3 });
+    await driveToPoint(page, 0, 104.2, { jumpWhenZAtLeast: 97.0, tolerance: 1.3 });
+    await driveToPoint(page, 0, 121.0, { jumpWhenZAtLeast: 106.2, tolerance: 1.2 });
     await recordSettlement('orbit-04');
     await expect(page.getByTestId('next-level-btn')).toContainText('星际穿越');
     await page.getByTestId('next-level-btn').click();
@@ -534,7 +542,7 @@ test.describe('P7 Five-Level Campaign, New Mechanisms & Unlock Progression', () 
       page,
       (sec) => Math.abs(evalMovingFactor(sec, 6.2, 0, 1.0)) <= 0.25,
     );
-    await driveToPoint(page, 0, 113.6, { jumpWhenZAtLeast: 108.3, tolerance: 1.2, stopAtTarget: true });
+    await driveToPoint(page, 0, 113.6, { jumpWhenZAtLeast: 107.9, tolerance: 1.2, stopAtTarget: true });
     await expect
       .poll(
         async () => {

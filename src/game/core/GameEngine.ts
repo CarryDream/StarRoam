@@ -17,6 +17,7 @@ import {
   type LevelCatalogItem,
   type LevelEntityCounts,
   type LevelProgressSnapshot,
+  type PerformanceTelemetrySnapshot,
   type QualityPreset,
   type RespawnMode,
   type RobotMessage,
@@ -36,10 +37,13 @@ import {
   LevelManager,
   PlayerController,
   ScoreManager,
+  evaluateLaserState,
+  type LaserPhase,
   type LevelCompletionFact,
 } from '@/game/systems';
 import { GameClock } from './Clock';
 import { EventBus } from './EventBus';
+import { PerformanceMonitor } from './performanceTelemetry';
 
 export interface GameEngineCallbacks {
   isSimulationActive: () => boolean;
@@ -55,6 +59,15 @@ export interface GameEngineFeedbackOptions {
 }
 
 const LANDING_IMPACT_THRESHOLD = 0.6;
+const LASER_WARN_AUDIBLE_RADIUS_M = 18;
+const LASER_WARN_COOLDOWN_MS = 250;
+
+function readMonotonicNowMs(): number {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
 
 /**
  * 引擎核心协调器（P4 接入事件驱动 ComboManager / ScoreManager 与失败/通关结算）：
@@ -75,7 +88,9 @@ export class GameEngine {
   private readonly haptics: HapticsController;
   private readonly emotionManager: EmotionManager;
   private readonly effectManager: EffectManager;
+  private readonly performanceMonitor = new PerformanceMonitor();
   private readonly sessionBestScores = new Map<string, number>();
+  private readonly laserPhases = new Map<string, LaserPhase>();
 
   private initialized = false;
   private initializingPromise: Promise<void> | null = null;
@@ -87,6 +102,7 @@ export class GameEngine {
   private respawnCount = 0;
   private lastHorizontalSpeed = 0;
   private lastCollisionEventMs = -1000;
+  private lastLaserWarnEventMs = -LASER_WARN_COOLDOWN_MS;
   private respawnMode: RespawnMode = 'auto';
   private qualityPreset: QualityPreset = 'high';
   private reducedMotion = false;
@@ -310,6 +326,10 @@ export class GameEngine {
     return this.emotionManager.getDiagnostics();
   }
 
+  public getPerformanceSnapshot(): PerformanceTelemetrySnapshot {
+    return this.performanceMonitor.getSnapshot();
+  }
+
   public setBallSkin(skinId: string): void {
     if (this.disposed) {
       return;
@@ -334,6 +354,8 @@ export class GameEngine {
     if (this.disposed) {
       return;
     }
+
+    const loadStartMs = readMonotonicNowMs();
 
     const hasConfiguredLevel = this.levelManager.hasLevel(levelId);
     if (!hasConfiguredLevel && this.world.loadLevelConfig) {
@@ -402,12 +424,16 @@ export class GameEngine {
     this.respawnCount = 0;
     this.lastHorizontalSpeed = 0;
     this.lastCollisionEventMs = -1000;
+    this.resetLaserPhaseTracker();
     this.playerController.reset();
     this.inputSystem.clear();
     this.resetLandingTracker();
     this.snapCameraToBall();
     this.ensureRenderLoop();
     this.world.renderFrame();
+
+    const loadElapsedMs = Math.max(0, readMonotonicNowMs() - loadStartMs);
+    this.performanceMonitor.recordLoadDuration(loadElapsedMs, levelSwitched);
   }
 
   public resetLevelEntities(): void {
@@ -428,6 +454,7 @@ export class GameEngine {
     this.respawnCount = 0;
     this.lastHorizontalSpeed = 0;
     this.lastCollisionEventMs = -1000;
+    this.resetLaserPhaseTracker();
     this.playerController.reset();
     this.inputSystem.clear();
     this.resetLandingTracker();
@@ -468,6 +495,7 @@ export class GameEngine {
     this.emotionManager.dispose();
     this.audioManager.dispose();
     this.haptics.cancel();
+    this.laserPhases.clear();
 
     if (this.loopRunning) {
       this.world.stopLoop();
@@ -546,6 +574,61 @@ export class GameEngine {
     this.previousVelocityY = telemetry.linearVelocity[1];
   }
 
+  private resetLaserPhaseTracker(): void {
+    this.laserPhases.clear();
+    this.lastLaserWarnEventMs = -LASER_WARN_COOLDOWN_MS;
+    const level = this.levelManager.getActiveLevel();
+    if (!level) {
+      return;
+    }
+    for (const obstacle of level.obstacles) {
+      if (obstacle.type === 'laser') {
+        this.laserPhases.set(obstacle.id, evaluateLaserState(obstacle, 0).phase);
+      }
+    }
+  }
+
+  private updateLaserWarningAudio(ballPosition: Vec3, elapsedMs: number): void {
+    const level = this.levelManager.getActiveLevel();
+    if (!level || level.obstacles.length === 0) {
+      return;
+    }
+
+    const elapsedSec = elapsedMs / 1000;
+    let closestWarningDist = Number.POSITIVE_INFINITY;
+
+    for (const obstacle of level.obstacles) {
+      if (obstacle.type !== 'laser') {
+        continue;
+      }
+      const nextPhase = evaluateLaserState(obstacle, elapsedSec).phase;
+      const prevPhase = this.laserPhases.get(obstacle.id);
+      this.laserPhases.set(obstacle.id, nextPhase);
+
+      if (prevPhase === 'off' && nextPhase === 'warning') {
+        const dist = Math.hypot(
+          ballPosition[0] - obstacle.position[0],
+          ballPosition[1] - obstacle.position[1],
+          ballPosition[2] - obstacle.position[2],
+        );
+        if (dist <= LASER_WARN_AUDIBLE_RADIUS_M && dist < closestWarningDist) {
+          closestWarningDist = dist;
+        }
+      }
+    }
+
+    if (
+      closestWarningDist <= LASER_WARN_AUDIBLE_RADIUS_M &&
+      elapsedMs - this.lastLaserWarnEventMs >= LASER_WARN_COOLDOWN_MS
+    ) {
+      const proximity = 1 - closestWarningDist / LASER_WARN_AUDIBLE_RADIUS_M;
+      const volumeScale = Number((0.35 + proximity * 0.55).toFixed(3));
+      if (this.audioManager.playSfx('laser-warn', { volumeScale })) {
+        this.lastLaserWarnEventMs = elapsedMs;
+      }
+    }
+  }
+
   private ensureRenderLoop(): void {
     if (this.loopRunning || this.disposed) {
       return;
@@ -566,6 +649,7 @@ export class GameEngine {
       }
 
       if (!this.clock.isHidden()) {
+        this.performanceMonitor.recordFrame(rawDeltaMs);
         this.world.renderFrame();
       }
     });
@@ -703,6 +787,8 @@ export class GameEngine {
         deaths: settlement.deaths,
         score: settlement.score,
       });
+    } else {
+      this.updateLaserWarningAudio(ballAfter.position, nowElapsedMs);
     }
 
     this.cameraController.setShakeOffset(this.effectManager.stepShake(fixedStepSec));

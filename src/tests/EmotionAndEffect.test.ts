@@ -3,12 +3,16 @@ import { FEEDBACK_MESSAGES } from '@/content/feedback';
 import type {
   AudioBackend,
   AudioPlayOptions,
+  BallTelemetry,
   EmotionCategory,
+  LevelConfig,
   RobotMessage,
   RobotMood,
   SoundEffectId,
+  Vec3,
+  WorldAdapter,
 } from '@/game/contracts';
-import { EventBus } from '@/game/core';
+import { EventBus, GameSessionImpl } from '@/game/core';
 import {
   AudioManager,
   EffectManager,
@@ -230,18 +234,205 @@ describe('P6 EmotionManager, Bilingual Message Pool & EffectManager', () => {
     expect(effect.stepShake(0.016)).toEqual([0, 0, 0]);
     expect(backend.playedSfx.some((s) => s.id === 'collision')).toBe(true);
 
-    // 检查点与通关事件触发对应音效
-    now += 200;
-    events.emit('checkpoint:reached', { id: 'cp1' });
-    events.emit('record:broken', { previous: 100, current: 500 });
-    events.emit('level:completed', { timeMs: 25_000, coins: 12, deaths: 0, score: 1500 });
-    expect(backend.playedSfx.some((s) => s.id === 'checkpoint')).toBe(true);
-    expect(backend.playedSfx.some((s) => s.id === 'record')).toBe(true);
-    expect(backend.playedSfx.some((s) => s.id === 'portal')).toBe(true);
-    expect(backend.playedSfx.some((s) => s.id === 'complete')).toBe(true);
+    // 检查点与通关事件触发对应音效（此时 reducedMotion=true，portal 立即触发、complete 延迟 160ms）
+    vi.useFakeTimers();
+    try {
+      now += 200;
+      events.emit('checkpoint:reached', { id: 'cp1' });
+      events.emit('record:broken', { previous: 100, current: 500 });
+      events.emit('level:completed', { timeMs: 25_000, coins: 12, deaths: 0, score: 1500 });
+      expect(backend.playedSfx.some((s) => s.id === 'checkpoint')).toBe(true);
+      expect(backend.playedSfx.some((s) => s.id === 'record')).toBe(true);
+      expect(backend.playedSfx.some((s) => s.id === 'portal')).toBe(true);
+      expect(backend.playedSfx.some((s) => s.id === 'complete')).toBe(false);
+
+      vi.advanceTimersByTime(160);
+      expect(backend.playedSfx.some((s) => s.id === 'complete')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
 
     effect.dispose();
     audio.dispose();
     expect(events.getListenerCount()).toBe(0);
+  });
+
+  it('staggers goal completion fanfare (400ms normal / 160ms reducedMotion) and cancels pending timer on reset or dispose', () => {
+    vi.useFakeTimers();
+    try {
+      let now = 5000;
+      const events = new EventBus();
+      const backend = new SpyAudioBackend();
+      const audio = new AudioManager({ backend, nowMs: () => now });
+      const haptics = new HapticsController();
+      const effect = new EffectManager({ events, audio, haptics });
+
+      // 1. 正常模式：portal 第 0 帧即响，complete 在 400ms 后响起
+      events.emit('level:completed', { timeMs: 12_000, coins: 5, deaths: 0, score: 800 });
+      expect(backend.playedSfx.map((s) => s.id)).toEqual(['portal']);
+
+      vi.advanceTimersByTime(399);
+      expect(backend.playedSfx.map((s) => s.id)).toEqual(['portal']);
+
+      now += 400;
+      vi.advanceTimersByTime(1);
+      expect(backend.playedSfx.map((s) => s.id)).toEqual(['portal', 'complete']);
+
+      // 2. 减少动态效果模式：complete 在 160ms 后响起
+      backend.playedSfx.length = 0;
+      now += 500;
+      effect.setReducedMotion(true);
+      events.emit('level:completed', { timeMs: 12_500, coins: 5, deaths: 0, score: 800 });
+      expect(backend.playedSfx.map((s) => s.id)).toEqual(['portal']);
+
+      vi.advanceTimersByTime(159);
+      expect(backend.playedSfx.map((s) => s.id)).toEqual(['portal']);
+
+      now += 160;
+      vi.advanceTimersByTime(1);
+      expect(backend.playedSfx.map((s) => s.id)).toEqual(['portal', 'complete']);
+
+      // 3. resetComboState（重开/切关）必须取消尚未触发的 complete 定时器
+      backend.playedSfx.length = 0;
+      now += 500;
+      effect.setReducedMotion(false);
+      events.emit('level:completed', { timeMs: 13_000, coins: 5, deaths: 0, score: 800 });
+      expect(backend.playedSfx.map((s) => s.id)).toEqual(['portal']);
+      effect.resetComboState();
+      now += 1000;
+      vi.advanceTimersByTime(1000);
+      expect(backend.playedSfx.map((s) => s.id)).toEqual(['portal']);
+
+      // 4. dispose 必须取消尚未触发的 complete 定时器
+      backend.playedSfx.length = 0;
+      now += 500;
+      events.emit('level:completed', { timeMs: 14_000, coins: 5, deaths: 0, score: 800 });
+      expect(backend.playedSfx.map((s) => s.id)).toEqual(['portal']);
+      effect.dispose();
+      now += 1000;
+      vi.advanceTimersByTime(1000);
+      expect(backend.playedSfx.map((s) => s.id)).toEqual(['portal']);
+
+      audio.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('plays laser-warn once per off->warning cycle within 18m, ignores distant lasers, respects mute, and resets on restart', async () => {
+    class LaserAudioTestWorld implements WorldAdapter {
+      public ballPos: Vec3 = [0, 1.5, 0];
+      private frameCb: ((deltaMs: number) => void) | null = null;
+      public async init(): Promise<void> {}
+      public async loadLevel(): Promise<void> {}
+      public async loadLevelConfig(level: LevelConfig): Promise<void> {
+        this.ballPos = [...level.spawn];
+      }
+      public resetEntities(): void {
+        this.ballPos = [0, 1.5, 0];
+      }
+      public stepPhysics(): void {}
+      public renderFrame(): void {}
+      public startLoop(onFrame: (rawDeltaMs: number) => void): void {
+        this.frameCb = onFrame;
+      }
+      public stopLoop(): void {
+        this.frameCb = null;
+      }
+      public tickSteps(steps: number): void {
+        for (let i = 0; i < steps; i += 1) {
+          this.frameCb?.(1000 / 60);
+        }
+      }
+      public resize(): void {}
+      public getBallTelemetry(): BallTelemetry {
+        return {
+          position: [...this.ballPos],
+          linearVelocity: [0, 0, 0],
+          grounded: true,
+        };
+      }
+      public dispose(): void {
+        this.stopLoop();
+      }
+    }
+
+    const laserLevel = {
+      schemaVersion: 1,
+      id: 'laser-warn-audio-lvl',
+      theme: 'orbit',
+      spawn: [0, 1.5, 0],
+      gravity: [0, -9.81, 0],
+      fallY: -12,
+      parSeconds: 60,
+      platforms: [{ id: 'p1', type: 'box', position: [0, -0.25, 16], size: [5, 0.5, 40] }],
+      obstacles: [
+        {
+          id: 'near-laser',
+          type: 'laser',
+          position: [0, 0, 10], // 距离起点约 10.1m（<= 18m）
+          width: 4.0,
+          height: 1.7,
+          yaw: 0,
+          activeSec: 1.0,
+          inactiveSec: 2.0,
+          warningSec: 0.5, // safeOffSec = 1.5s -> 在 1.5s 进入 warning
+          phaseOffsetSec: 0,
+        },
+        {
+          id: 'far-laser',
+          type: 'laser',
+          position: [0, 0, 30], // 距离起点约 30m（> 18m）
+          width: 4.0,
+          height: 1.7,
+          yaw: 0,
+          activeSec: 1.0,
+          inactiveSec: 1.0,
+          warningSec: 0.4, // safeOffSec = 0.6s -> 远端先进入 warning，但超出 18m 听距
+          phaseOffsetSec: 0,
+        },
+      ],
+      goal: { position: [0, 1.1, 34], radius: 1.4 },
+    };
+
+    let now = 10_000;
+    const world = new LaserAudioTestWorld();
+    const backend = new SpyAudioBackend();
+    const session = new GameSessionImpl({
+      world,
+      initialLevels: [laserLevel],
+      audioBackend: backend,
+      nowMs: () => {
+        now += 20;
+        return now;
+      },
+    });
+
+    await session.load('laser-warn-audio-lvl');
+    session.start();
+
+    // 推进 1.2s（72 步）：far-laser 在 0.6s 进入 warning 但距离 30m > 18m，不应发声
+    world.tickSteps(72);
+    expect(backend.playedSfx.filter((s) => s.id === 'laser-warn')).toHaveLength(0);
+
+    // 再推进 0.8s（总计 2.0s）：near-laser 在 1.5s 从 off -> warning，且仅发声 1 次
+    world.tickSteps(48);
+    const firstCycleWarns = backend.playedSfx.filter((s) => s.id === 'laser-warn');
+    expect(firstCycleWarns).toHaveLength(1);
+    expect(firstCycleWarns[0]!.options?.volumeScale).toBeGreaterThan(0.35);
+    expect(firstCycleWarns[0]!.options?.volumeScale).toBeLessThanOrEqual(0.9);
+
+    // 静音后进入下一周期（总计 5.0s，下一轮 warning 在 4.5s）-> 静音拦截不得发声
+    session.setAudioSettings({ muted: true });
+    world.tickSteps(180);
+    expect(backend.playedSfx.filter((s) => s.id === 'laser-warn')).toHaveLength(1);
+
+    // 取消静音并重开：跟踪相位清零，重新在 1.5s 触发一次 laser-warn
+    session.setAudioSettings({ muted: false });
+    await session.restart();
+    world.tickSteps(120);
+    expect(backend.playedSfx.filter((s) => s.id === 'laser-warn')).toHaveLength(2);
+
+    session.dispose();
   });
 });

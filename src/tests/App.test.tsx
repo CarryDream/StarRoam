@@ -72,14 +72,14 @@ describe('App (P1 Engine Host & Lifecycle UI)', () => {
     expect(screen.getByText(`Style v${STYLE_VERSION}`)).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByTestId('session-phase-badge')).toHaveTextContent('物理模拟运行中');
+      expect(screen.getByTestId('session-phase-badge')).toHaveTextContent('挑战中');
     });
 
     fireEvent.click(screen.getByRole('button', { name: '暂停' }));
     expect(screen.getByTestId('session-phase-badge')).toHaveTextContent('已暂停');
 
     fireEvent.click(screen.getByRole('button', { name: '继续' }));
-    expect(screen.getByTestId('session-phase-badge')).toHaveTextContent('物理模拟运行中');
+    expect(screen.getByTestId('session-phase-badge')).toHaveTextContent('挑战中');
 
     const motionBtn = screen.getByRole('button', { name: /动态效果：/ });
     const initialPressed = motionBtn.getAttribute('aria-pressed');
@@ -108,7 +108,7 @@ describe('App (P1 Engine Host & Lifecycle UI)', () => {
     fireEvent.click(screen.getByRole('button', { name: '重试初始化' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('session-phase-badge')).toHaveTextContent('物理模拟运行中');
+      expect(screen.getByTestId('session-phase-badge')).toHaveTextContent('挑战中');
     });
     expect(screen.queryByTestId('engine-error-panel')).not.toBeInTheDocument();
 
@@ -122,7 +122,7 @@ describe('App (P1 Engine Host & Lifecycle UI)', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('session-phase-badge')).toHaveTextContent('物理模拟运行中');
+      expect(screen.getByTestId('session-phase-badge')).toHaveTextContent('挑战中');
     });
 
     for (let i = 0; i < 10; i += 1) {
@@ -136,7 +136,7 @@ describe('App (P1 Engine Host & Lifecycle UI)', () => {
 
       fireEvent.click(screen.getByTestId('toggle-engine-mount-btn'));
       await waitFor(() => {
-        expect(screen.getByTestId('session-phase-badge')).toHaveTextContent('物理模拟运行中');
+        expect(screen.getByTestId('session-phase-badge')).toHaveTextContent('挑战中');
       });
       expect(getWorldLifecycleCounters()).toEqual({
         activeEngines: 1,

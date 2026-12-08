@@ -23,10 +23,16 @@ function clampUnit(value: number): number {
 }
 
 function resolveConcurrencyBucket(id: SoundEffectId): keyof typeof FEEDBACK_CONFIG.concurrency {
-  if (id.startsWith('combo-')) {
-    return 'combo';
+  switch (id) {
+    case 'combo-1':
+    case 'combo-2':
+    case 'combo-3':
+    case 'combo-4':
+    case 'combo-5':
+      return 'combo';
+    default:
+      return id;
   }
-  return id as keyof typeof FEEDBACK_CONFIG.concurrency;
 }
 
 /**
