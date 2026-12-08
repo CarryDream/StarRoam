@@ -1,6 +1,7 @@
 export * from './types';
 export * from './events';
 export * from './level';
+export * from './scoring';
 export * from './physics';
 export * from './session';
 export * from './world';

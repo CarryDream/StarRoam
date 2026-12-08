@@ -487,6 +487,228 @@ body,
   margin-top: 18px;
 }
 
+.sr-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-hud-metrics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sr-metric-score {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 12px;
+  background: rgba(8, 13, 32, 0.78);
+  border: 1px solid rgba(57, 223, 255, 0.45);
+  border-radius: 5px;
+}
+
+.sr-metric-label {
+  font-family: var(--sr-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--sr-edge-cyan);
+}
+
+.sr-metric-value {
+  font-family: var(--sr-font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--sr-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-meta-subtle {
+  opacity: 0.82;
+}
+
+/* 连击浮标：右上侧独立定位，绝不遮挡轨道中心视野 */
+.sr-combo-badge {
+  position: fixed;
+  top: clamp(78px, 11vh, 108px);
+  right: clamp(14px, 2.5vw, 28px);
+  z-index: 16;
+  width: 196px;
+  padding: 10px 14px;
+  background: rgba(16, 25, 48, 0.88);
+  border: 1.5px solid var(--sr-edge-cyan);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(4, 8, 22, 0.5);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+.sr-combo-tier-1,
+.sr-combo-tier-2 {
+  border-color: var(--sr-reward-gold);
+}
+
+.sr-combo-tier-3 {
+  border-color: var(--sr-accent-violet);
+  box-shadow: 0 8px 26px rgba(145, 101, 255, 0.32);
+}
+
+.sr-combo-tier-4,
+.sr-combo-tier-5 {
+  border-color: var(--sr-reward-gold);
+  box-shadow: 0 8px 30px rgba(255, 211, 90, 0.36);
+}
+
+.sr-combo-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sr-combo-count {
+  font-family: var(--sr-font-mono);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--sr-reward-gold);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-combo-mult {
+  padding: 2px 7px;
+  font-family: var(--sr-font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #080d20;
+  background: var(--sr-reward-gold);
+  border-radius: 4px;
+}
+
+.sr-combo-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--sr-text-secondary);
+}
+
+.sr-combo-gain {
+  font-family: var(--sr-font-mono);
+  font-weight: 700;
+  color: var(--sr-edge-cyan);
+}
+
+.sr-combo-bar-track {
+  margin-top: 8px;
+  height: 4px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(37, 51, 77, 0.9);
+  overflow: hidden;
+}
+
+.sr-combo-bar-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--sr-edge-cyan), var(--sr-reward-gold));
+  transition: transform 100ms linear;
+}
+
+[data-reduced-motion='true'] .sr-combo-bar-fill {
+  transition: none;
+}
+
+.sr-eyebrow-cyan {
+  color: var(--sr-edge-cyan);
+}
+
+.sr-pause-card {
+  border-color: var(--sr-edge-cyan);
+}
+
+/* 三星结算弹窗 */
+.sr-settlement-card {
+  width: min(560px, 100%);
+}
+
+.sr-settlement-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sr-record-badge {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #080d20;
+  background: var(--sr-reward-gold);
+  border-radius: 4px;
+}
+
+.sr-stars-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+
+.sr-star-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 12px 8px;
+  background: rgba(37, 51, 77, 0.35);
+  border: 1px solid rgba(118, 142, 173, 0.3);
+  border-radius: 6px;
+  color: var(--sr-text-muted);
+}
+
+.sr-star-earned {
+  background: rgba(255, 211, 90, 0.12);
+  border-color: rgba(255, 211, 90, 0.6);
+  color: var(--sr-text-primary);
+}
+
+.sr-star-glyph {
+  font-size: 26px;
+  line-height: 1;
+  color: var(--sr-text-muted);
+}
+
+.sr-star-earned .sr-star-glyph {
+  color: var(--sr-reward-gold);
+}
+
+.sr-star-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sr-star-detail {
+  font-family: var(--sr-font-mono);
+  font-size: 11px;
+  color: var(--sr-text-secondary);
+}
+
+@media (max-width: 640px) {
+  .sr-stars-row {
+    grid-template-columns: 1fr;
+  }
+
+  .sr-combo-badge {
+    width: 164px;
+    top: 116px;
+  }
+}
+
 /* 触屏虚拟摇杆与独立跳跃键（遵循深空切面与青紫霓虹风格，绝不遮挡轨道中心） */
 .sr-touch-layer {
   position: fixed;

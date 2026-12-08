@@ -10,3 +10,13 @@ export {
   type LevelCompletionFact,
   type LevelEvaluationResult,
 } from './LevelManager';
+export {
+  ComboManager,
+  resolveComboRule,
+  type ComboRecordResult,
+} from './ComboManager';
+export {
+  ScoreManager,
+  type CoinScoreAwardResult,
+  type ScoreLevelContext,
+} from './ScoreManager';

@@ -1,10 +1,13 @@
 import { create } from 'zustand';
-import type {
-  GameSessionSnapshot,
-  LevelProgressSnapshot,
-  Locale,
-  Phase,
-  QualityPreset,
+import {
+  DEFAULT_COMBO_WINDOW_MS,
+  type GameSessionSnapshot,
+  type LevelProgressSnapshot,
+  type Locale,
+  type Phase,
+  type QualityPreset,
+  type RespawnMode,
+  type ScoreHudSnapshot,
 } from '@/game/contracts';
 
 export interface RuntimeCapabilities {
@@ -17,12 +20,30 @@ export interface CanvasSize {
   height: number;
 }
 
+const INITIAL_SCORE_HUD: ScoreHudSnapshot = {
+  score: 0,
+  lastGain: 0,
+  combo: {
+    count: 0,
+    multiplier: 1,
+    tier: 0,
+    maxCount: 0,
+    windowMs: DEFAULT_COMBO_WINDOW_MS,
+    remainingMs: 0,
+    remainingRatio: 0,
+  },
+  settlement: null,
+  failureSummary: null,
+};
+
 interface AppState {
   phase: Phase;
   levelId: string | null;
   elapsedMs: number;
   errorMessage: string | null;
   levelProgress: LevelProgressSnapshot | null;
+  scoreHud: ScoreHudSnapshot;
+  respawnMode: RespawnMode;
   landingCount: number;
   lastLandingImpact: number;
   jumpCount: number;
@@ -33,6 +54,7 @@ interface AppState {
   capabilities: RuntimeCapabilities;
   canvasSize: CanvasSize;
   applySessionSnapshot: (snapshot: GameSessionSnapshot) => void;
+  setRespawnMode: (mode: RespawnMode) => void;
   recordLanding: (impact: number) => void;
   recordJump: () => void;
   recordRespawn: (respawnCount: number) => void;
@@ -58,6 +80,8 @@ export const useAppStore = create<AppState>((set) => ({
   elapsedMs: 0,
   errorMessage: null,
   levelProgress: null,
+  scoreHud: INITIAL_SCORE_HUD,
+  respawnMode: 'auto',
   landingCount: 0,
   lastLandingImpact: 0,
   jumpCount: 0,
@@ -83,23 +107,37 @@ export const useAppStore = create<AppState>((set) => ({
         state.levelProgress?.deaths === snapshot.levelProgress?.deaths &&
         state.levelProgress?.rawScore === snapshot.levelProgress?.rawScore &&
         state.levelProgress?.completed === snapshot.levelProgress?.completed;
+
+      const sameScore =
+        state.scoreHud.score === snapshot.scoreHud.score &&
+        state.scoreHud.lastGain === snapshot.scoreHud.lastGain &&
+        state.scoreHud.combo.count === snapshot.scoreHud.combo.count &&
+        state.scoreHud.combo.multiplier === snapshot.scoreHud.combo.multiplier &&
+        state.scoreHud.combo.remainingMs === snapshot.scoreHud.combo.remainingMs &&
+        state.scoreHud.settlement === snapshot.scoreHud.settlement &&
+        state.scoreHud.failureSummary === snapshot.scoreHud.failureSummary;
+
       if (
         state.phase === snapshot.phase &&
         state.levelId === snapshot.levelId &&
         state.elapsedMs === snapshot.elapsedMs &&
         state.errorMessage === snapshot.errorMessage &&
-        sameProgress
+        sameProgress &&
+        sameScore
       ) {
         return state;
       }
+
       return {
         phase: snapshot.phase,
         levelId: snapshot.levelId,
         elapsedMs: snapshot.elapsedMs,
         errorMessage: snapshot.errorMessage,
         levelProgress: snapshot.levelProgress,
+        scoreHud: snapshot.scoreHud,
       };
     }),
+  setRespawnMode: (respawnMode) => set({ respawnMode }),
   recordLanding: (impact) =>
     set((state) => ({
       landingCount: state.landingCount + 1,

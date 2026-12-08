@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_LEVEL_ID } from '@/content/levels';
-import {
-  STYLE_VERSION,
-  type Phase,
-  type SessionDiagnostics,
-  type StarRoamSession,
-  type WorldLifecycleCounters,
+import type {
+  SessionDiagnostics,
+  StarRoamSession,
+  WorldLifecycleCounters,
 } from '@/game/contracts';
 import { createGameSession, getWorldLifecycleCounters } from '@/game/core';
 import { CanvasHost } from '@/app/components/CanvasHost';
+import { FailureOverlay } from '@/app/components/FailureOverlay';
+import { GameHud } from '@/app/components/GameHud';
+import { PauseOverlay } from '@/app/components/PauseOverlay';
+import { SettlementOverlay } from '@/app/components/SettlementOverlay';
 import { TouchControls } from '@/app/components/TouchControls';
 import { detectRuntimeCapabilities } from '@/app/utils/runtimeCapabilities';
 import { useAppStore } from '@/store/useAppStore';
@@ -29,16 +31,6 @@ interface ReadonlyDiagnosticsWindow extends Window {
   };
 }
 
-const PHASE_LABELS: Record<Phase, string> = {
-  loading: '正在初始化引擎与物理…',
-  ready: '已就绪',
-  playing: '物理模拟运行中',
-  paused: '已暂停',
-  failed: '初始化失败',
-  completed: '已完成',
-  disposed: '引擎已销毁',
-};
-
 function detectTouchDevice(): boolean {
   if (typeof window === 'undefined') {
     return false;
@@ -49,14 +41,12 @@ function detectTouchDevice(): boolean {
   return coarsePointer || touchPoints || 'ontouchstart' in window;
 }
 
-function formatElapsedTime(elapsedMs: number): string {
-  const safeMs = Math.max(0, elapsedMs);
-  const totalTenths = Math.floor(safeMs / 100);
-  const tenths = totalTenths % 10;
-  const totalSeconds = Math.floor(totalTenths / 10);
-  const seconds = totalSeconds % 60;
-  const minutes = Math.floor(totalSeconds / 60);
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${tenths}`;
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!target || typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
 export function GamePage({
@@ -72,12 +62,15 @@ export function GamePage({
   const elapsedMs = useAppStore((state) => state.elapsedMs);
   const errorMessage = useAppStore((state) => state.errorMessage);
   const levelProgress = useAppStore((state) => state.levelProgress);
+  const scoreHud = useAppStore((state) => state.scoreHud);
+  const respawnMode = useAppStore((state) => state.respawnMode);
   const landingCount = useAppStore((state) => state.landingCount);
   const jumpCount = useAppStore((state) => state.jumpCount);
   const respawnCount = useAppStore((state) => state.respawnCount);
   const reducedMotion = useAppStore((state) => state.reducedMotion);
   const setCapabilities = useAppStore((state) => state.setCapabilities);
   const setReducedMotion = useAppStore((state) => state.setReducedMotion);
+  const setRespawnModeStore = useAppStore((state) => state.setRespawnMode);
   const applySessionSnapshot = useAppStore((state) => state.applySessionSnapshot);
   const recordLanding = useAppStore((state) => state.recordLanding);
   const recordJump = useAppStore((state) => state.recordJump);
@@ -100,10 +93,39 @@ export function GamePage({
     };
   }, []);
 
+  // 暂停快捷键 Esc / P
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || isEditableTarget(event.target)) {
+        return;
+      }
+      if (event.code !== 'Escape' && event.code !== 'KeyP') {
+        return;
+      }
+      const session = sessionRef.current;
+      if (!session) {
+        return;
+      }
+      const currentPhase = session.getPhase();
+      if (currentPhase === 'playing') {
+        event.preventDefault();
+        session.pause();
+      } else if (currentPhase === 'paused') {
+        event.preventDefault();
+        session.resume();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
   const handleCanvasReady = useCallback(
     (canvas: HTMLCanvasElement) => {
       const session = sessionFactory(canvas);
       sessionRef.current = session;
+      session.setRespawnMode(useAppStore.getState().respawnMode);
       resetTelemetryMetrics();
 
       const unsubscribeSnapshot = session.subscribeSnapshot((snapshot) => {
@@ -158,8 +180,8 @@ export function GamePage({
     sessionRef.current?.setTouchJump(pressed);
   }, []);
 
-  const handleTogglePause = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.currentTarget.blur();
+  const handleTogglePause = (event?: React.MouseEvent<HTMLButtonElement>) => {
+    event?.currentTarget.blur();
     const session = sessionRef.current;
     if (!session) {
       return;
@@ -173,8 +195,8 @@ export function GamePage({
     }
   };
 
-  const handleRestart = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.currentTarget.blur();
+  const handleRestart = (event?: React.MouseEvent<HTMLButtonElement>) => {
+    event?.currentTarget.blur();
     const session = sessionRef.current;
     if (!session) {
       return;
@@ -183,7 +205,11 @@ export function GamePage({
     void session.restart();
   };
 
-  const handleRetry = (event: React.MouseEvent<HTMLButtonElement>) => {
+  const handleContinueFromFailure = () => {
+    sessionRef.current?.continueFromCheckpoint();
+  };
+
+  const handleRetryInit = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.currentTarget.blur();
     const session = sessionRef.current;
     if (!session) {
@@ -197,8 +223,8 @@ export function GamePage({
     });
   };
 
-  const handleToggleEngineMount = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.currentTarget.blur();
+  const handleToggleEngineMount = (event?: React.MouseEvent<HTMLButtonElement>) => {
+    event?.currentTarget.blur();
     setCanvasMounted((prev) => {
       const next = !prev;
       if (!next) {
@@ -208,13 +234,15 @@ export function GamePage({
     });
   };
 
-  const statusToneClass =
-    phase === 'playing' || phase === 'ready' || phase === 'completed'
-      ? 'sr-status-pill-safe'
-      : phase === 'failed'
-        ? 'sr-status-pill-danger'
-        : 'sr-status-pill-neutral';
+  const handleToggleRespawnMode = () => {
+    const nextMode = respawnMode === 'auto' ? 'prompt' : 'auto';
+    setRespawnModeStore(nextMode);
+    sessionRef.current?.setRespawnMode(nextMode);
+  };
 
+  const isInitFailure = canvasMounted && phase === 'failed' && errorMessage !== null;
+  const isGameplayFailure =
+    canvasMounted && phase === 'failed' && errorMessage === null && scoreHud.failureSummary !== null;
   const touchDisabled = !canvasMounted || phase !== 'playing';
 
   return (
@@ -230,71 +258,22 @@ export function GamePage({
       )}
 
       <div className="sr-hud-layer">
-        <header className="sr-topbar">
-          <div className="sr-brand">
-            <span className="sr-brand-orb" aria-hidden="true" />
-            <div className="sr-brand-text">
-              <span className="sr-brand-name">STARROAM</span>
-              <span className="sr-brand-sub">
-                星球漫游 · {levelProgress ? levelProgress.levelName : '星际启航'}
-              </span>
-            </div>
-            <span className={`sr-stage-pill ${statusToneClass}`} data-testid="session-phase-badge">
-              P3 · {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
-            </span>
-          </div>
-
-          <div className="sr-topbar-controls">
-            <span className="sr-meta-chip" data-testid="session-timer" title="游戏模拟时钟 (10Hz)">
-              {formatElapsedTime(elapsedMs)}
-            </span>
-            {levelProgress && (
-              <span className="sr-meta-chip sr-chip-reward" data-testid="coin-counter" title="已收集金币">
-                ★ {levelProgress.collectedCoins} / {levelProgress.totalCoins}
-              </span>
-            )}
-            {levelProgress?.activeCheckpointId && (
-              <span className="sr-meta-chip sr-chip-safe" data-testid="checkpoint-badge" title="已激活检查点">
-                ✓ 检查点
-              </span>
-            )}
-            <span className="sr-meta-chip" data-testid="landing-counter" title="着陆碰撞事件计数">
-              着陆 {landingCount}
-            </span>
-            <span className="sr-meta-chip" data-testid="jump-counter" title="跳跃事件计数">
-              跳跃 {jumpCount}
-            </span>
-            <span className="sr-meta-chip" data-testid="respawn-counter" title="跌落重生计数">
-              重生 {respawnCount}
-            </span>
-            <span className="sr-meta-chip" title="视觉风格基准版本">
-              Style v{STYLE_VERSION}
-            </span>
-            <button
-              type="button"
-              className="sr-toggle-btn"
-              data-testid="toggle-touch-btn"
-              aria-pressed={touchVisible}
-              onClick={(event) => {
-                event.currentTarget.blur();
-                setTouchVisible((prev) => !prev);
-              }}
-            >
-              {touchVisible ? '触控：显示' : '触控：隐藏'}
-            </button>
-            <button
-              type="button"
-              className="sr-toggle-btn"
-              aria-pressed={reducedMotion}
-              onClick={(event) => {
-                event.currentTarget.blur();
-                setReducedMotion(!reducedMotion);
-              }}
-            >
-              {reducedMotion ? '动态效果：已减弱' : '动态效果：标准'}
-            </button>
-          </div>
-        </header>
+        <GameHud
+          canvasMounted={canvasMounted}
+          phase={phase}
+          elapsedMs={elapsedMs}
+          levelProgress={levelProgress}
+          scoreHud={scoreHud}
+          landingCount={landingCount}
+          jumpCount={jumpCount}
+          respawnCount={respawnCount}
+          touchVisible={touchVisible}
+          reducedMotion={reducedMotion}
+          respawnMode={respawnMode}
+          onToggleTouch={() => setTouchVisible((prev) => !prev)}
+          onToggleReducedMotion={() => setReducedMotion(!reducedMotion)}
+          onToggleRespawnMode={handleToggleRespawnMode}
+        />
 
         {canvasMounted && phase === 'loading' && (
           <section className="sr-center-card sr-compact-card" aria-live="polite">
@@ -309,7 +288,19 @@ export function GamePage({
           </section>
         )}
 
-        {canvasMounted && phase === 'failed' && (
+        {canvasMounted && phase === 'paused' && (
+          <PauseOverlay
+            elapsedMs={elapsedMs}
+            levelProgress={levelProgress}
+            scoreHud={scoreHud}
+            reducedMotion={reducedMotion}
+            onResume={() => handleTogglePause()}
+            onRestart={() => handleRestart()}
+            onExit={() => handleToggleEngineMount()}
+          />
+        )}
+
+        {isInitFailure && (
           <section
             className="sr-error-card sr-center-overlay-error"
             role="alert"
@@ -340,13 +331,13 @@ export function GamePage({
               StarRoam 需要 WebGL2 与 Havok WASM 物理运行时才能正常游玩，系统不会静默降级为无物理模式。
             </p>
             <pre className="sr-error-detail" data-testid="engine-error-message">
-              {errorMessage ?? '未知初始化错误'}
+              {errorMessage}
             </pre>
             <div className="sr-error-actions">
               <button
                 type="button"
                 className="sr-btn sr-btn-primary"
-                onClick={handleRetry}
+                onClick={handleRetryInit}
               >
                 重试初始化
               </button>
@@ -361,47 +352,21 @@ export function GamePage({
           </section>
         )}
 
-        {canvasMounted && phase === 'completed' && levelProgress && (
-          <section
-            className="sr-center-card sr-compact-card sr-complete-card"
-            data-testid="level-complete-panel"
-            aria-live="polite"
-          >
-            <div className="sr-card-eyebrow">
-              <span className="sr-status-dot sr-status-dot-safe" aria-hidden="true" />
-              <span>PORTAL REACHED · LEVEL COMPLETE</span>
-            </div>
-            <h1 className="sr-card-title">关卡通关 · {levelProgress.levelName}</h1>
-            <dl className="sr-status-grid">
-              <div className="sr-status-item">
-                <dt>用时</dt>
-                <dd>{formatElapsedTime(elapsedMs)}</dd>
-              </div>
-              <div className="sr-status-item">
-                <dt>金币收集</dt>
-                <dd className="sr-value-warn">
-                  ★ {levelProgress.collectedCoins} / {levelProgress.totalCoins}
-                </dd>
-              </div>
-              <div className="sr-status-item">
-                <dt>基础得分</dt>
-                <dd>{levelProgress.rawScore}</dd>
-              </div>
-              <div className="sr-status-item">
-                <dt>死亡次数</dt>
-                <dd>{levelProgress.deaths}</dd>
-              </div>
-            </dl>
-            <div className="sr-error-actions sr-complete-actions">
-              <button
-                type="button"
-                className="sr-btn sr-btn-primary"
-                onClick={handleRestart}
-              >
-                再玩一次
-              </button>
-            </div>
-          </section>
+        {isGameplayFailure && scoreHud.failureSummary && (
+          <FailureOverlay
+            summary={scoreHud.failureSummary}
+            reducedMotion={reducedMotion}
+            onContinue={handleContinueFromFailure}
+            onRestart={() => handleRestart()}
+          />
+        )}
+
+        {canvasMounted && phase === 'completed' && scoreHud.settlement && (
+          <SettlementOverlay
+            settlement={scoreHud.settlement}
+            reducedMotion={reducedMotion}
+            onRestart={() => handleRestart()}
+          />
         )}
 
         {!canvasMounted && (
@@ -427,7 +392,7 @@ export function GamePage({
         )}
 
         <TouchControls
-          visible={touchVisible && canvasMounted && phase !== 'failed'}
+          visible={touchVisible && canvasMounted && phase !== 'failed' && phase !== 'completed'}
           disabled={touchDisabled}
           onMove={handleTouchMove}
           onJumpChange={handleTouchJump}
@@ -460,7 +425,7 @@ export function GamePage({
               {canvasMounted ? '退出引擎' : '进入引擎'}
             </button>
             <span className="sr-control-hint" aria-label="键位提示">
-              WASD / 方向键移动 · Space 跳跃
+              WASD / 方向键移动 · Space 跳跃 · Esc/P 暂停
             </span>
           </div>
         </footer>

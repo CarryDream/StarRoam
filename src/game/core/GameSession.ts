@@ -2,6 +2,7 @@ import { DEFAULT_LEVEL_ID } from '@/content/levels';
 import type {
   GameSessionSnapshot,
   Phase,
+  RespawnMode,
   SessionDiagnostics,
   StarRoamSession,
   WorldAdapter,
@@ -17,7 +18,7 @@ const VALID_TRANSITIONS: Record<Phase, ReadonlySet<Phase>> = {
   ready: new Set<Phase>(['playing', 'loading', 'disposed']),
   playing: new Set<Phase>(['paused', 'failed', 'completed', 'loading', 'disposed']),
   paused: new Set<Phase>(['playing', 'loading', 'disposed']),
-  failed: new Set<Phase>(['loading', 'disposed']),
+  failed: new Set<Phase>(['loading', 'ready', 'disposed']),
   completed: new Set<Phase>(['loading', 'disposed']),
   disposed: new Set<Phase>([]),
 };
@@ -67,6 +68,9 @@ export class GameSessionImpl implements StarRoamSession {
         onLevelCompleted: (fact) => {
           this.handleLevelCompleted(fact);
         },
+        onGameplayFailurePrompt: () => {
+          this.handleGameplayFailurePrompt();
+        },
       },
       options.initialLevels,
     );
@@ -83,6 +87,7 @@ export class GameSessionImpl implements StarRoamSession {
       elapsedMs: Math.round(this.clock.getElapsedMs()),
       errorMessage: this.errorMessage,
       levelProgress: this.engine.getLevelProgressSnapshot(),
+      scoreHud: this.engine.getScoreHudSnapshot(),
     };
   }
 
@@ -172,7 +177,7 @@ export class GameSessionImpl implements StarRoamSession {
       return;
     }
 
-    if (!this.engine.isInitialized() || this.phase === 'failed') {
+    if (!this.engine.isInitialized() || (this.phase === 'failed' && this.errorMessage !== null)) {
       await this.load(this.levelId);
       if (this.phase === 'ready') {
         this.start();
@@ -186,12 +191,39 @@ export class GameSessionImpl implements StarRoamSession {
     this.errorMessage = null;
 
     if (this.phase !== 'ready') {
-      if (this.phase === 'playing' || this.phase === 'paused' || this.phase === 'completed') {
+      if (
+        this.phase === 'playing' ||
+        this.phase === 'paused' ||
+        this.phase === 'completed' ||
+        this.phase === 'failed'
+      ) {
         this.transitionTo('loading');
         this.transitionTo('ready');
       }
     }
     this.start();
+  }
+
+  public continueFromCheckpoint(): void {
+    if (this.phase !== 'failed' || this.errorMessage !== null) {
+      return;
+    }
+    if (!this.engine.continueAfterFailure()) {
+      return;
+    }
+    this.transitionTo('ready');
+    this.start();
+  }
+
+  public setRespawnMode(mode: RespawnMode): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setRespawnMode(mode);
+  }
+
+  public getRespawnMode(): RespawnMode {
+    return this.engine.getRespawnMode();
   }
 
   public async retry(): Promise<void> {
@@ -268,9 +300,20 @@ export class GameSessionImpl implements StarRoamSession {
       cameraPosition: this.engine.getCameraPosition(),
       ball: this.engine.getBallTelemetry(),
       levelProgress: this.engine.getLevelProgressSnapshot(),
+      scoreHud: this.engine.getScoreHudSnapshot(),
       levelEntities: this.engine.getLevelEntityCounts(),
       lifecycle: getWorldLifecycleCounters(),
     };
+  }
+
+  private handleGameplayFailurePrompt(): void {
+    if (this.phase !== 'playing') {
+      return;
+    }
+    this.clock.pause();
+    this.engine.clearInput();
+    this.errorMessage = null;
+    this.transitionTo('failed');
   }
 
   private handleLevelCompleted(fact: LevelCompletionFact): void {
