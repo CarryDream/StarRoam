@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { BUILTIN_LEVEL_CATALOG } from '@/content/levels';
 import {
   DEFAULT_AUDIO_SETTINGS,
   DEFAULT_BALL_SKIN_ID,
@@ -7,6 +8,7 @@ import {
   type AudioSettings,
   type GameSessionSnapshot,
   type LevelProgressSnapshot,
+  type LevelRecordSummary,
   type Locale,
   type Phase,
   type QualityPreset,
@@ -14,6 +16,7 @@ import {
   type RobotMessage,
   type ScoreHudSnapshot,
 } from '@/game/contracts';
+import { applySettlementToRecords, createInitialLevelRecords } from './levelProgression';
 
 export interface RuntimeCapabilities {
   webgl2: boolean;
@@ -47,6 +50,7 @@ interface AppState {
   elapsedMs: number;
   errorMessage: string | null;
   levelProgress: LevelProgressSnapshot | null;
+  levelRecords: Record<string, LevelRecordSummary>;
   scoreHud: ScoreHudSnapshot;
   scoreGainSeq: number;
   robotMessage: RobotMessage | null;
@@ -70,6 +74,7 @@ interface AppState {
   recordJump: () => void;
   recordRespawn: (respawnCount: number) => void;
   resetTelemetryMetrics: () => void;
+  resetLevelProgression: () => void;
   setPhase: (phase: Phase) => void;
   setLocale: (locale: Locale) => void;
   setQualityPreset: (preset: QualityPreset) => void;
@@ -95,6 +100,7 @@ export const useAppStore = create<AppState>((set) => ({
   elapsedMs: 0,
   errorMessage: null,
   levelProgress: null,
+  levelRecords: createInitialLevelRecords(BUILTIN_LEVEL_CATALOG),
   scoreHud: INITIAL_SCORE_HUD,
   scoreGainSeq: 0,
   robotMessage: null,
@@ -146,6 +152,20 @@ export const useAppStore = create<AppState>((set) => ({
         state.robotMessage?.createdAtMs === nextRobot?.createdAtMs &&
         state.robotMessage?.voiceCue === nextRobot?.voiceCue;
 
+      let nextLevelRecords = state.levelRecords;
+      let recordsChanged = false;
+      if (snapshot.phase === 'completed' && snapshot.scoreHud.settlement) {
+        const applied = applySettlementToRecords(
+          state.levelRecords,
+          BUILTIN_LEVEL_CATALOG,
+          snapshot.scoreHud.settlement,
+        );
+        if (applied.changed) {
+          nextLevelRecords = applied.records;
+          recordsChanged = true;
+        }
+      }
+
       if (
         state.phase === snapshot.phase &&
         state.levelId === snapshot.levelId &&
@@ -153,7 +173,8 @@ export const useAppStore = create<AppState>((set) => ({
         state.errorMessage === snapshot.errorMessage &&
         sameProgress &&
         sameScore &&
-        sameRobot
+        sameRobot &&
+        !recordsChanged
       ) {
         return state;
       }
@@ -167,6 +188,7 @@ export const useAppStore = create<AppState>((set) => ({
         elapsedMs: snapshot.elapsedMs,
         errorMessage: snapshot.errorMessage,
         levelProgress: snapshot.levelProgress,
+        levelRecords: nextLevelRecords,
         scoreHud: snapshot.scoreHud,
         scoreGainSeq: resetScore ? 0 : gained ? state.scoreGainSeq + 1 : state.scoreGainSeq,
         robotMessage: nextRobot,
@@ -185,6 +207,8 @@ export const useAppStore = create<AppState>((set) => ({
   recordRespawn: (respawnCount) => set({ respawnCount }),
   resetTelemetryMetrics: () =>
     set({ landingCount: 0, lastLandingImpact: 0, jumpCount: 0, respawnCount: 0 }),
+  resetLevelProgression: () =>
+    set({ levelRecords: createInitialLevelRecords(BUILTIN_LEVEL_CATALOG) }),
   setPhase: (phase) => set({ phase }),
   setLocale: (locale) => set({ locale }),
   setQualityPreset: (qualityPreset) => set({ qualityPreset }),

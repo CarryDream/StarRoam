@@ -12,8 +12,10 @@ import {
 } from '@/game/contracts';
 import {
   applyBallSkinPreset,
+  attachPortalVisualAnimator,
   CoreAssetLibrary,
   type InstantiatedAsset,
+  type PortalAnimatorHandle,
 } from '@/game/entities';
 import { applyUnifiedSceneEnvironment, type UnifiedEnvironmentHandle } from '@/game/themes';
 
@@ -38,6 +40,7 @@ export function mountBabylonAssetShowcase(
   let scene: Scene | null = null;
   let env: UnifiedEnvironmentHandle | null = null;
   let library: CoreAssetLibrary | null = null;
+  let portalAnimator: PortalAnimatorHandle | null = null;
   const instances: InstantiatedAsset[] = [];
 
   const cleanup = () => {
@@ -45,6 +48,8 @@ export function mountBabylonAssetShowcase(
       return;
     }
     disposed = true;
+    portalAnimator?.dispose();
+    portalAnimator = null;
     for (const inst of instances) {
       inst.dispose();
     }
@@ -249,8 +254,18 @@ export function mountBabylonAssetShowcase(
       moving.root.position.set(2.8, 0.35, 2.4);
       instances.push(moving);
 
-      const portal = library.instantiate(CORE_ASSET_IDS.portalGoal, 'board_portal');
+      const portal = library.instantiate(CORE_ASSET_IDS.portalGoal, 'board_portal', {
+        cloneMaterials: true,
+        doNotInstantiate: true,
+      });
       portal.root.position.set(8.2, 0, 2.4);
+      portalAnimator = attachPortalVisualAnimator(scene, portal, {
+        idPrefix: 'board_portal',
+        primaryHex: ART_PALETTE.edge,
+        secondaryHex: '#D85BFF',
+        vortexSpeed: 1.65,
+        enableParticles: true,
+      });
       instances.push(portal);
 
       // 后排：能量晶族、浮空岩岛、星环拱门
@@ -283,15 +298,21 @@ export function mountBabylonAssetShowcase(
 
     const activeScene = scene;
     const activeEngine = engine;
+    const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    portalAnimator?.update(0.35, false);
     const renderLoop = () => {
       if (disposed) {
         return;
       }
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      portalAnimator?.update((nowMs - startMs) / 1000, false);
       activeScene.render();
     };
     activeEngine.runRenderLoop(renderLoop);
 
-    const meshCount = instances.reduce((sum, item) => sum + item.meshes.length, 0);
+    const meshCount =
+      instances.reduce((sum, item) => sum + item.meshes.length, 0) +
+      (portalAnimator?.extraMeshes.length ?? 0);
     return {
       loadedAssets: instances.length,
       meshCount,

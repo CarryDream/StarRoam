@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "id": "orbit-03",
+  "order": 3,
+  "name": "旋转危机",
+  "subtitle": "交错扫杆 · 可预判周期激光 · 节奏窗口",
+  "difficulty": 3,
+  "theme": "orbit",
+  "spawn": [0, 1.5, 0],
+  "gravity": [0, -9.81, 0],
+  "fallY": -12,
+  "parSeconds": 120,
+  "comboWindowMs": 2200,
+  "platforms": [
+    {
+      "id": "o3-p1-start",
+      "type": "box",
+      "position": [0, -0.25, 8],
+      "size": [4.8, 0.5, 20]
+    },
+    {
+      "id": "o3-p2-twin-spinner",
+      "type": "box",
+      "position": [0, -0.25, 34.6],
+      "size": [6.8, 0.5, 28]
+    },
+    {
+      "id": "o3-p3-laser-corridor",
+      "type": "box",
+      "position": [0, -0.25, 63.4],
+      "size": [4.6, 0.5, 24]
+    },
+    {
+      "id": "o3-p4-final-arena",
+      "type": "box",
+      "position": [0, -0.25, 89.4],
+      "size": [6.8, 0.5, 28]
+    }
+  ],
+  "coins": [
+    { "id": "o3-c1", "position": [0, 0.75, 5.5], "value": 100 },
+    { "id": "o3-c2", "position": [0, 0.75, 9.0], "value": 100 },
+    { "id": "o3-c3", "position": [0, 0.75, 16.0], "value": 100 },
+    { "id": "o3-c4", "position": [0, 1.45, 19.3], "value": 100 },
+    { "id": "o3-c5", "position": [2.2, 0.75, 28.5], "value": 100 },
+    { "id": "o3-c6", "position": [0, 0.75, 33.5], "value": 100 },
+    { "id": "o3-c7", "position": [-2.2, 0.75, 38.5], "value": 100 },
+    { "id": "o3-c8", "position": [0, 0.75, 43.0], "value": 100 },
+    { "id": "o3-c9", "position": [0, 1.45, 50.0], "value": 100 },
+    { "id": "o3-c10", "position": [0, 0.75, 54.5], "value": 100 },
+    { "id": "o3-c11", "position": [0, 0.75, 62.5], "value": 100 },
+    { "id": "o3-c12", "position": [0, 0.75, 71.5], "value": 100 },
+    { "id": "o3-c13", "position": [-2.5, 0.75, 83.5], "value": 150 },
+    { "id": "o3-c14", "position": [2.5, 0.75, 83.5], "value": 150 },
+    { "id": "o3-c15", "position": [0, 0.75, 89.0], "value": 100 },
+    { "id": "o3-c16", "position": [0, 0.75, 96.5], "value": 150 }
+  ],
+  "obstacles": [
+    {
+      "id": "o3-o1-laser-intro",
+      "type": "laser",
+      "position": [0, 0, 13.0],
+      "width": 4.4,
+      "height": 1.7,
+      "yaw": 0,
+      "activeSec": 1.6,
+      "inactiveSec": 2.8,
+      "warningSec": 0.7,
+      "phaseOffsetSec": 0
+    },
+    {
+      "id": "o3-o2-spinner-a",
+      "type": "spinner",
+      "position": [-1.0, 0.55, 28.5],
+      "armLength": 2.1,
+      "angularSpeed": 1.25,
+      "initialAngle": 0
+    },
+    {
+      "id": "o3-o3-spinner-b",
+      "type": "spinner",
+      "position": [1.0, 0.55, 38.5],
+      "armLength": 2.1,
+      "angularSpeed": -1.35,
+      "initialAngle": 1.2
+    },
+    {
+      "id": "o3-o4-laser-wave-1",
+      "type": "laser",
+      "position": [0, 0, 58.0],
+      "width": 4.3,
+      "height": 1.7,
+      "yaw": 0,
+      "activeSec": 1.7,
+      "inactiveSec": 2.5,
+      "warningSec": 0.7,
+      "phaseOffsetSec": 0
+    },
+    {
+      "id": "o3-o5-laser-wave-2",
+      "type": "laser",
+      "position": [0, 0, 67.5],
+      "width": 4.3,
+      "height": 1.7,
+      "yaw": 0,
+      "activeSec": 1.7,
+      "inactiveSec": 2.5,
+      "warningSec": 0.7,
+      "phaseOffsetSec": 2.1
+    },
+    {
+      "id": "o3-o6-spinner-final",
+      "type": "spinner",
+      "position": [0, 0.55, 83.5],
+      "armLength": 2.15,
+      "angularSpeed": 1.45,
+      "initialAngle": 0.5
+    },
+    {
+      "id": "o3-o7-laser-final",
+      "type": "laser",
+      "position": [0, 0, 93.0],
+      "width": 4.6,
+      "height": 1.7,
+      "yaw": 0,
+      "activeSec": 1.6,
+      "inactiveSec": 2.6,
+      "warningSec": 0.7,
+      "phaseOffsetSec": 1.0
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "o3-cp1-midway",
+      "position": [0, 0.5, 43.2],
+      "radius": 1.7,
+      "respawnOffset": [0, 1.0, 0]
+    }
+  ],
+  "portals": [],
+  "decorations": [
+    {
+      "id": "o3-d-arch-1",
+      "assetId": "decor-star-arch",
+      "position": [0, 0, 22.0],
+      "scale": 1.25
+    },
+    {
+      "id": "o3-d-arch-2",
+      "assetId": "decor-star-arch",
+      "position": [0, 0, 76.5],
+      "scale": 1.25
+    },
+    {
+      "id": "o3-d-island-1",
+      "assetId": "decor-floating-island",
+      "position": [-12.0, 0.6, 20.0],
+      "rotation": [0, 0.55, 0],
+      "scale": 1.15
+    },
+    {
+      "id": "o3-d-island-2",
+      "assetId": "decor-floating-island",
+      "position": [13.0, 1.1, 42.0],
+      "rotation": [0, -0.75, 0],
+      "scale": 1.22
+    },
+    {
+      "id": "o3-d-island-3",
+      "assetId": "decor-floating-island",
+      "position": [-12.5, 0.5, 66.0],
+      "rotation": [0, 0.85, 0],
+      "scale": 1.18
+    },
+    {
+      "id": "o3-d-island-4",
+      "assetId": "decor-floating-island",
+      "position": [12.5, 0.9, 92.0],
+      "rotation": [0, -0.4, 0],
+      "scale": 1.25
+    },
+    {
+      "id": "o3-d-crystal-1",
+      "assetId": "decor-crystal-cluster",
+      "position": [-6.2, -0.8, 13.0],
+      "rotation": [0, 0.3, 0],
+      "scale": 0.95
+    },
+    {
+      "id": "o3-d-crystal-2",
+      "assetId": "decor-crystal-cluster",
+      "position": [6.4, -0.8, 34.0],
+      "rotation": [0, -0.7, 0],
+      "scale": 1.05
+    },
+    {
+      "id": "o3-d-crystal-3",
+      "assetId": "decor-crystal-cluster",
+      "position": [-6.5, -0.8, 58.0],
+      "rotation": [0, 0.6, 0],
+      "scale": 1.0
+    },
+    {
+      "id": "o3-d-crystal-4",
+      "assetId": "decor-crystal-cluster",
+      "position": [6.5, -0.8, 67.5],
+      "rotation": [0, -0.6, 0],
+      "scale": 1.0
+    },
+    {
+      "id": "o3-d-crystal-goal-l",
+      "assetId": "decor-crystal-cluster",
+      "position": [-6.4, -0.6, 100.0],
+      "rotation": [0, 0.4, 0],
+      "scale": 1.08
+    },
+    {
+      "id": "o3-d-crystal-goal-r",
+      "assetId": "decor-crystal-cluster",
+      "position": [6.4, -0.6, 100.0],
+      "rotation": [0, -0.4, 0],
+      "scale": 1.08
+    }
+  ],
+  "goal": {
+    "position": [0, 1.1, 100.0],
+    "radius": 1.5
+  }
+}

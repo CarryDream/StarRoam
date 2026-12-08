@@ -8,13 +8,14 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
-import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import {
   PhysicsMotionType,
   PhysicsPrestepType,
   PhysicsShapeType,
 } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
+import type { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
 import type { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin';
 import type { Scene } from '@babylonjs/core/scene';
 import {
@@ -26,16 +27,28 @@ import {
   type CoinConfig,
   type DecorationConfig,
   type GoalConfig,
+  type LaserObstacleConfig,
+  type MovingPlatformConfig,
   type ObstacleConfig,
   type PlatformConfig,
+  type PortalConfig,
+  type RampPlatformConfig,
   type SpinnerObstacleConfig,
   type Vec3,
 } from '@/game/contracts';
+import {
+  computeRampColliderSpec,
+  evaluateLaserState,
+  evaluateMovingPlatformTransform,
+} from '@/game/systems';
 import type { CoreAssetLibrary, InstantiatedAsset } from './CoreAssetLibrary';
 import { EntityFactoryRegistry } from './EntityRegistry';
+import { attachPortalVisualAnimator, type PortalAnimatorHandle } from './PortalAnimator';
 
 export interface LevelSharedMaterials {
   dangerWarningRing: PBRMetallicRoughnessMaterial;
+  movingGuideRail: PBRMetallicRoughnessMaterial;
+  portalPadRing: PBRMetallicRoughnessMaterial;
   all: Material[];
 }
 
@@ -44,6 +57,7 @@ export interface BabylonEntityContext {
   havokPlugin: HavokPlugin;
   assets: CoreAssetLibrary;
   materials: LevelSharedMaterials;
+  movingPlatformVelocities?: Map<PhysicsBody, Vec3>;
 }
 
 export interface LevelEntityHandle {
@@ -73,9 +87,25 @@ export function createLevelSharedMaterials(scene: Scene): LevelSharedMaterials {
   dangerWarningRing.roughness = 0.65;
   dangerWarningRing.alpha = 0.62;
 
+  const movingGuideRail = new PBRMetallicRoughnessMaterial('sr-moving-rail-mat', scene);
+  movingGuideRail.baseColor = Color3.FromHexString(ART_PALETTE.edge);
+  movingGuideRail.emissiveColor = Color3.FromHexString(ART_PALETTE.edge).scale(0.65);
+  movingGuideRail.metallic = 0.2;
+  movingGuideRail.roughness = 0.55;
+  movingGuideRail.alpha = 0.42;
+
+  const portalPadRing = new PBRMetallicRoughnessMaterial('sr-warp-pad-mat', scene);
+  portalPadRing.baseColor = Color3.FromHexString('#B56BFF');
+  portalPadRing.emissiveColor = Color3.FromHexString('#39DFFF').scale(0.95);
+  portalPadRing.metallic = 0.3;
+  portalPadRing.roughness = 0.4;
+  portalPadRing.alpha = 0.85;
+
   return {
     dangerWarningRing,
-    all: [dangerWarningRing],
+    movingGuideRail,
+    portalPadRing,
+    all: [dangerWarningRing, movingGuideRail, portalPadRing],
   };
 }
 
@@ -164,6 +194,190 @@ export function createBoxPlatformEntity(
   };
 }
 
+export function createRampPlatformEntity(
+  config: RampPlatformConfig,
+  ctx: BabylonEntityContext,
+): LevelEntityHandle {
+  const { scene, assets } = ctx;
+  const [width, rise, depth] = config.size;
+  const colliders: Mesh[] = [];
+  const aggregates: PhysicsAggregate[] = [];
+  const instances: InstantiatedAsset[] = [];
+  const meshes: AbstractMesh[] = [];
+
+  const spec = computeRampColliderSpec(config);
+  const collider = CreateBox(
+    `ramp-collider-${config.id}`,
+    { width, height: spec.slabThickness, depth: spec.slopeLength },
+    scene,
+  );
+  collider.position.set(
+    spec.colliderCenter[0],
+    spec.colliderCenter[1],
+    spec.colliderCenter[2],
+  );
+  // 先绕本地 X 轴抬升（-slopeAngle 令 +Z 端升高），再绕世界 Y 轴旋转至 yaw 方向
+  const yawQuat = Quaternion.RotationAxis(Vector3.Up(), config.yaw);
+  const pitchQuat = Quaternion.RotationAxis(Vector3.Right(), -spec.slopeAngle);
+  collider.rotationQuaternion = yawQuat.multiply(pitchQuat);
+  collider.isVisible = false;
+  collider.isPickable = false;
+  colliders.push(collider);
+
+  const aggregate = new PhysicsAggregate(
+    collider,
+    PhysicsShapeType.BOX,
+    {
+      mass: 0,
+      friction: config.friction ?? 0.72,
+      restitution: config.restitution ?? 0.04,
+    },
+    scene,
+  );
+  aggregates.push(aggregate);
+
+  // 视觉 GLB 锚点严格对齐入口顶面高度 config.position[1] 与出口高度 config.position[1] + rise
+  const visualAnchor = new TransformNode(`ramp-visual-anchor-${config.id}`, scene);
+  visualAnchor.position.set(config.position[0], config.position[1], config.position[2]);
+  visualAnchor.rotationQuaternion = yawQuat.clone();
+
+  const scaleX = width / SCALE_STANDARDS.trackWidth;
+  const scaleY = rise / 1.25;
+  const scaleZ = depth / SCALE_STANDARDS.moduleLength;
+
+  const inst = assets.instantiate(CORE_ASSET_IDS.platformRamp4m, `ramp_${config.id}`);
+  inst.root.parent = visualAnchor;
+  // platform-ramp-4m.glb 入口顶面位于本地 Y=0.25，故下移 -0.25 * scaleY 使其与平直甲板零台阶齐平
+  inst.root.position.set(0, -0.25 * scaleY, 0);
+  inst.root.scaling.set(scaleX, scaleY, scaleZ);
+  instances.push(inst);
+  meshes.push(...inst.meshes);
+
+  return {
+    id: config.id,
+    meshes,
+    aggregates,
+    dispose: () => disposeEntityBundle(colliders, aggregates, instances, [visualAnchor]),
+  };
+}
+
+export function createMovingPlatformEntity(
+  config: MovingPlatformConfig,
+  ctx: BabylonEntityContext,
+): LevelEntityHandle {
+  const { scene, havokPlugin, assets, materials, movingPlatformVelocities } = ctx;
+  const [width, height, depth] = config.size;
+  const colliders: Mesh[] = [];
+  const aggregates: PhysicsAggregate[] = [];
+  const instances: InstantiatedAsset[] = [];
+  const meshes: AbstractMesh[] = [];
+
+  const initialKin = evaluateMovingPlatformTransform(config, 0);
+
+  const collider = CreateBox(
+    `moving-collider-${config.id}`,
+    { width, height, depth },
+    scene,
+  );
+  collider.position.set(
+    initialKin.position[0],
+    initialKin.position[1],
+    initialKin.position[2],
+  );
+  collider.rotationQuaternion = Quaternion.Identity();
+  collider.isVisible = false;
+  collider.isPickable = false;
+  colliders.push(collider);
+
+  const inst = assets.instantiate(CORE_ASSET_IDS.platformMoving4m, `moving_${config.id}`);
+  inst.root.parent = collider;
+  inst.root.position.set(0, 0, 0);
+  inst.root.scaling.set(
+    width / SCALE_STANDARDS.trackWidth,
+    height / 0.5,
+    depth / SCALE_STANDARDS.moduleLength,
+  );
+  instances.push(inst);
+  meshes.push(...inst.meshes);
+
+  // 可视化轨迹导轨：清晰提示移动平台往返方向与端点位置，降低盲跳风险
+  const travelLen = Math.hypot(config.travel[0], config.travel[1], config.travel[2]);
+  if (travelLen > 0.1) {
+    const rail = CreateCylinder(
+      `moving-guide-${config.id}`,
+      { diameter: 0.11, height: travelLen * 2, tessellation: 8 },
+      scene,
+    );
+    rail.position.set(config.position[0], config.position[1] - height * 0.65, config.position[2]);
+    const dir = new Vector3(config.travel[0], config.travel[1], config.travel[2]).normalize();
+    const up = Vector3.Up();
+    const dot = Vector3.Dot(up, dir);
+    if (dot < -0.999) {
+      rail.rotationQuaternion = Quaternion.RotationAxis(Vector3.Right(), Math.PI);
+    } else if (dot < 0.999) {
+      const axis = Vector3.Cross(up, dir).normalize();
+      rail.rotationQuaternion = Quaternion.RotationAxis(axis, Math.acos(Math.max(-1, Math.min(1, dot))));
+    }
+    rail.material = materials.movingGuideRail;
+    rail.isPickable = false;
+    colliders.push(rail);
+    meshes.push(rail);
+  }
+
+  const aggregate = new PhysicsAggregate(
+    collider,
+    PhysicsShapeType.BOX,
+    {
+      mass: 0,
+      friction: config.friction ?? 0.82,
+      restitution: config.restitution ?? 0.04,
+    },
+    scene,
+  );
+  aggregate.body.setMotionType(PhysicsMotionType.ANIMATED);
+  aggregate.body.setPrestepType(PhysicsPrestepType.ACTION);
+  aggregate.body.disablePreStep = false;
+  aggregates.push(aggregate);
+
+  movingPlatformVelocities?.set(aggregate.body, [...initialKin.velocity]);
+
+  const targetPos = new Vector3();
+  const identityQuat = Quaternion.Identity();
+
+  const update = (elapsedSec: number) => {
+    const kin = evaluateMovingPlatformTransform(config, elapsedSec);
+    targetPos.set(kin.position[0], kin.position[1], kin.position[2]);
+    aggregate.body.setTargetTransform(targetPos, identityQuat);
+    movingPlatformVelocities?.set(aggregate.body, kin.velocity);
+  };
+
+  const reset = () => {
+    const body = aggregate.body;
+    const kin0 = evaluateMovingPlatformTransform(config, 0);
+    body.setPrestepType(PhysicsPrestepType.TELEPORT);
+    collider.position.set(kin0.position[0], kin0.position[1], kin0.position[2]);
+    collider.rotationQuaternion = Quaternion.Identity();
+    collider.computeWorldMatrix(true);
+    havokPlugin.setPhysicsBodyTransformation(body, collider);
+    body.setLinearVelocity(Vector3.Zero());
+    body.setAngularVelocity(Vector3.Zero());
+    body.setPrestepType(PhysicsPrestepType.ACTION);
+    movingPlatformVelocities?.set(body, [...kin0.velocity]);
+  };
+
+  return {
+    id: config.id,
+    meshes,
+    aggregates,
+    update,
+    reset,
+    dispose: () => {
+      movingPlatformVelocities?.delete(aggregate.body);
+      disposeEntityBundle(colliders, aggregates, instances);
+    },
+  };
+}
+
 export function createSpinnerObstacleEntity(
   config: SpinnerObstacleConfig,
   ctx: BabylonEntityContext,
@@ -176,7 +390,7 @@ export function createSpinnerObstacleEntity(
 
   const [px, py, pz] = config.position;
   const armSpan = config.armLength * 2;
-  const deckFloorY = Math.max(0, py - 0.55);
+  const deckFloorY = py - 0.55;
 
   const warningRing = CreateTorus(
     `spinner-warning-${config.id}`,
@@ -305,6 +519,227 @@ export function createSpinnerObstacleEntity(
   };
 }
 
+export function createLaserObstacleEntity(
+  config: LaserObstacleConfig,
+  ctx: BabylonEntityContext,
+): LevelEntityHandle {
+  const { scene, assets } = ctx;
+  const colliders: Mesh[] = [];
+  const aggregates: PhysicsAggregate[] = [];
+  const instances: InstantiatedAsset[] = [];
+  const meshes: AbstractMesh[] = [];
+
+  const [px, py, pz] = config.position;
+  const scaleX = config.width / 3.7;
+  const scaleY = config.height / 1.7;
+  const yawQuat = Quaternion.RotationAxis(Vector3.Up(), config.yaw);
+
+  const rootAnchor = new TransformNode(`laser-anchor-${config.id}`, scene);
+  rootAnchor.position.set(px, py, pz);
+  rootAnchor.rotationQuaternion = yawQuat.clone();
+
+  // 独立克隆材质，确保多道交错激光门各自独立切换安全/预警/激活状态
+  const inst = assets.instantiate(CORE_ASSET_IDS.obstacleLaserGate, `laser_${config.id}`, {
+    cloneMaterials: true,
+    doNotInstantiate: true,
+  });
+  inst.root.parent = rootAnchor;
+  inst.root.position.set(0, 0, 0);
+  inst.root.scaling.set(scaleX, scaleY, 1);
+  instances.push(inst);
+  meshes.push(...inst.meshes);
+
+  // 左右金属立柱静态碰撞体，防止能量球穿墙绕过
+  const pylonOffsetX = 1.85 * scaleX;
+  const cosY = Math.cos(config.yaw);
+  const sinY = Math.sin(config.yaw);
+  for (const side of [-1, 1] as const) {
+    const lx = side * pylonOffsetX;
+    // Babylon 左手系绕 +Y 旋转 (lx, 0, 0) -> (lx*cos, 0, -lx*sin)
+    const wx = px + lx * cosY;
+    const wz = pz - lx * sinY;
+    const pylonCol = CreateBox(
+      `laser-pylon-collider-${config.id}-${side < 0 ? 'l' : 'r'}`,
+      { width: 0.52 * scaleX, height: config.height, depth: 0.6 },
+      scene,
+    );
+    pylonCol.position.set(wx, py + config.height * 0.5, wz);
+    pylonCol.rotationQuaternion = yawQuat.clone();
+    pylonCol.isVisible = false;
+    pylonCol.isPickable = false;
+    colliders.push(pylonCol);
+    aggregates.push(
+      new PhysicsAggregate(
+        pylonCol,
+        PhysicsShapeType.BOX,
+        { mass: 0, friction: 0.5, restitution: 0.25 },
+        scene,
+      ),
+    );
+  }
+
+  const beamMeshes = inst.meshes.filter((m) => m.name.includes('laser_beam'));
+  const beamMaterials = inst.ownedMaterials.filter(
+    (m): m is PBRMaterial => m instanceof PBRMaterial && m.name.includes('laser_beam'),
+  );
+  const warnMaterials = inst.ownedMaterials.filter(
+    (m): m is PBRMaterial => m instanceof PBRMaterial && m.name.includes('laser_warning'),
+  );
+
+  const dangerColor = Color3.FromHexString(ART_PALETTE.danger);
+  const warningColor = Color3.FromHexString('#FFB84D');
+  const safeBeaconColor = Color3.FromHexString('#2E4A66');
+
+  const applyLaserVisual = (elapsedSec: number, reducedMotion = false) => {
+    const state = evaluateLaserState(config, elapsedSec);
+
+    if (state.phase === 'off') {
+      for (const beam of beamMeshes) {
+        beam.setEnabled(false);
+      }
+      for (const mat of beamMaterials) {
+        mat.albedoColor = safeBeaconColor;
+        mat.emissiveColor = safeBeaconColor;
+        mat.emissiveIntensity = 0.25;
+      }
+      for (const mat of warnMaterials) {
+        mat.emissiveIntensity = 0.45;
+      }
+      return;
+    }
+
+    if (state.phase === 'warning') {
+      // 琥珀色细光束提前预警（减动效模式下平稳渐变，无高对比频闪）
+      const pulse = reducedMotion
+        ? 0.85
+        : 0.72 + 0.28 * Math.sin(state.phaseProgress * Math.PI * 4);
+      for (const beam of beamMeshes) {
+        beam.setEnabled(true);
+        beam.scaling.set(1, 0.36, 0.36);
+      }
+      for (const mat of beamMaterials) {
+        mat.albedoColor = warningColor;
+        mat.emissiveColor = warningColor;
+        mat.emissiveIntensity = 1.15 * pulse;
+      }
+      for (const mat of warnMaterials) {
+        mat.emissiveIntensity = 1.65;
+      }
+      return;
+    }
+
+    // ACTIVE 危险态：全粗度高饱和猩红光幕
+    for (const beam of beamMeshes) {
+      beam.setEnabled(true);
+      beam.scaling.set(1, 1, 1);
+    }
+    for (const mat of beamMaterials) {
+      mat.albedoColor = dangerColor;
+      mat.emissiveColor = dangerColor;
+      mat.emissiveIntensity = 1.75;
+    }
+    for (const mat of warnMaterials) {
+      mat.emissiveIntensity = 1.35;
+    }
+  };
+
+  applyLaserVisual(0, false);
+
+  return {
+    id: config.id,
+    meshes,
+    aggregates,
+    update: (elapsedSec, reducedMotion) => applyLaserVisual(elapsedSec, reducedMotion),
+    reset: () => applyLaserVisual(0, false),
+    dispose: () => disposeEntityBundle(colliders, aggregates, instances, [rootAnchor]),
+  };
+}
+
+export function createWarpPortalEntity(
+  config: PortalConfig,
+  ctx: BabylonEntityContext,
+): LevelEntityHandle {
+  const { scene, assets, materials } = ctx;
+  const colliders: Mesh[] = [];
+  const instances: InstantiatedAsset[] = [];
+  const meshes: AbstractMesh[] = [];
+  const animators: PortalAnimatorHandle[] = [];
+
+  const scale = config.radius / 1.5;
+  const warpCyan = Color3.FromHexString(ART_PALETTE.edge);
+  const warpViolet = Color3.FromHexString('#B56BFF');
+
+  const mountPortalFrame = (pos: Vec3, yaw: number, tag: string, isEntry: boolean) => {
+    const inst = assets.instantiate(CORE_ASSET_IDS.portalGoal, `warp_${config.id}_${tag}`, {
+      cloneMaterials: true,
+      doNotInstantiate: true,
+    });
+    inst.root.position.set(pos[0], pos[1] - 1.1, pos[2]);
+    inst.root.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), yaw);
+    inst.root.scaling.set(scale, scale, scale);
+
+    // 将中继传送门着色为青紫跃迁色，与金色/星蓝终点星门在视觉上明确区分
+    for (const mat of inst.ownedMaterials) {
+      if (!(mat instanceof PBRMaterial)) {
+        continue;
+      }
+      if (mat.name.includes('portal_vortex')) {
+        mat.emissiveColor = isEntry ? warpCyan : warpViolet;
+        mat.emissiveIntensity = 1.35;
+      } else if (mat.name.includes('glow') || mat.name.includes('ring') || mat.name.includes('cyan')) {
+        mat.emissiveColor = isEntry ? warpCyan : warpViolet;
+        mat.emissiveIntensity = 1.3;
+      }
+    }
+
+    const animator = attachPortalVisualAnimator(scene, inst, {
+      idPrefix: `warp_${config.id}_${tag}`,
+      primaryHex: isEntry ? ART_PALETTE.edge : '#B56BFF',
+      secondaryHex: isEntry ? '#8CEBFF' : ART_PALETTE.edge,
+      vortexSpeed: isEntry ? 2.1 : -2.1,
+      enableParticles: true,
+    });
+    animators.push(animator);
+    instances.push(inst);
+    meshes.push(...inst.meshes, ...animator.extraMeshes);
+  };
+
+  mountPortalFrame(config.position, config.yaw, 'in', true);
+
+  if (config.bidirectional) {
+    mountPortalFrame(config.target, config.targetYaw, 'out', false);
+  } else {
+    // 单向传送落点显示清晰的发光接收光环，避免误以为是入口
+    const padRing = CreateTorus(
+      `warp-target-pad-${config.id}`,
+      { diameter: config.radius * 1.9, thickness: 0.1, tessellation: 28 },
+      scene,
+    );
+    padRing.position.set(config.target[0], config.target[1] - 0.85, config.target[2]);
+    padRing.material = materials.portalPadRing;
+    padRing.isPickable = false;
+    colliders.push(padRing);
+    meshes.push(padRing);
+  }
+
+  return {
+    id: config.id,
+    meshes,
+    aggregates: [],
+    update: (elapsedSec, reducedMotion = false) => {
+      for (const animator of animators) {
+        animator.update(elapsedSec, reducedMotion);
+      }
+    },
+    dispose: () => {
+      for (const animator of animators) {
+        animator.dispose();
+      }
+      disposeEntityBundle(colliders, [], instances);
+    },
+  };
+}
+
 export function createCoinEntity(
   config: CoinConfig,
   ctx: BabylonEntityContext,
@@ -358,7 +793,7 @@ export function createCheckpointEntity(
 ): CheckpointEntityHandle {
   const { assets } = ctx;
   const [px, py, pz] = config.position;
-  const floorY = Math.max(0, py - 0.5);
+  const floorY = py - 0.5;
 
   const inst = assets.instantiate(CORE_ASSET_IDS.checkpointBeacon, `checkpoint_${config.id}`, {
     cloneMaterials: true,
@@ -435,36 +870,37 @@ export function createGoalPortalEntity(
   config: GoalConfig,
   ctx: BabylonEntityContext,
 ): LevelEntityHandle {
-  const { assets } = ctx;
+  const { scene, assets } = ctx;
   const [px, py, pz] = config.position;
-  const floorY = Math.max(0, py - 1.1);
+  const floorY = py - 1.1;
   const scale = config.radius / 1.5;
 
   const inst = assets.instantiate(CORE_ASSET_IDS.portalGoal, 'goal_portal', {
+    cloneMaterials: true,
     doNotInstantiate: true,
   });
   inst.root.position.set(px, floorY, pz);
   inst.root.scaling.set(scale, scale, scale);
 
-  const vortexMesh = inst.meshes.find((m) => m.name.includes('portal_vortex')) ?? null;
-  if (vortexMesh) {
-    // portal_vortex 几何中心位于本地 Y=1.82m，显式设置枢轴以确保能量旋涡原地旋转不偏摆
-    vortexMesh.setPivotPoint(new Vector3(0, 1.82, 0));
-  }
-
-  const update = (elapsedSec: number, reducedMotion = false) => {
-    if (!vortexMesh || vortexMesh.isDisposed()) {
-      return;
-    }
-    vortexMesh.rotation.z = elapsedSec * (reducedMotion ? 0.35 : 1.45);
-  };
+  const animator = attachPortalVisualAnimator(scene, inst, {
+    idPrefix: 'goal_portal',
+    primaryHex: ART_PALETTE.edge,
+    secondaryHex: '#D85BFF',
+    vortexSpeed: 1.65,
+    enableParticles: true,
+  });
 
   return {
     id: 'goal-portal',
-    meshes: [...inst.meshes],
+    meshes: [...inst.meshes, ...animator.extraMeshes],
     aggregates: [],
-    update,
-    dispose: () => inst.dispose(),
+    update: (elapsedSec, reducedMotion = false) => {
+      animator.update(elapsedSec, reducedMotion);
+    },
+    dispose: () => {
+      animator.dispose();
+      inst.dispose();
+    },
   };
 }
 
@@ -521,7 +957,15 @@ export function createDefaultPlatformRegistry(): EntityFactoryRegistry<
     BabylonEntityContext,
     LevelEntityHandle
   >('platform');
-  registry.register('box', createBoxPlatformEntity);
+  registry.register('box', (cfg, ctx) =>
+    createBoxPlatformEntity(cfg as BoxPlatformConfig, ctx),
+  );
+  registry.register('ramp', (cfg, ctx) =>
+    createRampPlatformEntity(cfg as RampPlatformConfig, ctx),
+  );
+  registry.register('moving', (cfg, ctx) =>
+    createMovingPlatformEntity(cfg as MovingPlatformConfig, ctx),
+  );
   return registry;
 }
 
@@ -535,6 +979,11 @@ export function createDefaultObstacleRegistry(): EntityFactoryRegistry<
     BabylonEntityContext,
     LevelEntityHandle
   >('obstacle');
-  registry.register('spinner', createSpinnerObstacleEntity);
+  registry.register('spinner', (cfg, ctx) =>
+    createSpinnerObstacleEntity(cfg as SpinnerObstacleConfig, ctx),
+  );
+  registry.register('laser', (cfg, ctx) =>
+    createLaserObstacleEntity(cfg as LaserObstacleConfig, ctx),
+  );
   return registry;
 }

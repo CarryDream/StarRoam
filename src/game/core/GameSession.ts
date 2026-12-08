@@ -4,6 +4,7 @@ import type {
   AudioSettings,
   FeedbackSettings,
   GameSessionSnapshot,
+  LevelCatalogItem,
   Phase,
   QualityPreset,
   RespawnMode,
@@ -274,6 +275,10 @@ export class GameSessionImpl implements StarRoamSession {
 
   public listLevelIds(): string[] {
     return this.engine.listLevelIds();
+  }
+
+  public getLevelCatalog(): LevelCatalogItem[] {
+    return this.engine.getLevelCatalog();
   }
 
   public setTouchMove(x: number, z: number): void {

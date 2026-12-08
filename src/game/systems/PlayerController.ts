@@ -83,6 +83,9 @@ export class PlayerController {
     const vx = ball.linearVelocity[0];
     const vy = ball.linearVelocity[1];
     const vz = ball.linearVelocity[2];
+    const svx = ground.grounded ? (ground.surfaceVelocity?.[0] ?? 0) : 0;
+    const svy = ground.grounded ? (ground.surfaceVelocity?.[1] ?? 0) : 0;
+    const svz = ground.grounded ? (ground.surfaceVelocity?.[2] ?? 0) : 0;
 
     const inputMag = Math.min(1, Math.hypot(input.x, input.z));
     const normX = inputMag > 1e-4 ? input.x / Math.max(1, Math.hypot(input.x, input.z)) : 0;
@@ -92,22 +95,38 @@ export class PlayerController {
     let nextVz: number;
 
     if (ground.grounded) {
+      // 在移动平台上以相对甲板速度解算加速与制动，静止松键时自然随车平稳前行不打滑
+      const relVx = vx - svx;
+      const relVz = vz - svz;
+      let nextRelVx: number;
+      let nextRelVz: number;
+
       if (inputMag > 1e-4) {
         const targetVx = normX * this.config.maxGroundSpeed;
         const targetVz = normZ * this.config.maxGroundSpeed;
-        const dot = vx * normX + vz * normZ;
+        const dot = relVx * normX + relVz * normZ;
         const accel =
           dot < -0.2
             ? this.config.groundAcceleration * this.config.groundTurnBoost
             : this.config.groundAcceleration;
-        const moved = moveTowards2D(vx, vz, targetVx, targetVz, accel * fixedStepSec);
-        nextVx = moved[0];
-        nextVz = moved[1];
+        const moved = moveTowards2D(relVx, relVz, targetVx, targetVz, accel * fixedStepSec);
+        nextRelVx = moved[0];
+        nextRelVz = moved[1];
       } else {
-        const stopped = moveTowards2D(vx, vz, 0, 0, this.config.groundBraking * fixedStepSec);
-        nextVx = stopped[0];
-        nextVz = stopped[1];
+        const stopped = moveTowards2D(relVx, relVz, 0, 0, this.config.groundBraking * fixedStepSec);
+        nextRelVx = stopped[0];
+        nextRelVz = stopped[1];
       }
+
+      const nextRelSpeed = Math.hypot(nextRelVx, nextRelVz);
+      if (nextRelSpeed > this.config.maxGroundSpeed) {
+        const scale = this.config.maxGroundSpeed / nextRelSpeed;
+        nextRelVx *= scale;
+        nextRelVz *= scale;
+      }
+
+      nextVx = svx + nextRelVx;
+      nextVz = svz + nextRelVz;
     } else if (inputMag > 1e-4) {
       const targetVx = normX * this.config.maxGroundSpeed;
       const targetVz = normZ * this.config.maxGroundSpeed;
@@ -120,18 +139,16 @@ export class PlayerController {
       );
       nextVx = moved[0];
       nextVz = moved[1];
+      const nextAirSpeed = Math.hypot(nextVx, nextVz);
+      if (nextAirSpeed > this.config.maxGroundSpeed) {
+        const scale = this.config.maxGroundSpeed / nextAirSpeed;
+        nextVx *= scale;
+        nextVz *= scale;
+      }
     } else {
       const dragFactor = Math.max(0, 1 - this.config.airDrag * fixedStepSec);
       nextVx = vx * dragFactor;
       nextVz = vz * dragFactor;
-    }
-
-    // 速度上限钳制，防止斜向或外力叠加突破最大地面速度
-    const nextHorizontalSpeed = Math.hypot(nextVx, nextVz);
-    if (nextHorizontalSpeed > this.config.maxGroundSpeed) {
-      const scale = this.config.maxGroundSpeed / nextHorizontalSpeed;
-      nextVx *= scale;
-      nextVz *= scale;
     }
 
     let impulseY = 0;
@@ -142,7 +159,8 @@ export class PlayerController {
       this.coyoteRemainingMs > 0 &&
       this.jumpCooldownRemainingMs <= 0
     ) {
-      impulseY = (this.config.jumpVelocity - vy) * this.config.mass;
+      const targetJumpVy = this.config.jumpVelocity + Math.max(0, svy);
+      impulseY = (targetJumpVy - vy) * this.config.mass;
       this.jumpBufferRemainingMs = 0;
       this.coyoteRemainingMs = 0;
       this.jumpCooldownRemainingMs = this.config.jumpCooldownMs;

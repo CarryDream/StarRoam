@@ -9,6 +9,7 @@ export interface PauseOverlayProps {
   reducedMotion: boolean;
   onResume: () => void;
   onRestart: () => void;
+  onOpenLevelSelect?: () => void;
   onExit: () => void;
 }
 
@@ -19,6 +20,7 @@ export function PauseOverlay({
   reducedMotion,
   onResume,
   onRestart,
+  onOpenLevelSelect,
   onExit,
 }: PauseOverlayProps) {
   return (
@@ -73,6 +75,16 @@ export function PauseOverlay({
         <button type="button" className="sr-btn sr-btn-secondary" onClick={onRestart}>
           重新开始
         </button>
+        {onOpenLevelSelect && (
+          <button
+            type="button"
+            className="sr-btn sr-btn-secondary"
+            data-testid="pause-level-select-btn"
+            onClick={onOpenLevelSelect}
+          >
+            选择关卡
+          </button>
+        )}
         <button type="button" className="sr-btn sr-btn-secondary" onClick={onExit}>
           退出画布
         </button>

@@ -41,6 +41,8 @@ export interface GroundContact {
   grounded: boolean;
   normal: Vec3;
   distance: number;
+  /** 脚下动态/移动平台的世界线速度（静态地面为 [0,0,0]），用于无打滑随车运动 */
+  surfaceVelocity?: Vec3;
 }
 
 export interface CameraPose {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_LEVEL_ID } from '@/content/levels';
+import { BUILTIN_LEVEL_CATALOG, DEFAULT_LEVEL_ID, getNextLevelId } from '@/content/levels';
 import {
   BALL_SKIN_PRESETS,
   STYLE_VERSION,
@@ -14,11 +14,13 @@ import { AudioSettingsPanel } from '@/app/components/AudioSettingsPanel';
 import { CanvasHost } from '@/app/components/CanvasHost';
 import { FailureOverlay } from '@/app/components/FailureOverlay';
 import { GameHud } from '@/app/components/GameHud';
+import { LevelSelectModal } from '@/app/components/LevelSelectModal';
 import { PauseOverlay } from '@/app/components/PauseOverlay';
 import { RobotGuideToast } from '@/app/components/RobotGuideToast';
 import { SettlementOverlay } from '@/app/components/SettlementOverlay';
 import { TouchControls } from '@/app/components/TouchControls';
 import { detectRuntimeCapabilities } from '@/app/utils/runtimeCapabilities';
+import { getUnlockedLevelCount } from '@/store/levelProgression';
 import { useAppStore } from '@/store/useAppStore';
 
 export type SessionFactory = (canvas: HTMLCanvasElement) => StarRoamSession;
@@ -67,12 +69,16 @@ export function GamePage({
   const [canvasMounted, setCanvasMounted] = useState(true);
   const [touchVisible, setTouchVisible] = useState<boolean>(() => detectTouchDevice());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [levelSelectOpen, setLevelSelectOpen] = useState(false);
+  const pausedByLevelSelectRef = useRef(false);
   const sessionRef = useRef<StarRoamSession | null>(null);
 
   const phase = useAppStore((state) => state.phase);
+  const currentLevelId = useAppStore((state) => state.levelId);
   const elapsedMs = useAppStore((state) => state.elapsedMs);
   const errorMessage = useAppStore((state) => state.errorMessage);
   const levelProgress = useAppStore((state) => state.levelProgress);
+  const levelRecords = useAppStore((state) => state.levelRecords);
   const scoreHud = useAppStore((state) => state.scoreHud);
   const scoreGainSeq = useAppStore((state) => state.scoreGainSeq);
   const robotMessage = useAppStore((state) => state.robotMessage);
@@ -142,10 +148,20 @@ export function GamePage({
     };
   }, []);
 
-  // 暂停快捷键 Esc / P
+  // 暂停快捷键 Esc / P（若选关弹窗打开则优先关闭弹窗）
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || isEditableTarget(event.target)) {
+        return;
+      }
+      if (event.code === 'Escape' && levelSelectOpen) {
+        event.preventDefault();
+        setLevelSelectOpen(false);
+        const session = sessionRef.current;
+        if (pausedByLevelSelectRef.current && session && session.getPhase() === 'paused') {
+          session.resume();
+        }
+        pausedByLevelSelectRef.current = false;
         return;
       }
       if (event.code !== 'Escape' && event.code !== 'KeyP') {
@@ -168,7 +184,7 @@ export function GamePage({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [levelSelectOpen]);
 
   const handleCanvasReady = useCallback(
     (canvas: HTMLCanvasElement) => {
@@ -237,6 +253,23 @@ export function GamePage({
 
   const handleTouchJump = useCallback((pressed: boolean) => {
     sessionRef.current?.setTouchJump(pressed);
+  }, []);
+
+  const readJoystickMotion = useCallback(() => {
+    const session = sessionRef.current;
+    if (!session) {
+      return null;
+    }
+    const diag = session.getDiagnostics();
+    return {
+      inputX: diag.input.x,
+      inputZ: diag.input.z,
+      velX: diag.ball.linearVelocity[0],
+      velZ: diag.ball.linearVelocity[2],
+      velY: diag.ball.linearVelocity[1],
+      jumpPressed: diag.input.jumpPressed,
+      grounded: diag.ball.grounded,
+    };
   }, []);
 
   const handleTogglePause = (event?: React.MouseEvent<HTMLButtonElement>) => {
@@ -329,6 +362,61 @@ export function GamePage({
     }
   };
 
+  const handleOpenLevelSelect = () => {
+    const session = sessionRef.current;
+    session?.playUiClick?.();
+    setSettingsOpen(false);
+    if (session && session.getPhase() === 'playing') {
+      session.pause();
+      pausedByLevelSelectRef.current = true;
+    } else {
+      pausedByLevelSelectRef.current = false;
+    }
+    setLevelSelectOpen(true);
+  };
+
+  const handleCloseLevelSelect = () => {
+    const session = sessionRef.current;
+    session?.playUiClick?.();
+    setLevelSelectOpen(false);
+    if (pausedByLevelSelectRef.current && session && session.getPhase() === 'paused') {
+      session.resume();
+    }
+    pausedByLevelSelectRef.current = false;
+  };
+
+  const handleSelectLevel = (targetLevelId: string) => {
+    const session = sessionRef.current;
+    const record = useAppStore.getState().levelRecords[targetLevelId];
+    if (!session || !record?.unlocked) {
+      return;
+    }
+    session.playUiClick?.();
+    pausedByLevelSelectRef.current = false;
+    setLevelSelectOpen(false);
+    setSettingsOpen(false);
+    resetTelemetryMetrics();
+    void session.load(targetLevelId).then(() => {
+      if (autoStart && session.getPhase() === 'ready') {
+        session.start();
+      }
+    });
+  };
+
+  const activeLevelId = currentLevelId ?? levelProgress?.levelId ?? defaultLevelId;
+  const nextLevelId = getNextLevelId(activeLevelId);
+  const nextLevelMeta = nextLevelId
+    ? (BUILTIN_LEVEL_CATALOG.find((item) => item.id === nextLevelId) ?? null)
+    : null;
+  const unlockedLevelCount = getUnlockedLevelCount(levelRecords, BUILTIN_LEVEL_CATALOG);
+
+  const handleNextLevel = () => {
+    if (!nextLevelMeta) {
+      return;
+    }
+    handleSelectLevel(nextLevelMeta.id);
+  };
+
   const hapticsSupported =
     typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 
@@ -362,6 +450,9 @@ export function GamePage({
           reducedMotion={reducedMotion}
           muted={audioSettings.muted}
           settingsOpen={settingsOpen}
+          unlockedLevelCount={unlockedLevelCount}
+          totalLevelCount={BUILTIN_LEVEL_CATALOG.length}
+          onOpenLevelSelect={handleOpenLevelSelect}
           onCycleQuality={handleCycleQuality}
           onCycleBallSkin={handleCycleBallSkin}
           onToggleMute={handleToggleMute}
@@ -407,7 +498,7 @@ export function GamePage({
           </section>
         )}
 
-        {canvasMounted && phase === 'paused' && (
+        {canvasMounted && phase === 'paused' && !levelSelectOpen && (
           <PauseOverlay
             elapsedMs={elapsedMs}
             levelProgress={levelProgress}
@@ -415,6 +506,7 @@ export function GamePage({
             reducedMotion={reducedMotion}
             onResume={() => handleTogglePause()}
             onRestart={() => handleRestart()}
+            onOpenLevelSelect={handleOpenLevelSelect}
             onExit={() => handleToggleEngineMount()}
           />
         )}
@@ -480,13 +572,27 @@ export function GamePage({
           />
         )}
 
-        {canvasMounted && phase === 'completed' && scoreHud.settlement && (
+        {canvasMounted && phase === 'completed' && scoreHud.settlement && !levelSelectOpen && (
           <SettlementOverlay
             settlement={scoreHud.settlement}
             reducedMotion={reducedMotion}
+            nextLevel={nextLevelMeta ? { id: nextLevelMeta.id, name: nextLevelMeta.name } : null}
+            isFinalCampaignLevel={nextLevelMeta === null}
+            onNextLevel={handleNextLevel}
+            onOpenLevelSelect={handleOpenLevelSelect}
             onRestart={() => handleRestart()}
           />
         )}
+
+        <LevelSelectModal
+          open={levelSelectOpen}
+          catalog={BUILTIN_LEVEL_CATALOG}
+          records={levelRecords}
+          currentLevelId={activeLevelId}
+          reducedMotion={reducedMotion}
+          onSelectLevel={handleSelectLevel}
+          onClose={handleCloseLevelSelect}
+        />
 
         {!canvasMounted && (
           <section className="sr-center-card sr-compact-card" data-testid="engine-exited-panel">
@@ -513,6 +619,8 @@ export function GamePage({
         <TouchControls
           visible={touchVisible && canvasMounted && phase !== 'failed' && phase !== 'completed'}
           disabled={touchDisabled}
+          reducedMotion={reducedMotion}
+          readMotion={readJoystickMotion}
           onMove={handleTouchMove}
           onJumpChange={handleTouchJump}
         />

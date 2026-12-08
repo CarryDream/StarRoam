@@ -13,6 +13,7 @@ import {
   PhysicsShapeType,
 } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
+import type { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
 import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin';
 import { Scene } from '@babylonjs/core/scene';
 import {
@@ -27,6 +28,7 @@ import {
   type AssetLoadSummary,
   type BallTelemetry,
   type CameraPose,
+  type CoreAssetId,
   type GroundContact,
   type LevelConfig,
   type LevelEntityCounts,
@@ -50,6 +52,7 @@ import {
   createDefaultPlatformRegistry,
   createGoalPortalEntity,
   createLevelSharedMaterials,
+  createWarpPortalEntity,
   UnifiedEffectsRig,
   type BabylonEntityContext,
   type CheckpointEntityHandle,
@@ -64,7 +67,7 @@ import { loadHavokRuntime } from './havokLoader';
 const DEFAULT_GRAVITY_Y = -DEFAULT_PLAYER_PHYSICS_CONFIG.gravity;
 const DEFAULT_SPAWN: Vec3 = [0, 1.5, 0];
 const DEFAULT_FALL_Y = DEFAULT_PLAYER_PHYSICS_CONFIG.fallY;
-const GROUND_RAY_MARGIN = 0.08;
+const GROUND_RAY_MARGIN = 0.12;
 const GROUND_NORMAL_MIN_Y = 0.55;
 const SOLID_SPHERE_INERTIA_FACTOR = 0.4;
 
@@ -106,6 +109,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private levelEntityHandles: LevelEntityHandle[] = [];
   private coinHandles = new Map<string, CoinEntityHandle>();
   private checkpointHandles = new Map<string, CheckpointEntityHandle>();
+  private movingPlatformVelocities = new Map<PhysicsBody, Vec3>();
 
   private currentSpawn: Vec3 = [...DEFAULT_SPAWN];
   private currentFallY = DEFAULT_FALL_Y;
@@ -238,6 +242,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
       coins: [],
       obstacles: [],
       checkpoints: [],
+      portals: [],
       decorations: [],
       goal: { position: [0, 1.1, 10], radius: 1.4 },
     });
@@ -258,12 +263,28 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.currentFallY = level.fallY;
     this.lastEntityElapsedSec = 0;
 
-    // 确保本关引用的全部装饰 GLB 均已预加载
-    const extraDecorIds = level.decorations
-      .map((item) => item.assetId)
-      .filter((id) => !this.assetLibrary!.hasAsset(id));
-    if (extraDecorIds.length > 0) {
-      await this.assetLibrary.preloadCoreAssets(extraDecorIds);
+    // 按本关实际引用的平台/机关/装饰按需补全核心 GLB（保持 orbit-01 首屏仅加载 9 项核心资产）
+    const requiredExtraAssets = new Set<CoreAssetId>();
+    for (const platformCfg of level.platforms) {
+      if (platformCfg.type === 'ramp') {
+        requiredExtraAssets.add(CORE_ASSET_IDS.platformRamp4m);
+      } else if (platformCfg.type === 'moving') {
+        requiredExtraAssets.add(CORE_ASSET_IDS.platformMoving4m);
+      }
+    }
+    for (const obstacleCfg of level.obstacles) {
+      if (obstacleCfg.type === 'laser') {
+        requiredExtraAssets.add(CORE_ASSET_IDS.obstacleLaserGate);
+      }
+    }
+    for (const item of level.decorations) {
+      requiredExtraAssets.add(item.assetId);
+    }
+    const missingAssets = Array.from(requiredExtraAssets).filter(
+      (id) => !this.assetLibrary!.hasAsset(id),
+    );
+    if (missingAssets.length > 0) {
+      await this.assetLibrary.preloadCoreAssets(missingAssets);
       if (this.disposed) {
         return;
       }
@@ -277,6 +298,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
       havokPlugin: this.havokPlugin,
       assets: this.assetLibrary,
       materials: sharedMaterials,
+      movingPlatformVelocities: this.movingPlatformVelocities,
     };
 
     for (const platformCfg of level.platforms) {
@@ -299,6 +321,11 @@ export class BabylonWorldAdapter implements WorldAdapter {
       const cpHandle = createCheckpointEntity(cpCfg, entityContext);
       this.checkpointHandles.set(cpCfg.id, cpHandle);
       this.levelEntityHandles.push(cpHandle);
+    }
+
+    for (const portalCfg of level.portals) {
+      const portalHandle = createWarpPortalEntity(portalCfg, entityContext);
+      this.levelEntityHandles.push(portalHandle);
     }
 
     for (const decorCfg of level.decorations) {
@@ -372,7 +399,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     }
     const endScale = Math.min(2.05, 1.15 + impact * 0.12);
     this.effectsRig?.spawnPulseRing(
-      [position[0], Math.max(0.05, position[1] - SCALE_STANDARDS.ballPhysicsRadius + 0.04), position[2]],
+      [position[0], position[1] - SCALE_STANDARDS.ballPhysicsRadius + 0.04, position[2]],
       ART_PALETTE.edge,
       endScale,
     );
@@ -386,6 +413,20 @@ export class BabylonWorldAdapter implements WorldAdapter {
       this.ballSquashAmount = -Math.min(0.14, impact * 0.02);
     }
     this.effectsRig?.spawnCollisionSparks(position, impact);
+  }
+
+  public triggerHazardEffect(position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.effectsRig?.spawnHazardBurst(position);
+  }
+
+  public triggerPortalEffect(from: Vec3, to: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.effectsRig?.spawnPortalFlash(from, to);
   }
 
   public updateCameraSpeedFov(horizontalSpeed: number): void {
@@ -514,7 +555,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
       this.effectsRig?.spawnPulseRing(
         [
           this.ballMesh.position.x,
-          Math.max(0.06, this.ballMesh.position.y - SCALE_STANDARDS.ballPhysicsRadius + 0.04),
+          this.ballMesh.position.y - SCALE_STANDARDS.ballPhysicsRadius + 0.04,
           this.ballMesh.position.z,
         ],
         ART_PALETTE.edge,
@@ -598,6 +639,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
     let bestDistance = Number.POSITIVE_INFINITY;
     let bestNormal: Vec3 = [0, 1, 0];
+    let bestSurfaceVelocity: Vec3 = [0, 0, 0];
     let hitFound = false;
 
     for (const [ox, oz] of GROUND_SAMPLE_OFFSETS) {
@@ -622,6 +664,9 @@ export class BabylonWorldAdapter implements WorldAdapter {
           this.rayResult.hitNormalWorld.y,
           this.rayResult.hitNormalWorld.z,
         ];
+        const hitBody = this.rayResult.body;
+        const movingVel = hitBody ? this.movingPlatformVelocities.get(hitBody) : undefined;
+        bestSurfaceVelocity = movingVel ? [movingVel[0], movingVel[1], movingVel[2]] : [0, 0, 0];
       }
     }
 
@@ -629,6 +674,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
       grounded: hitFound,
       normal: bestNormal,
       distance: bestDistance,
+      surfaceVelocity: bestSurfaceVelocity,
     };
   }
 
@@ -884,6 +930,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.levelEntityHandles = [];
     this.coinHandles.clear();
     this.checkpointHandles.clear();
+    this.movingPlatformVelocities.clear();
 
     if (this.levelSharedMaterials) {
       for (const mat of this.levelSharedMaterials.all) {

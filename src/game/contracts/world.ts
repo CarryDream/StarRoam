@@ -28,6 +28,8 @@ export interface WorldAdapter {
   triggerJumpEffect?(position: Vec3): void;
   triggerLandEffect?(position: Vec3, impact: number): void;
   triggerCollisionSparks?(position: Vec3, impact: number): void;
+  triggerHazardEffect?(position: Vec3): void;
+  triggerPortalEffect?(from: Vec3, to: Vec3): void;
   triggerCheckpointEffect?(position: Vec3): void;
   triggerComboVisual?(count: number, multiplier: number): void;
   triggerGoalCelebration?(position: Vec3): void;

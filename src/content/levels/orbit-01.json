@@ -1,7 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "orbit-01",
+  "order": 1,
   "name": "星际起点",
+  "subtitle": "宽路 · 基础跳跃 · 低速旋转杆",
+  "difficulty": 1,
   "theme": "orbit",
   "spawn": [0, 1.5, 0],
   "gravity": [0, -9.81, 0],

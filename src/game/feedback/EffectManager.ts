@@ -171,6 +171,13 @@ export class EffectManager {
     );
 
     this.unsubscribers.push(
+      this.events.on('player:teleported', () => {
+        this.audio.playSfx('portal');
+        this.haptics.pulse(FEEDBACK_CONFIG.haptics.checkpointMs);
+      }),
+    );
+
+    this.unsubscribers.push(
       this.events.on('player:failed', ({ reason }) => {
         this.audio.playSfx(reason === 'hazard' ? 'collision' : 'fail');
         this.triggerShake(

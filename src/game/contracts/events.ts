@@ -6,6 +6,7 @@ export interface GameEvents {
   'player:jump': { timeMs: number };
   'player:land': { impact: number };
   'player:collision': { impact: number; position: Vec3 };
+  'player:teleported': { id: string; from: Vec3; to: Vec3 };
   'player:failed': { reason: FailReason; progress: number };
   'player:respawned': { position: [number, number, number]; respawnCount: number };
   'checkpoint:reached': { id: string };

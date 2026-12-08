@@ -5,12 +5,20 @@ import { formatElapsedTime } from '@/app/utils/formatTime';
 export interface SettlementOverlayProps {
   settlement: LevelSettlement;
   reducedMotion: boolean;
+  nextLevel?: { id: string; name: string } | null;
+  isFinalCampaignLevel?: boolean;
+  onNextLevel?: () => void;
+  onOpenLevelSelect?: () => void;
   onRestart: () => void;
 }
 
 export function SettlementOverlay({
   settlement,
   reducedMotion,
+  nextLevel = null,
+  isFinalCampaignLevel = false,
+  onNextLevel,
+  onOpenLevelSelect,
   onRestart,
 }: SettlementOverlayProps) {
   return (
@@ -37,6 +45,12 @@ export function SettlementOverlay({
       </div>
 
       <h1 className="sr-card-title">关卡通关 · {settlement.levelName}</h1>
+
+      {isFinalCampaignLevel && (
+        <p className="sr-campaign-clear-note" data-testid="campaign-clear-badge">
+          ★ 恭喜完成星际启航全部 5 关挑战！可随时重玩刷新三星与纪录。
+        </p>
+      )}
 
       <div
         className="sr-stars-row"
@@ -90,9 +104,33 @@ export function SettlementOverlay({
       </dl>
 
       <div className="sr-error-actions sr-complete-actions">
-        <button type="button" className="sr-btn sr-btn-primary" onClick={onRestart}>
+        {nextLevel && onNextLevel && (
+          <button
+            type="button"
+            className="sr-btn sr-btn-primary"
+            data-testid="next-level-btn"
+            onClick={onNextLevel}
+          >
+            下一关：{nextLevel.name}
+          </button>
+        )}
+        <button
+          type="button"
+          className={nextLevel && onNextLevel ? 'sr-btn sr-btn-secondary' : 'sr-btn sr-btn-primary'}
+          onClick={onRestart}
+        >
           再玩一次
         </button>
+        {onOpenLevelSelect && (
+          <button
+            type="button"
+            className="sr-btn sr-btn-secondary"
+            data-testid="settlement-level-select-btn"
+            onClick={onOpenLevelSelect}
+          >
+            选择关卡
+          </button>
+        )}
       </div>
     </motion.section>
   );

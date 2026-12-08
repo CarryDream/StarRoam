@@ -9,7 +9,19 @@ export {
   type CollectedCoinFact,
   type LevelCompletionFact,
   type LevelEvaluationResult,
+  type LevelHazardHitFact,
+  type LevelPortalTriggerFact,
 } from './LevelManager';
+export {
+  computeRampColliderSpec,
+  evaluateLaserState,
+  evaluateMovingPlatformTransform,
+  isBallTouchingActiveLaser,
+  type LaserCycleState,
+  type LaserPhase,
+  type MovingPlatformKinematics,
+  type RampColliderSpec,
+} from './mechanismMath';
 export {
   ComboManager,
   resolveComboRule,

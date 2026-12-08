@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "id": "orbit-04",
+  "order": 4,
+  "name": "极限跳跃",
+  "subtitle": "断桥 · 升降台 · 移动平台 · 连续落点",
+  "difficulty": 4,
+  "theme": "orbit",
+  "spawn": [0, 1.5, 0],
+  "gravity": [0, -9.81, 0],
+  "fallY": -12,
+  "parSeconds": 120,
+  "comboWindowMs": 2400,
+  "platforms": [
+    {
+      "id": "o4-p1-start",
+      "type": "box",
+      "position": [0, -0.25, 6],
+      "size": [4.8, 0.5, 16]
+    },
+    {
+      "id": "o4-p2-step-1",
+      "type": "box",
+      "position": [0, -0.25, 20.1],
+      "size": [4.4, 0.5, 7.0]
+    },
+    {
+      "id": "o4-p3-step-2",
+      "type": "box",
+      "position": [1.2, -0.25, 29.7],
+      "size": [4.4, 0.5, 7.0]
+    },
+    {
+      "id": "o4-p4-lift-dock",
+      "type": "box",
+      "position": [0, -0.25, 40.3],
+      "size": [5.0, 0.5, 9.0]
+    },
+    {
+      "id": "o4-m1-elevator",
+      "type": "moving",
+      "position": [0, 1.25, 47.4],
+      "size": [4.4, 0.5, 4.4],
+      "travel": [0, 1.5, 0],
+      "periodSec": 5.5,
+      "phase": -1.5707963,
+      "dwellSharpness": 1.6
+    },
+    {
+      "id": "o4-p5-high-deck",
+      "type": "box",
+      "position": [0, 2.75, 56.0],
+      "size": [5.0, 0.5, 12.0]
+    },
+    {
+      "id": "o4-m2-ferry-z",
+      "type": "moving",
+      "position": [0, 2.75, 68.5],
+      "size": [4.4, 0.5, 4.4],
+      "travel": [0, 0, 4.0],
+      "periodSec": 5.6,
+      "phase": -1.5707963,
+      "dwellSharpness": 1.5
+    },
+    {
+      "id": "o4-p6-mid-island",
+      "type": "box",
+      "position": [0, 2.75, 79.0],
+      "size": [4.8, 0.5, 8.0]
+    },
+    {
+      "id": "o4-m3-lateral-x",
+      "type": "moving",
+      "position": [0, 2.75, 87.5],
+      "size": [4.6, 0.5, 4.6],
+      "travel": [2.2, 0, 0],
+      "periodSec": 6.2,
+      "phase": 0,
+      "dwellSharpness": 1.0
+    },
+    {
+      "id": "o4-p7-leap-1",
+      "type": "box",
+      "position": [0, 2.75, 95.0],
+      "size": [4.2, 0.5, 6.0]
+    },
+    {
+      "id": "o4-p8-leap-2",
+      "type": "box",
+      "position": [0, 1.75, 104.2],
+      "size": [4.2, 0.5, 6.0]
+    },
+    {
+      "id": "o4-p9-goal-deck",
+      "type": "box",
+      "position": [0, 1.25, 117.4],
+      "size": [5.6, 0.5, 14.0]
+    }
+  ],
+  "coins": [
+    { "id": "o4-c1", "position": [0, 0.75, 6], "value": 100 },
+    { "id": "o4-c2", "position": [0, 0.75, 10.5], "value": 100 },
+    { "id": "o4-c3", "position": [0, 1.45, 15.3], "value": 100 },
+    { "id": "o4-c4", "position": [0, 0.75, 20.1], "value": 100 },
+    { "id": "o4-c5", "position": [0.6, 1.45, 24.9], "value": 100 },
+    { "id": "o4-c6", "position": [1.2, 0.75, 29.7], "value": 100 },
+    { "id": "o4-c7", "position": [0.6, 1.45, 34.5], "value": 100 },
+    { "id": "o4-c8", "position": [0, 0.75, 40.0], "value": 100 },
+    { "id": "o4-c9", "position": [0, 2.4, 47.4], "value": 150 },
+    { "id": "o4-c10", "position": [0, 3.75, 52.5], "value": 100 },
+    { "id": "o4-c11", "position": [0, 3.75, 68.5], "value": 150 },
+    { "id": "o4-c12", "position": [0, 3.75, 78.5], "value": 100 },
+    { "id": "o4-c13", "position": [0, 3.75, 87.5], "value": 150 },
+    { "id": "o4-c14", "position": [0, 3.75, 95.0], "value": 100 },
+    { "id": "o4-c15", "position": [0, 4.1, 99.6], "value": 150 },
+    { "id": "o4-c16", "position": [0, 2.75, 104.2], "value": 100 },
+    { "id": "o4-c17", "position": [0, 3.1, 108.8], "value": 150 },
+    { "id": "o4-c18", "position": [0, 2.25, 115.5], "value": 100 }
+  ],
+  "obstacles": [],
+  "checkpoints": [
+    {
+      "id": "o4-cp1-sky-dock",
+      "position": [0, 3.5, 55.5],
+      "radius": 1.7,
+      "respawnOffset": [0, 1.0, 0]
+    },
+    {
+      "id": "o4-cp2-mid-island",
+      "position": [0, 3.5, 78.0],
+      "radius": 1.7,
+      "respawnOffset": [0, 1.0, 0]
+    }
+  ],
+  "portals": [],
+  "decorations": [
+    {
+      "id": "o4-d-arch-1",
+      "assetId": "decor-star-arch",
+      "position": [0, 0, 12.2],
+      "scale": 0.98
+    },
+    {
+      "id": "o4-d-arch-sky",
+      "assetId": "decor-star-arch",
+      "position": [0, 3.0, 59.5],
+      "scale": 1.05
+    },
+    {
+      "id": "o4-d-island-1",
+      "assetId": "decor-floating-island",
+      "position": [-11.5, 0.2, 22.0],
+      "rotation": [0, 0.6, 0],
+      "scale": 1.15
+    },
+    {
+      "id": "o4-d-island-2",
+      "assetId": "decor-floating-island",
+      "position": [11.8, 2.4, 48.0],
+      "rotation": [0, -0.7, 0],
+      "scale": 1.25
+    },
+    {
+      "id": "o4-d-island-3",
+      "assetId": "decor-floating-island",
+      "position": [-12.2, 3.4, 72.0],
+      "rotation": [0, 0.9, 0],
+      "scale": 1.2
+    },
+    {
+      "id": "o4-d-island-4",
+      "assetId": "decor-floating-island",
+      "position": [12.5, 2.6, 98.0],
+      "rotation": [0, -0.5, 0],
+      "scale": 1.22
+    },
+    {
+      "id": "o4-d-crystal-1",
+      "assetId": "decor-crystal-cluster",
+      "position": [-6.0, -0.7, 38.0],
+      "rotation": [0, 0.4, 0],
+      "scale": 0.98
+    },
+    {
+      "id": "o4-d-crystal-2",
+      "assetId": "decor-crystal-cluster",
+      "position": [6.2, 2.2, 56.0],
+      "rotation": [0, -0.5, 0],
+      "scale": 1.05
+    },
+    {
+      "id": "o4-d-crystal-3",
+      "assetId": "decor-crystal-cluster",
+      "position": [-6.4, 2.2, 79.0],
+      "rotation": [0, 0.7, 0],
+      "scale": 1.0
+    },
+    {
+      "id": "o4-d-crystal-goal-l",
+      "assetId": "decor-crystal-cluster",
+      "position": [-6.2, 0.8, 120.5],
+      "rotation": [0, 0.35, 0],
+      "scale": 1.08
+    },
+    {
+      "id": "o4-d-crystal-goal-r",
+      "assetId": "decor-crystal-cluster",
+      "position": [6.2, 0.8, 120.5],
+      "rotation": [0, -0.35, 0],
+      "scale": 1.08
+    }
+  ],
+  "goal": {
+    "position": [0, 2.6, 121.0],
+    "radius": 1.5
+  }
+}

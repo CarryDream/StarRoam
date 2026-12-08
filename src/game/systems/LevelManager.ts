@@ -1,9 +1,11 @@
 import {
   parseLevelConfig,
+  type LevelCatalogItem,
   type LevelConfig,
   type LevelProgressSnapshot,
   type Vec3,
 } from '@/game/contracts';
+import { isBallTouchingActiveLaser } from './mechanismMath';
 
 export interface CollectedCoinFact {
   id: string;
@@ -18,9 +20,23 @@ export interface LevelCompletionFact {
   score: number;
 }
 
+export interface LevelHazardHitFact {
+  obstacleId: string;
+  type: 'laser';
+  position: Vec3;
+}
+
+export interface LevelPortalTriggerFact {
+  id: string;
+  from: Vec3;
+  to: Vec3;
+}
+
 export interface LevelEvaluationResult {
   collectedCoins: CollectedCoinFact[];
   reachedCheckpoints: string[];
+  hazardHit: LevelHazardHitFact | null;
+  portalTrigger: LevelPortalTriggerFact | null;
   completion: LevelCompletionFact | null;
 }
 
@@ -35,6 +51,7 @@ export class LevelManager {
   private activeLevel: LevelConfig | null = null;
   private readonly collectedCoinIds = new Set<string>();
   private readonly reachedCheckpointIds = new Set<string>();
+  private readonly portalCooldownUntilMs = new Map<string, number>();
   private activeCheckpointId: string | null = null;
   private activeRespawnPosition: Vec3 = [0, 1.5, 0];
   private deaths = 0;
@@ -70,6 +87,49 @@ export class LevelManager {
 
   public listLevelIds(): string[] {
     return Array.from(this.levels.keys());
+  }
+
+  public getLevelCatalog(): LevelCatalogItem[] {
+    const entries = Array.from(this.levels.values()).map((level, index) => {
+      const mechanicSet = new Set<string>();
+      for (const platform of level.platforms) {
+        if (platform.type === 'ramp') {
+          mechanicSet.add('斜坡');
+        } else if (platform.type === 'moving') {
+          if (Math.abs(platform.travel[1]) > 0.35) {
+            mechanicSet.add('升降台');
+          } else {
+            mechanicSet.add('移动平台');
+          }
+        }
+      }
+      for (const obstacle of level.obstacles) {
+        if (obstacle.type === 'spinner') {
+          mechanicSet.add('旋转扫杆');
+        } else if (obstacle.type === 'laser') {
+          mechanicSet.add('周期激光');
+        }
+      }
+      if (level.portals.length > 0) {
+        mechanicSet.add('传送门');
+      }
+      if (mechanicSet.size === 0) {
+        mechanicSet.add('基础跳跃');
+      }
+
+      return {
+        id: level.id,
+        order: level.order ?? index + 1,
+        name: level.name ?? level.id,
+        subtitle: level.subtitle ?? Array.from(mechanicSet).join(' · '),
+        difficulty: level.difficulty ?? Math.min(5, index + 1),
+        parSeconds: level.parSeconds,
+        totalCoins: level.coins.length,
+        mechanics: Array.from(mechanicSet),
+      };
+    });
+
+    return entries.sort((a, b) => a.order - b.order);
   }
 
   public activateLevel(levelId: string): LevelConfig {
@@ -147,6 +207,8 @@ export class LevelManager {
       return {
         collectedCoins: [],
         reachedCheckpoints: [],
+        hazardHit: null,
+        portalTrigger: null,
         completion: null,
       };
     }
@@ -154,7 +216,28 @@ export class LevelManager {
     const collectedCoins: CollectedCoinFact[] = [];
     const reachedCheckpoints: string[] = [];
     const roundedTimeMs = Math.round(elapsedMs);
+    const elapsedSec = elapsedMs / 1000;
     this.currentProgress = this.computeProgress(ballPosition);
+
+    // 0. 周期激光危害检测（与视觉同步，命中立即中止本步并返回 hazardHit）
+    for (const obstacle of level.obstacles) {
+      if (
+        obstacle.type === 'laser' &&
+        isBallTouchingActiveLaser(ballPosition, ballRadius, obstacle, elapsedSec)
+      ) {
+        return {
+          collectedCoins,
+          reachedCheckpoints,
+          hazardHit: {
+            obstacleId: obstacle.id,
+            type: 'laser',
+            position: [...ballPosition],
+          },
+          portalTrigger: null,
+          completion: null,
+        };
+      }
+    }
 
     // 1. 金币采集（严格按 ID 去重）
     for (const coin of level.coins) {
@@ -195,7 +278,35 @@ export class LevelManager {
       }
     }
 
-    // 3. 终点传送门判定（严格幂等，仅触发一次）
+    // 3. 关卡传送门判定（遵守独立防回弹冷却）
+    let portalTrigger: LevelPortalTriggerFact | null = null;
+    for (const portal of level.portals) {
+      const cooldownUntil = this.portalCooldownUntilMs.get(portal.id) ?? -Infinity;
+      if (elapsedMs < cooldownUntil) {
+        continue;
+      }
+      const triggerDist = portal.radius + ballRadius * 0.5;
+      if (distance3D(ballPosition, portal.position) <= triggerDist) {
+        this.portalCooldownUntilMs.set(portal.id, elapsedMs + portal.cooldownMs);
+        portalTrigger = {
+          id: portal.id,
+          from: [...portal.position],
+          to: [...portal.target],
+        };
+        break;
+      }
+      if (portal.bidirectional && distance3D(ballPosition, portal.target) <= triggerDist) {
+        this.portalCooldownUntilMs.set(portal.id, elapsedMs + portal.cooldownMs);
+        portalTrigger = {
+          id: portal.id,
+          from: [...portal.target],
+          to: [...portal.position],
+        };
+        break;
+      }
+    }
+
+    // 4. 终点传送门判定（严格幂等，仅触发一次）
     let completion: LevelCompletionFact | null = null;
     const goalDist = distance3D(ballPosition, level.goal.position);
     if (goalDist <= level.goal.radius + ballRadius) {
@@ -212,6 +323,8 @@ export class LevelManager {
     return {
       collectedCoins,
       reachedCheckpoints,
+      hazardHit: null,
+      portalTrigger,
       completion,
     };
   }
@@ -239,6 +352,7 @@ export class LevelManager {
   private resetRunState(): void {
     this.collectedCoinIds.clear();
     this.reachedCheckpointIds.clear();
+    this.portalCooldownUntilMs.clear();
     this.activeCheckpointId = null;
     this.activeRespawnPosition = this.activeLevel ? [...this.activeLevel.spawn] : [0, 1.5, 0];
     this.deaths = 0;

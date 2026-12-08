@@ -6,7 +6,7 @@ import type {
   FeedbackSettings,
   RobotMessage,
 } from './feedback';
-import type { LevelEntityCounts, LevelProgressSnapshot } from './level';
+import type { LevelCatalogItem, LevelEntityCounts, LevelProgressSnapshot } from './level';
 import type { RespawnMode, ScoreHudSnapshot } from './scoring';
 import type { InputFrame, Phase, QualityPreset, Vec3 } from './types';
 import type { AssetLoadSummary } from './visual';
@@ -73,6 +73,7 @@ export interface StarRoamSession extends GameSession {
   setFeedbackSettings?(settings: Partial<FeedbackSettings>): void;
   registerLevel(rawConfig: unknown): void;
   listLevelIds(): string[];
+  getLevelCatalog?(): LevelCatalogItem[];
   setTouchMove(x: number, z: number): void;
   setTouchJump(pressed: boolean): void;
   clearInput(): void;

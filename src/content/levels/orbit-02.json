@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 1,
+  "id": "orbit-02",
+  "order": 2,
+  "name": "悬空之路",
+  "subtitle": "S 弯 · 窄路 · 斜坡 · 安全/高奖励双分支",
+  "difficulty": 2,
+  "theme": "orbit",
+  "spawn": [0, 1.5, 0],
+  "gravity": [0, -9.81, 0],
+  "fallY": -12,
+  "parSeconds": 90,
+  "comboWindowMs": 2200,
+  "platforms": [
+    {
+      "id": "o2-p1-start",
+      "type": "box",
+      "position": [0, -0.25, 6],
+      "size": [4.8, 0.5, 16]
+    },
+    {
+      "id": "o2-r1-intro-ramp",
+      "type": "ramp",
+      "position": [0, 0, 17],
+      "size": [4.4, 1.5, 6],
+      "yaw": 0
+    },
+    {
+      "id": "o2-p2-upper-entry",
+      "type": "box",
+      "position": [0, 1.25, 24],
+      "size": [4.4, 0.5, 8]
+    },
+    {
+      "id": "o2-p3-s-left",
+      "type": "box",
+      "position": [-2.5, 1.25, 29.5],
+      "size": [9.0, 0.5, 3.6]
+    },
+    {
+      "id": "o2-p4-s-narrow-left",
+      "type": "box",
+      "position": [-5.2, 1.25, 35.5],
+      "size": [3.2, 0.5, 9.0]
+    },
+    {
+      "id": "o2-p5-s-cross-right",
+      "type": "box",
+      "position": [-0.8, 1.25, 40.5],
+      "size": [11.6, 0.5, 3.6]
+    },
+    {
+      "id": "o2-p6-s-narrow-right",
+      "type": "box",
+      "position": [3.4, 1.25, 46.5],
+      "size": [3.2, 0.5, 9.0]
+    },
+    {
+      "id": "o2-p7-split-hub",
+      "type": "box",
+      "position": [0, 1.25, 54.5],
+      "size": [10.0, 0.5, 8.0]
+    },
+    {
+      "id": "o2-p8-safe-1",
+      "type": "box",
+      "position": [-4.2, 1.25, 64.5],
+      "size": [4.0, 0.5, 13.0]
+    },
+    {
+      "id": "o2-p9-safe-2",
+      "type": "box",
+      "position": [-4.2, 1.25, 80.1],
+      "size": [4.0, 0.5, 13.0]
+    },
+    {
+      "id": "o2-r2-reward-ramp",
+      "type": "ramp",
+      "position": [4.2, 1.5, 61.5],
+      "size": [3.2, 1.5, 6.0],
+      "yaw": 0
+    },
+    {
+      "id": "o2-p10-reward-bridge-1",
+      "type": "box",
+      "position": [4.2, 2.75, 68.5],
+      "size": [2.8, 0.5, 8.0]
+    },
+    {
+      "id": "o2-p11-reward-bridge-2",
+      "type": "box",
+      "position": [4.2, 2.75, 79.5],
+      "size": [2.8, 0.5, 8.0]
+    },
+    {
+      "id": "o2-r3-reward-down",
+      "type": "ramp",
+      "position": [4.2, 1.5, 86.5],
+      "size": [3.2, 1.5, 6.0],
+      "yaw": 3.14159265
+    },
+    {
+      "id": "o2-p12-goal-plaza",
+      "type": "box",
+      "position": [0, 1.25, 93.0],
+      "size": [11.0, 0.5, 13.0]
+    }
+  ],
+  "coins": [
+    { "id": "o2-c1", "position": [0, 0.75, 6], "value": 100 },
+    { "id": "o2-c2", "position": [0, 0.75, 10.5], "value": 100 },
+    { "id": "o2-c3", "position": [0, 1.5, 17], "value": 100 },
+    { "id": "o2-c4", "position": [0, 2.25, 22.5], "value": 100 },
+    { "id": "o2-c5", "position": [-5.2, 2.25, 33.5], "value": 100 },
+    { "id": "o2-c6", "position": [-5.2, 2.25, 37.5], "value": 100 },
+    { "id": "o2-c7", "position": [-0.8, 2.25, 40.5], "value": 100 },
+    { "id": "o2-c8", "position": [3.4, 2.25, 45.0], "value": 100 },
+    { "id": "o2-c9", "position": [3.4, 2.25, 49.0], "value": 100 },
+    { "id": "o2-c10-safe", "position": [-4.2, 2.25, 64.0], "value": 100 },
+    { "id": "o2-c11-safe", "position": [-4.2, 2.95, 72.3], "value": 100 },
+    { "id": "o2-c12-safe", "position": [-4.2, 2.25, 81.0], "value": 100 },
+    { "id": "o2-c13-reward", "position": [4.2, 3.0, 61.5], "value": 150 },
+    { "id": "o2-c14-reward", "position": [4.2, 3.75, 67.0], "value": 150 },
+    { "id": "o2-c15-reward", "position": [4.2, 3.75, 70.5], "value": 150 },
+    { "id": "o2-c16-reward", "position": [4.2, 4.45, 74.0], "value": 200 },
+    { "id": "o2-c17-reward", "position": [4.2, 3.75, 79.5], "value": 150 },
+    { "id": "o2-c18-goal", "position": [0, 2.25, 92.0], "value": 100 }
+  ],
+  "obstacles": [],
+  "checkpoints": [
+    {
+      "id": "o2-cp1-split",
+      "position": [0, 2.0, 55.0],
+      "radius": 1.8,
+      "respawnOffset": [0, 1.0, 0]
+    }
+  ],
+  "portals": [],
+  "decorations": [
+    {
+      "id": "o2-d-arch-1",
+      "assetId": "decor-star-arch",
+      "position": [0, 1.5, 22.0],
+      "scale": 1.0
+    },
+    {
+      "id": "o2-d-arch-hub",
+      "assetId": "decor-star-arch",
+      "position": [0, 1.5, 58.2],
+      "scale": 1.35
+    },
+    {
+      "id": "o2-d-island-1",
+      "assetId": "decor-floating-island",
+      "position": [-12.5, 0.8, 22.0],
+      "rotation": [0, 0.5, 0],
+      "scale": 1.15
+    },
+    {
+      "id": "o2-d-island-2",
+      "assetId": "decor-floating-island",
+      "position": [11.8, 1.8, 38.0],
+      "rotation": [0, -0.7, 0],
+      "scale": 1.2
+    },
+    {
+      "id": "o2-d-island-3",
+      "assetId": "decor-floating-island",
+      "position": [-13.5, 2.1, 72.0],
+      "rotation": [0, 0.9, 0],
+      "scale": 1.25
+    },
+    {
+      "id": "o2-d-island-4",
+      "assetId": "decor-floating-island",
+      "position": [13.2, 2.9, 76.0],
+      "rotation": [0, -0.45, 0],
+      "scale": 1.2
+    },
+    {
+      "id": "o2-d-crystal-1",
+      "assetId": "decor-crystal-cluster",
+      "position": [-5.8, -0.5, 11.0],
+      "rotation": [0, 0.4, 0],
+      "scale": 0.95
+    },
+    {
+      "id": "o2-d-crystal-2",
+      "assetId": "decor-crystal-cluster",
+      "position": [5.8, -0.5, 13.0],
+      "rotation": [0, -0.6, 0],
+      "scale": 0.92
+    },
+    {
+      "id": "o2-d-crystal-3",
+      "assetId": "decor-crystal-cluster",
+      "position": [-8.8, 0.9, 46.0],
+      "rotation": [0, 0.8, 0],
+      "scale": 1.05
+    },
+    {
+      "id": "o2-d-crystal-4",
+      "assetId": "decor-crystal-cluster",
+      "position": [9.0, 2.2, 68.0],
+      "rotation": [0, -1.0, 0],
+      "scale": 1.08
+    },
+    {
+      "id": "o2-d-crystal-goal-l",
+      "assetId": "decor-crystal-cluster",
+      "position": [-7.4, 0.9, 96.0],
+      "rotation": [0, 0.35, 0],
+      "scale": 1.05
+    },
+    {
+      "id": "o2-d-crystal-goal-r",
+      "assetId": "decor-crystal-cluster",
+      "position": [7.4, 0.9, 96.0],
+      "rotation": [0, -0.35, 0],
+      "scale": 1.05
+    }
+  ],
+  "goal": {
+    "position": [0, 2.6, 96.5],
+    "radius": 1.5
+  }
+}

@@ -27,8 +27,49 @@ export const BoxPlatformSchema = z.strictObject({
   restitution: nonNegativeFinite.optional(),
 });
 
-// 后续 P7 扩展 ramp / moving / collapsing 时只需在此联合中追加独立 schema
-export const PlatformConfigSchema = BoxPlatformSchema;
+export const RampPlatformSchema = z.strictObject({
+  id: entityIdSchema,
+  type: z.literal('ramp'),
+  /** 斜坡底面水平中心，Y 为入口处平台顶面高度 */
+  position: vec3Schema,
+  /** [宽度, 抬升高度 rise, 水平长度 depth] */
+  size: positiveVec3Schema,
+  /** 绕 Y 轴朝向（弧度）：0 沿 +Z 上坡，PI 沿 -Z 上坡，±PI/2 沿 ±X 上坡 */
+  yaw: finiteNumber.default(0),
+  friction: positiveFinite.optional(),
+  restitution: nonNegativeFinite.optional(),
+});
+
+export const MovingPlatformSchema = z.strictObject({
+  id: entityIdSchema,
+  type: z.literal('moving'),
+  /** 往返运动中心坐标（Y 为平台几何中心，与 box 一致） */
+  position: vec3Schema,
+  size: positiveVec3Schema,
+  /** 相对中心沿 [dx, dy, dz] 的单向振幅（往返全行程为 2 * travel） */
+  travel: vec3Schema,
+  /** 完整往返周期（秒） */
+  periodSec: positiveFinite.default(5),
+  /** 初始相位（弧度） */
+  phase: finiteNumber.default(0),
+  /** 端点平滑停靠系数（0 为纯正弦，默认 1.4 令两端停靠更宽裕） */
+  dwellSharpness: nonNegativeFinite.max(4).default(1.4),
+  friction: positiveFinite.optional(),
+  restitution: nonNegativeFinite.optional(),
+});
+
+const RawPlatformUnionSchema = z.discriminatedUnion('type', [
+  BoxPlatformSchema,
+  RampPlatformSchema,
+  MovingPlatformSchema,
+]);
+
+export const PlatformConfigSchema = z.preprocess((raw) => {
+  if (raw && typeof raw === 'object' && !('type' in raw)) {
+    return { ...(raw as Record<string, unknown>), type: 'box' };
+  }
+  return raw;
+}, RawPlatformUnionSchema);
 
 export const CoinConfigSchema = z.strictObject({
   id: entityIdSchema,
@@ -49,8 +90,51 @@ export const SpinnerObstacleSchema = z.strictObject({
   hazard: z.boolean().default(false),
 });
 
-// 后续 P7 扩展 sweeper / laser / bumper 时通过 discriminatedUnion 注册
-export const ObstacleConfigSchema = z.discriminatedUnion('type', [SpinnerObstacleSchema]);
+export const LaserObstacleSchema = z.strictObject({
+  id: entityIdSchema,
+  type: z.literal('laser'),
+  /** 激光闸门地面中心坐标（Y 为底座甲板顶面高度） */
+  position: vec3Schema,
+  /** 闸门通行净宽（默认 3.7m，与 obstacle-laser-gate.glb 对齐） */
+  width: positiveFinite.default(3.7),
+  /** 激光高度包络（默认 1.7m） */
+  height: positiveFinite.default(1.7),
+  /** 绕 Y 轴朝向（弧度，默认 0 横跨 X 轴阻挡 Z 方向） */
+  yaw: finiteNumber.default(0),
+  /** 激光危险激活时长（秒） */
+  activeSec: positiveFinite.default(1.8),
+  /** 激光关闭安全总时长（秒，末尾包含 warningSec 预警期） */
+  inactiveSec: positiveFinite.default(2.4),
+  /** 激活前琥珀色预警时长（秒，须小于 inactiveSec） */
+  warningSec: nonNegativeFinite.default(0.7),
+  /** 周期相位偏移（秒，便于构造交错节奏窗口） */
+  phaseOffsetSec: nonNegativeFinite.default(0),
+});
+
+export const ObstacleConfigSchema = z.discriminatedUnion('type', [
+  SpinnerObstacleSchema,
+  LaserObstacleSchema,
+]);
+
+export const PortalConfigSchema = z.strictObject({
+  id: entityIdSchema,
+  /** 入口传送门中心坐标（通常位于甲板上方 1.1m） */
+  position: vec3Schema,
+  /** 传送落点球心坐标（通常位于目标甲板上方 0.9m） */
+  target: vec3Schema,
+  /** 触发半径（默认 1.25m） */
+  radius: positiveFinite.default(1.25),
+  /** 传送冷却（毫秒，防止重复或双向瞬间回弹） */
+  cooldownMs: positiveFinite.default(1200),
+  /** 是否双向可往返（默认单向） */
+  bidirectional: z.boolean().default(false),
+  /** 入口门框朝向（绕 Y 轴弧度） */
+  yaw: finiteNumber.default(0),
+  /** 出口门框/接收环朝向（绕 Y 轴弧度） */
+  targetYaw: finiteNumber.default(0),
+  /** 可选场景提示标签 */
+  label: z.string().trim().min(1).max(24).optional(),
+});
 
 export const CheckpointConfigSchema = z.strictObject({
   id: entityIdSchema,
@@ -76,7 +160,10 @@ export const LevelConfigSchema = z
   .strictObject({
     schemaVersion: z.literal(SUPPORTED_LEVEL_SCHEMA_VERSION),
     id: entityIdSchema,
+    order: z.number().int().positive().max(99).optional(),
     name: z.string().trim().min(1).max(64).optional(),
+    subtitle: z.string().trim().min(1).max(96).optional(),
+    difficulty: z.number().int().min(1).max(5).optional(),
     theme: z.enum(SUPPORTED_LEVEL_THEMES),
     spawn: vec3Schema,
     gravity: vec3Schema,
@@ -87,6 +174,7 @@ export const LevelConfigSchema = z
     coins: z.array(CoinConfigSchema).default([]),
     obstacles: z.array(ObstacleConfigSchema).default([]),
     checkpoints: z.array(CheckpointConfigSchema).default([]),
+    portals: z.array(PortalConfigSchema).default([]),
     decorations: z.array(DecorationConfigSchema).default([]),
     goal: GoalConfigSchema,
   })
@@ -134,13 +222,15 @@ export const LevelConfigSchema = z
     // 4. 静态防呆：出生点下方必须存在支撑平台
     const hasSupportUnderSpawn = level.platforms.some((platform) => {
       const halfX = platform.size[0] / 2;
-      const halfY = platform.size[1] / 2;
       const halfZ = platform.size[2] / 2;
-      const topY = platform.position[1] + halfY;
+      const topY =
+        platform.type === 'ramp'
+          ? platform.position[1] + platform.size[1]
+          : platform.position[1] + platform.size[1] / 2;
       const withinXZ =
         Math.abs(level.spawn[0] - platform.position[0]) <= halfX &&
         Math.abs(level.spawn[2] - platform.position[2]) <= halfZ;
-      return withinXZ && level.spawn[1] >= topY && level.spawn[1] - topY <= 8;
+      return withinXZ && level.spawn[1] >= topY - 0.5 && level.spawn[1] - topY <= 8;
     });
     if (!hasSupportUnderSpawn) {
       ctx.addIssue({
@@ -150,7 +240,31 @@ export const LevelConfigSchema = z
       });
     }
 
-    // 5. 全局实体 ID 唯一性校验
+    // 5. 移动平台振幅、激光周期与传送门安全校验
+    level.platforms.forEach((platform, idx) => {
+      if (platform.type === 'moving') {
+        const travelLen = Math.hypot(platform.travel[0], platform.travel[1], platform.travel[2]);
+        if (travelLen <= 0.05) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['platforms', idx, 'travel'],
+            message: `移动平台 "${platform.id}" 的 travel 行程必须大于 0.05m`,
+          });
+        }
+      }
+    });
+
+    level.obstacles.forEach((obstacle, idx) => {
+      if (obstacle.type === 'laser' && obstacle.warningSec >= obstacle.inactiveSec) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['obstacles', idx, 'warningSec'],
+          message: `激光机关 "${obstacle.id}" 的 warningSec (${obstacle.warningSec}) 必须小于 inactiveSec (${obstacle.inactiveSec})`,
+        });
+      }
+    });
+
+    // 6. 全局实体 ID 唯一性校验
     const seenIds = new Set<string>();
     const checkUnique = (id: string, path: (string | number)[]) => {
       if (seenIds.has(id)) {
@@ -177,20 +291,72 @@ export const LevelConfigSchema = z
         });
       }
     });
+    level.portals.forEach((portal, idx) => {
+      checkUnique(portal.id, ['portals', idx, 'id']);
+      if (portal.position[1] <= level.fallY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['portals', idx, 'position', 1],
+          message: `传送门 "${portal.id}" 入口高度必须高于 fallY (${level.fallY})`,
+        });
+      }
+      if (portal.target[1] <= level.fallY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['portals', idx, 'target', 1],
+          message: `传送门 "${portal.id}" 目标高度必须高于 fallY (${level.fallY})`,
+        });
+      }
+      const portalDist = Math.hypot(
+        portal.target[0] - portal.position[0],
+        portal.target[1] - portal.position[1],
+        portal.target[2] - portal.position[2],
+      );
+      if (portalDist <= portal.radius * 2) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['portals', idx, 'target'],
+          message: `传送门 "${portal.id}" 出入口过近，易触发无限回弹`,
+        });
+      }
+    });
     level.decorations.forEach((decor, idx) => {
       checkUnique(decor.id, ['decorations', idx, 'id']);
     });
   });
 
 export type BoxPlatformConfig = z.infer<typeof BoxPlatformSchema>;
+export type RampPlatformConfig = z.infer<typeof RampPlatformSchema>;
+export type MovingPlatformConfig = z.infer<typeof MovingPlatformSchema>;
 export type PlatformConfig = z.infer<typeof PlatformConfigSchema>;
 export type CoinConfig = z.infer<typeof CoinConfigSchema>;
 export type SpinnerObstacleConfig = z.infer<typeof SpinnerObstacleSchema>;
+export type LaserObstacleConfig = z.infer<typeof LaserObstacleSchema>;
 export type ObstacleConfig = z.infer<typeof ObstacleConfigSchema>;
 export type CheckpointConfig = z.infer<typeof CheckpointConfigSchema>;
+export type PortalConfig = z.infer<typeof PortalConfigSchema>;
 export type GoalConfig = z.infer<typeof GoalConfigSchema>;
 export type DecorationConfig = z.infer<typeof DecorationConfigSchema>;
 export type LevelConfig = z.infer<typeof LevelConfigSchema>;
+
+export interface LevelCatalogItem {
+  id: string;
+  order: number;
+  name: string;
+  subtitle: string;
+  difficulty: number;
+  parSeconds: number;
+  totalCoins: number;
+  mechanics: string[];
+}
+
+export interface LevelRecordSummary {
+  unlocked: boolean;
+  completed: boolean;
+  bestStars: number;
+  bestScore: number;
+  bestTimeMs: number | null;
+}
 
 export interface LevelEntityCounts {
   meshes: number;

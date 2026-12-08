@@ -14,6 +14,7 @@ import {
   type FeedbackSettings,
   type GroundContact,
   type InputFrame,
+  type LevelCatalogItem,
   type LevelEntityCounts,
   type LevelProgressSnapshot,
   type QualityPreset,
@@ -186,6 +187,10 @@ export class GameEngine {
 
   public listLevelIds(): string[] {
     return this.levelManager.listLevelIds();
+  }
+
+  public getLevelCatalog(): LevelCatalogItem[] {
+    return this.levelManager.getLevelCatalog();
   }
 
   public getLevelProgressSnapshot(): LevelProgressSnapshot | null {
@@ -473,6 +478,34 @@ export class GameEngine {
     this.initialized = false;
   }
 
+  private handlePlayerFailure(reason: 'fall' | 'hazard', position: Vec3): void {
+    this.levelManager.recordFailure();
+    const progress = this.levelManager.getActiveLevel()
+      ? this.levelManager.computeProgress(position)
+      : Math.max(0, Math.min(1, (position[2] + 6) / 36));
+    const activeCheckpointId =
+      this.levelManager.getProgressSnapshot()?.activeCheckpointId ?? null;
+
+    const summary = this.scoreManager.recordPlayerFailed({
+      reason,
+      progress,
+      activeCheckpointId,
+    });
+
+    this.audioManager.setRollingState(0, false);
+    this.events.emit('player:failed', {
+      reason,
+      progress: Number(progress.toFixed(3)),
+    });
+
+    if (this.respawnMode === 'prompt' && summary) {
+      this.callbacks.onGameplayFailurePrompt?.(summary);
+    } else {
+      this.scoreManager.clearFailureSummary();
+      this.respawnPlayer();
+    }
+  }
+
   private respawnPlayer(): void {
     const spawn = this.levelManager.getActiveLevel()
       ? this.levelManager.getActiveRespawnPosition()
@@ -570,30 +603,7 @@ export class GameEngine {
     this.lastHorizontalSpeed = stepResult.horizontalSpeed;
 
     if (stepResult.fell) {
-      this.levelManager.recordFailure();
-      const progress = this.levelManager.getActiveLevel()
-        ? this.levelManager.computeProgress(ballBefore.position)
-        : Math.max(0, Math.min(1, (ballBefore.position[2] + 6) / 36));
-      const activeCheckpointId =
-        this.levelManager.getProgressSnapshot()?.activeCheckpointId ?? null;
-
-      const summary = this.scoreManager.recordPlayerFailed({
-        reason: 'fall',
-        progress,
-        activeCheckpointId,
-      });
-
-      this.events.emit('player:failed', {
-        reason: 'fall',
-        progress: Number(progress.toFixed(3)),
-      });
-
-      if (this.respawnMode === 'prompt' && summary) {
-        this.callbacks.onGameplayFailurePrompt?.(summary);
-      } else {
-        this.scoreManager.clearFailureSummary();
-        this.respawnPlayer();
-      }
+      this.handlePlayerFailure('fall', ballBefore.position);
       return;
     }
 
@@ -645,6 +655,12 @@ export class GameEngine {
       this.clock.getElapsedMs(),
     );
 
+    if (evalResult.hazardHit) {
+      this.world.triggerHazardEffect?.(evalResult.hazardHit.position);
+      this.handlePlayerFailure('hazard', ballAfter.position);
+      return;
+    }
+
     let progressDirty = false;
     for (const coin of evalResult.collectedCoins) {
       progressDirty = true;
@@ -659,6 +675,19 @@ export class GameEngine {
     }
     if (progressDirty) {
       this.callbacks.onProgressChanged?.();
+    }
+
+    if (evalResult.portalTrigger) {
+      const { id, from, to } = evalResult.portalTrigger;
+      this.world.teleportBall?.(to);
+      this.world.triggerPortalEffect?.(from, to);
+      this.lastHorizontalSpeed = 0;
+      this.playerController.reset();
+      this.resetLandingTracker();
+      this.snapCameraToBall();
+      this.events.emit('player:teleported', { id, from, to });
+      this.callbacks.onProgressChanged?.();
+      return;
     }
 
     if (evalResult.completion) {

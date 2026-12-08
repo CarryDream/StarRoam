@@ -9,6 +9,11 @@ export {
 } from './CoreAssetLibrary';
 export { UnifiedEffectsRig } from './UnifiedEffectsRig';
 export {
+  attachPortalVisualAnimator,
+  type PortalAnimatorHandle,
+  type PortalAnimatorOptions,
+} from './PortalAnimator';
+export {
   createBoxPlatformEntity,
   createCheckpointEntity,
   createCoinEntity,
@@ -16,8 +21,12 @@ export {
   createDefaultObstacleRegistry,
   createDefaultPlatformRegistry,
   createGoalPortalEntity,
+  createLaserObstacleEntity,
   createLevelSharedMaterials,
+  createMovingPlatformEntity,
+  createRampPlatformEntity,
   createSpinnerObstacleEntity,
+  createWarpPortalEntity,
   type BabylonEntityContext,
   type CheckpointEntityHandle,
   type CoinEntityHandle,

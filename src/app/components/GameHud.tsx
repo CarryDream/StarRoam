@@ -21,6 +21,9 @@ export interface GameHudProps {
   reducedMotion: boolean;
   muted: boolean;
   settingsOpen: boolean;
+  unlockedLevelCount?: number;
+  totalLevelCount?: number;
+  onOpenLevelSelect?: () => void;
   onCycleQuality: () => void;
   onCycleBallSkin: () => void;
   onToggleMute: () => void;
@@ -69,6 +72,9 @@ export function GameHud({
   reducedMotion,
   muted,
   settingsOpen,
+  unlockedLevelCount,
+  totalLevelCount,
+  onOpenLevelSelect,
   onCycleQuality,
   onCycleBallSkin,
   onToggleMute,
@@ -101,6 +107,23 @@ export function GameHud({
           <span className={`sr-stage-pill ${statusToneClass}`} data-testid="session-phase-badge">
             {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
           </span>
+          {onOpenLevelSelect && (
+            <button
+              type="button"
+              className="sr-toggle-btn sr-btn-compact sr-level-select-pill"
+              data-testid="open-level-select-btn"
+              title="打开 5 关星际航图与进度解锁"
+              onClick={(event) => {
+                event.currentTarget.blur();
+                onOpenLevelSelect();
+              }}
+            >
+              选关
+              {unlockedLevelCount !== undefined && totalLevelCount !== undefined
+                ? ` ${unlockedLevelCount}/${totalLevelCount}`
+                : ''}
+            </button>
+          )}
         </div>
 
         <div className="sr-hud-metrics" aria-label="实时战况">
