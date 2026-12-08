@@ -1,0 +1,576 @@
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { TrailMesh } from '@babylonjs/core/Meshes/trailMesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
+import type { Scene } from '@babylonjs/core/scene';
+import {
+  ART_PALETTE,
+  DEFAULT_BALL_SKIN_ID,
+  QUALITY_PROFILES,
+  resolveBallSkinPreset,
+  type QualityPreset,
+  type Vec3,
+} from '@/game/contracts';
+
+interface TransientRingEffect {
+  mesh: Mesh;
+  material: StandardMaterial;
+  active: boolean;
+  ageSec: number;
+  durationSec: number;
+  startScale: number;
+  endScale: number;
+  baseAlpha: number;
+}
+
+interface CheckpointPillarEffect {
+  mesh: Mesh;
+  ageSec: number;
+}
+
+function createSoftSparkTexture(scene: Scene): DynamicTexture {
+  const size = 64;
+  const tex = new DynamicTexture('sr-vfx-spark-tex', { width: size, height: size }, scene, false);
+  const ctx = tex.getContext();
+  const half = size / 2;
+  const grad = ctx.createRadialGradient(half, half, 2, half, half, half);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  grad.addColorStop(0.35, 'rgba(255, 245, 210, 0.88)');
+  grad.addColorStop(0.75, 'rgba(255, 211, 90, 0.28)');
+  grad.addColorStop(1.0, 'rgba(255, 211, 90, 0.0)');
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  tex.hasAlpha = true;
+  tex.update(false);
+  return tex;
+}
+
+/**
+ * 统一核心视觉特效配置（参考 05_effects_robot/霓虹科幻特效素材图鉴.png）：
+ * - 非旋转独立锚点驱动 TrailMesh，避免球体滚动时能量拖尾螺旋扭曲，并随皮肤色与连击倍率实时呼应
+ * - 池化金币与通关粒子爆发 + 池化起跳/落地/检查点脉冲波纹，运行时零额外分配
+ * - 完整响应画质预设（low / medium / high）与减少动态效果（reducedMotion），特效绝不遮挡轨道前景
+ */
+export class UnifiedEffectsRig {
+  private readonly scene: Scene;
+  private readonly trailTexture: DynamicTexture;
+  private readonly trailMaterial: PBRMaterial;
+  private readonly pillarTexture: DynamicTexture;
+  private readonly pillarMaterial: PBRMaterial;
+  private readonly sparkTexture: DynamicTexture;
+  private readonly ringPool: TransientRingEffect[] = [];
+  private readonly activePillars: CheckpointPillarEffect[] = [];
+
+  private trailAnchor: TransformNode | null = null;
+  private trailMesh: TrailMesh | null = null;
+  private comboHaloMesh: Mesh | null = null;
+  private comboHaloMaterial: StandardMaterial | null = null;
+  private coinBurstEmitter: TransformNode | null = null;
+  private coinBurstSystem: ParticleSystem | null = null;
+  private celebrationEmitter: TransformNode | null = null;
+  private celebrationSystem: ParticleSystem | null = null;
+
+  private qualityPreset: QualityPreset = 'high';
+  private reducedMotion = false;
+  private skinId: string = DEFAULT_BALL_SKIN_ID;
+  private comboCount = 0;
+  private disposed = false;
+
+  public constructor(scene: Scene, quality: QualityPreset = 'high') {
+    this.scene = scene;
+    this.qualityPreset = quality;
+
+    // 1. 蓝紫渐变发光拖尾纹理（使用 unlit PBRMaterial 实现真正的颜色乘法着色，避免 StandardMaterial 叠加洗白）
+    this.trailTexture = new DynamicTexture('sr-vfx-trail-tex', { width: 128, height: 32 }, scene, false);
+    const tctx = this.trailTexture.getContext();
+    const grad = tctx.createLinearGradient(0, 0, 128, 0);
+    grad.addColorStop(0.0, 'rgba(220, 245, 255, 0.82)');
+    grad.addColorStop(0.35, 'rgba(145, 196, 255, 0.46)');
+    grad.addColorStop(0.75, 'rgba(145, 101, 255, 0.18)');
+    grad.addColorStop(1.0, 'rgba(145, 101, 255, 0.0)');
+    tctx.clearRect(0, 0, 128, 32);
+    tctx.fillStyle = grad;
+    tctx.fillRect(0, 0, 128, 32);
+    this.trailTexture.hasAlpha = true;
+    this.trailTexture.update(false);
+
+    this.trailMaterial = new PBRMaterial('sr-vfx-trail-mat', scene);
+    this.trailMaterial.unlit = true;
+    this.trailMaterial.albedoTexture = this.trailTexture;
+    this.trailMaterial.opacityTexture = this.trailTexture;
+    this.trailMaterial.albedoColor = Color3.FromHexString(resolveBallSkinPreset(this.skinId).energyHex);
+    this.trailMaterial.alpha = 0.62;
+    this.trailMaterial.alphaMode = Constants.ALPHA_ADD;
+    this.trailMaterial.backFaceCulling = false;
+    this.trailMaterial.disableDepthWrite = true;
+
+    // 2. 检查点激活光柱竖向渐变纹理（安全薄荷绿 #45E6A0）
+    this.pillarTexture = new DynamicTexture('sr-vfx-pillar-tex', { width: 32, height: 128 }, scene, false);
+    const pctx = this.pillarTexture.getContext();
+    const pgrad = pctx.createLinearGradient(0, 128, 0, 0);
+    pgrad.addColorStop(0.0, 'rgba(69, 230, 160, 0.72)');
+    pgrad.addColorStop(0.55, 'rgba(57, 223, 255, 0.30)');
+    pgrad.addColorStop(1.0, 'rgba(69, 230, 160, 0.0)');
+    pctx.clearRect(0, 0, 32, 128);
+    pctx.fillStyle = pgrad;
+    pctx.fillRect(0, 0, 32, 128);
+    this.pillarTexture.hasAlpha = true;
+    this.pillarTexture.update(false);
+
+    this.pillarMaterial = new PBRMaterial('sr-vfx-pillar-mat', scene);
+    this.pillarMaterial.unlit = true;
+    this.pillarMaterial.albedoTexture = this.pillarTexture;
+    this.pillarMaterial.opacityTexture = this.pillarTexture;
+    this.pillarMaterial.albedoColor = Color3.FromHexString(ART_PALETTE.safe);
+    this.pillarMaterial.alpha = 0.58;
+    this.pillarMaterial.alphaMode = Constants.ALPHA_ADD;
+    this.pillarMaterial.backFaceCulling = false;
+    this.pillarMaterial.disableDepthWrite = true;
+
+    // 3. 池化波纹/收集爆发光环（固定 8 个对象，运行时零分配）
+    for (let i = 0; i < 8; i += 1) {
+      const mat = new StandardMaterial(`sr-vfx-ring-mat-${i}`, scene);
+      mat.disableLighting = true;
+      mat.emissiveColor = Color3.FromHexString(ART_PALETTE.edge);
+      mat.alpha = 0;
+      mat.alphaMode = Constants.ALPHA_ADD;
+      mat.backFaceCulling = false;
+
+      const mesh = CreateTorus(
+        `sr-vfx-ring-${i}`,
+        { diameter: 1.0, thickness: 0.085, tessellation: 24 },
+        scene,
+      );
+      mesh.material = mat;
+      mesh.isPickable = false;
+      mesh.setEnabled(false);
+
+      this.ringPool.push({
+        mesh,
+        material: mat,
+        active: false,
+        ageSec: 0,
+        durationSec: 0.4,
+        startScale: 0.5,
+        endScale: 2.2,
+        baseAlpha: 0.85,
+      });
+    }
+
+    // 4. 池化金币与通关火花粒子系统（纯程序化纹理，0 外部网络请求）
+    this.sparkTexture = createSoftSparkTexture(scene);
+    this.buildPooledParticles();
+  }
+
+  public attachBallEffects(initialPosition: Vec3): void {
+    this.detachBallEffects();
+    if (this.disposed) {
+      return;
+    }
+
+    // 使用非旋转独立锚点跟踪球心位置，确保球体高速滚动时拖尾丝滑不扭曲
+    const anchor = new TransformNode('sr-ball-vfx-anchor', this.scene);
+    anchor.position.set(initialPosition[0], initialPosition[1], initialPosition[2]);
+    this.trailAnchor = anchor;
+
+    const profile = QUALITY_PROFILES[this.qualityPreset];
+    const trailEnabled = profile.trailEnabled && !this.reducedMotion;
+    const trail = new TrailMesh('sr-ball-energy-trail', anchor, this.scene, {
+      diameter: 0.34,
+      length: profile.trailLength,
+      segments: profile.trailLength,
+      sections: 4,
+      doNotTaper: false,
+      autoStart: trailEnabled,
+    });
+    trail.material = this.trailMaterial;
+    trail.isPickable = false;
+    trail.setEnabled(trailEnabled);
+    this.trailMesh = trail;
+
+    // 3+ 连击轻量赤道光环（贴近球体下方，绝不遮挡前方赛道视野）
+    const haloMat = new StandardMaterial('sr-vfx-combo-halo-mat', this.scene);
+    haloMat.disableLighting = true;
+    haloMat.emissiveColor = Color3.FromHexString(ART_PALETTE.reward);
+    haloMat.alpha = 0;
+    haloMat.alphaMode = Constants.ALPHA_ADD;
+    this.comboHaloMaterial = haloMat;
+
+    const halo = CreateTorus(
+      'sr-vfx-combo-halo',
+      { diameter: 1.24, thickness: 0.045, tessellation: 24 },
+      this.scene,
+    );
+    halo.material = haloMat;
+    halo.isPickable = false;
+    halo.parent = anchor;
+    halo.position.set(0, -0.26, 0);
+    halo.setEnabled(false);
+    this.comboHaloMesh = halo;
+  }
+
+  public syncBallPosition(position: Vec3, horizontalSpeed: number, dtSec: number): void {
+    if (this.disposed) {
+      return;
+    }
+    if (this.trailAnchor && !this.trailAnchor.isDisposed()) {
+      this.trailAnchor.position.set(position[0], position[1], position[2]);
+    }
+    const speedRatio = Math.max(0.18, Math.min(1, horizontalSpeed / 6.5));
+    const comboBoost = this.comboCount >= 10 ? 1.2 : this.comboCount >= 3 ? 1.08 : 1.0;
+    this.trailMaterial.alpha = this.reducedMotion ? 0.2 * speedRatio : 0.62 * speedRatio * comboBoost;
+
+    if (this.comboHaloMesh && this.comboHaloMaterial && this.comboCount >= 3) {
+      this.comboHaloMesh.setEnabled(true);
+      if (!this.reducedMotion) {
+        this.comboHaloMesh.rotation.y += dtSec * (1.8 + Math.min(3, this.comboCount * 0.1));
+      }
+      this.comboHaloMaterial.alpha = this.reducedMotion ? 0.42 : 0.62;
+      const haloColor =
+        this.comboCount >= 20
+          ? ART_PALETTE.reward
+          : this.comboCount >= 10
+            ? ART_PALETTE.accent
+            : ART_PALETTE.reward;
+      this.comboHaloMaterial.emissiveColor = Color3.FromHexString(haloColor);
+    } else if (this.comboHaloMesh) {
+      this.comboHaloMesh.setEnabled(false);
+    }
+  }
+
+  public resetBallTrail(position?: Vec3): void {
+    if (position && this.trailAnchor && !this.trailAnchor.isDisposed()) {
+      this.trailAnchor.position.set(position[0], position[1], position[2]);
+    }
+    if (this.trailMesh && !this.trailMesh.isDisposed()) {
+      this.trailMesh.reset();
+    }
+  }
+
+  public detachBallEffects(): void {
+    if (this.trailMesh) {
+      if (!this.trailMesh.isDisposed()) {
+        this.trailMesh.stop();
+        this.trailMesh.dispose(false, false);
+      }
+      this.trailMesh = null;
+    }
+    if (this.comboHaloMesh) {
+      if (!this.comboHaloMesh.isDisposed()) {
+        this.comboHaloMesh.dispose(false, false);
+      }
+      this.comboHaloMesh = null;
+    }
+    if (this.comboHaloMaterial) {
+      this.comboHaloMaterial.dispose(false, true);
+      this.comboHaloMaterial = null;
+    }
+    if (this.trailAnchor) {
+      if (!this.trailAnchor.isDisposed()) {
+        this.trailAnchor.dispose(false, false);
+      }
+      this.trailAnchor = null;
+    }
+  }
+
+  public setBallSkin(skinId: string): void {
+    const skin = resolveBallSkinPreset(skinId);
+    this.skinId = skin.id;
+    this.trailMaterial.albedoColor = Color3.FromHexString(skin.energyHex);
+  }
+
+  public setComboState(count: number): void {
+    this.comboCount = count;
+    if (this.trailMesh && !this.trailMesh.isDisposed()) {
+      this.trailMesh.diameter = count >= 10 ? 0.44 : 0.34;
+    }
+  }
+
+  public setQualityPreset(preset: QualityPreset): void {
+    if (this.disposed) {
+      return;
+    }
+    const changed = this.qualityPreset !== preset;
+    this.qualityPreset = preset;
+    this.syncTrailState();
+    if (changed) {
+      this.disposePooledParticles();
+      this.buildPooledParticles();
+    }
+  }
+
+  public setReducedMotion(reduced: boolean): void {
+    this.reducedMotion = reduced;
+    this.syncTrailState();
+  }
+
+  public spawnCoinBurst(position: Vec3, comboCount = this.comboCount): void {
+    if (this.disposed) {
+      return;
+    }
+    if (!this.reducedMotion) {
+      this.triggerRing(position, ART_PALETTE.reward, 0.45, 2.15, 0.34, 0.88);
+      this.triggerRing(
+        [position[0], position[1] + 0.12, position[2]],
+        comboCount >= 10 ? ART_PALETTE.accent : ART_PALETTE.edge,
+        0.3,
+        1.55,
+        0.26,
+        0.72,
+      );
+    }
+
+    if (this.coinBurstEmitter && this.coinBurstSystem) {
+      this.coinBurstEmitter.position.set(position[0], position[1], position[2]);
+      const isHighCombo = comboCount >= 10;
+      this.coinBurstSystem.color1 = Color4.FromHexString(`${ART_PALETTE.reward}FF`);
+      this.coinBurstSystem.color2 = isHighCombo
+        ? Color4.FromHexString(`${ART_PALETTE.accent}FF`)
+        : Color4.FromHexString(`${ART_PALETTE.edge}FF`);
+      const budget = QUALITY_PROFILES[this.qualityPreset].particleBudget;
+      this.coinBurstSystem.manualEmitCount = this.reducedMotion
+        ? Math.min(6, budget)
+        : Math.min(budget, isHighCombo ? 24 : 14);
+      this.coinBurstSystem.start();
+    }
+  }
+
+  public spawnPulseRing(
+    position: Vec3,
+    colorHex: string = ART_PALETTE.edge,
+    endScale = 1.85,
+  ): void {
+    if (this.disposed || this.reducedMotion) {
+      return;
+    }
+    this.triggerRing(position, colorHex, 0.45, endScale, 0.32, 0.65);
+  }
+
+  public spawnCheckpointPillar(position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.triggerRing(
+      [position[0], position[1] + 0.1, position[2]],
+      ART_PALETTE.safe,
+      0.9,
+      3.0,
+      this.reducedMotion ? 0.25 : 0.52,
+      0.88,
+    );
+
+    const pillar = CreateCylinder(
+      `sr-vfx-cp-pillar-${this.activePillars.length}`,
+      {
+        diameterTop: 1.4,
+        diameterBottom: 1.7,
+        height: 4.0,
+        tessellation: 18,
+        hasRings: false,
+      },
+      this.scene,
+    );
+    pillar.position.set(position[0], position[1] + 2.0, position[2]);
+    pillar.material = this.pillarMaterial;
+    pillar.isPickable = false;
+    this.activePillars.push({ mesh: pillar, ageSec: 0 });
+  }
+
+  public spawnGoalCelebration(position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.triggerRing(
+      [position[0], position[1] + 0.15, position[2]],
+      ART_PALETTE.reward,
+      1.0,
+      3.8,
+      this.reducedMotion ? 0.3 : 0.58,
+      0.92,
+    );
+    if (this.celebrationEmitter && this.celebrationSystem) {
+      this.celebrationEmitter.position.set(position[0], position[1] + 0.8, position[2]);
+      const budget = QUALITY_PROFILES[this.qualityPreset].particleBudget;
+      this.celebrationSystem.manualEmitCount = this.reducedMotion ? Math.min(12, budget) : budget;
+      this.celebrationSystem.start();
+    }
+  }
+
+  public clearLevelEffects(): void {
+    this.comboCount = 0;
+    this.detachBallEffects();
+    for (const item of this.ringPool) {
+      item.active = false;
+      item.mesh.setEnabled(false);
+    }
+    for (const pillar of this.activePillars) {
+      if (!pillar.mesh.isDisposed()) {
+        pillar.mesh.dispose(false, false);
+      }
+    }
+    this.activePillars.length = 0;
+  }
+
+  public update(dtSec: number): void {
+    if (this.disposed || dtSec <= 0) {
+      return;
+    }
+
+    for (const ring of this.ringPool) {
+      if (!ring.active) {
+        continue;
+      }
+      ring.ageSec += dtSec;
+      const t = ring.ageSec / ring.durationSec;
+      if (t >= 1) {
+        ring.active = false;
+        ring.mesh.setEnabled(false);
+        continue;
+      }
+      const easeOut = 1 - (1 - t) * (1 - t);
+      const s = ring.startScale + (ring.endScale - ring.startScale) * easeOut;
+      ring.mesh.scaling.set(s, 1, s);
+      ring.material.alpha = ring.baseAlpha * (1 - t);
+    }
+
+    for (const pillar of this.activePillars) {
+      pillar.ageSec += dtSec;
+      if (!pillar.mesh.isDisposed() && !this.reducedMotion) {
+        pillar.mesh.rotation.y = pillar.ageSec * 0.9;
+        const pulse = 0.92 + Math.sin(pillar.ageSec * 3.0) * 0.08;
+        pillar.mesh.scaling.set(pulse, 1, pulse);
+      }
+    }
+  }
+
+  public dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+    this.clearLevelEffects();
+    this.disposePooledParticles();
+    for (const ring of this.ringPool) {
+      if (!ring.mesh.isDisposed()) {
+        ring.mesh.dispose(false, false);
+      }
+      ring.material.dispose(false, true);
+    }
+    this.ringPool.length = 0;
+    this.trailMaterial.dispose(false, true);
+    this.trailTexture.dispose();
+    this.pillarMaterial.dispose(false, true);
+    this.pillarTexture.dispose();
+    this.sparkTexture.dispose();
+  }
+
+  private syncTrailState(): void {
+    const profile = QUALITY_PROFILES[this.qualityPreset];
+    const shouldShow = profile.trailEnabled && !this.reducedMotion;
+    if (this.trailMesh && !this.trailMesh.isDisposed()) {
+      if (shouldShow) {
+        this.trailMesh.reset();
+        this.trailMesh.start();
+        this.trailMesh.setEnabled(true);
+      } else {
+        this.trailMesh.stop();
+        this.trailMesh.setEnabled(false);
+      }
+    }
+  }
+
+  private buildPooledParticles(): void {
+    const capacity = QUALITY_PROFILES[this.qualityPreset].particleBudget;
+
+    const coinEmitter = new TransformNode('sr-vfx-coin-emitter', this.scene);
+    const coinSys = new ParticleSystem('sr-vfx-coin-burst', capacity, this.scene);
+    coinSys.particleTexture = this.sparkTexture;
+    coinSys.emitter = coinEmitter as unknown as Vector3;
+    coinSys.minSize = 0.08;
+    coinSys.maxSize = 0.22;
+    coinSys.minLifeTime = 0.18;
+    coinSys.maxLifeTime = 0.36;
+    coinSys.minEmitPower = 1.8;
+    coinSys.maxEmitPower = 4.2;
+    coinSys.direction1 = new Vector3(-1, 0.5, -1);
+    coinSys.direction2 = new Vector3(1, 2.2, 1);
+    coinSys.gravity = new Vector3(0, -6.5, 0);
+    coinSys.colorDead = new Color4(1, 0.83, 0.35, 0);
+    coinSys.emitRate = 0;
+    coinSys.blendMode = ParticleSystem.BLENDMODE_ADD;
+
+    const celebEmitter = new TransformNode('sr-vfx-goal-emitter', this.scene);
+    const celebSys = new ParticleSystem('sr-vfx-goal-celebration', capacity, this.scene);
+    celebSys.particleTexture = this.sparkTexture;
+    celebSys.emitter = celebEmitter as unknown as Vector3;
+    celebSys.minSize = 0.14;
+    celebSys.maxSize = 0.34;
+    celebSys.minLifeTime = 0.45;
+    celebSys.maxLifeTime = 0.95;
+    celebSys.minEmitPower = 2.8;
+    celebSys.maxEmitPower = 6.5;
+    celebSys.direction1 = new Vector3(-1.4, 1.2, -1.4);
+    celebSys.direction2 = new Vector3(1.4, 3.2, 1.4);
+    celebSys.gravity = new Vector3(0, -5.2, 0);
+    celebSys.color1 = Color4.FromHexString(`${ART_PALETTE.reward}FF`);
+    celebSys.color2 = Color4.FromHexString(`${ART_PALETTE.edge}FF`);
+    celebSys.colorDead = new Color4(0.57, 0.4, 1.0, 0);
+    celebSys.emitRate = 0;
+    celebSys.blendMode = ParticleSystem.BLENDMODE_ADD;
+
+    this.coinBurstEmitter = coinEmitter;
+    this.coinBurstSystem = coinSys;
+    this.celebrationEmitter = celebEmitter;
+    this.celebrationSystem = celebSys;
+  }
+
+  private disposePooledParticles(): void {
+    this.coinBurstSystem?.dispose(false);
+    this.coinBurstSystem = null;
+    if (this.coinBurstEmitter && !this.coinBurstEmitter.isDisposed()) {
+      this.coinBurstEmitter.dispose(false, false);
+    }
+    this.coinBurstEmitter = null;
+
+    this.celebrationSystem?.dispose(false);
+    this.celebrationSystem = null;
+    if (this.celebrationEmitter && !this.celebrationEmitter.isDisposed()) {
+      this.celebrationEmitter.dispose(false, false);
+    }
+    this.celebrationEmitter = null;
+  }
+
+  private triggerRing(
+    position: Vec3,
+    colorHex: string,
+    startScale: number,
+    endScale: number,
+    durationSec: number,
+    baseAlpha: number,
+  ): void {
+    const slot = this.ringPool.find((item) => !item.active) ?? this.ringPool[0];
+    if (!slot || slot.mesh.isDisposed()) {
+      return;
+    }
+    slot.active = true;
+    slot.ageSec = 0;
+    slot.durationSec = durationSec;
+    slot.startScale = startScale;
+    slot.endScale = endScale;
+    slot.baseAlpha = baseAlpha;
+    slot.material.emissiveColor = Color3.FromHexString(colorHex);
+    slot.material.alpha = baseAlpha;
+    slot.mesh.position.set(position[0], position[1], position[2]);
+    slot.mesh.scaling.set(startScale, 1, startScale);
+    slot.mesh.setEnabled(true);
+  }
+}

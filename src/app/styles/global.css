@@ -803,6 +803,22 @@ body,
   letter-spacing: 0.1em;
 }
 
+.sr-skin-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.sr-toggle-btn-active {
+  border-color: var(--sr-edge-cyan);
+  background: rgba(57, 223, 255, 0.16);
+  color: var(--sr-text-primary);
+}
+
 @media (max-width: 640px) {
   .sr-control-hint {
     display: none;

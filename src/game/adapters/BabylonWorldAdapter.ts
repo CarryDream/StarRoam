@@ -2,14 +2,10 @@ import '@babylonjs/core/Physics/joinedPhysicsEngineComponent';
 import '@babylonjs/core/Physics/v2/physicsEngineComponent';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Engine } from '@babylonjs/core/Engines/engine';
-import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
-import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import type { Material } from '@babylonjs/core/Materials/material';
-import { PBRMetallicRoughnessMaterial } from '@babylonjs/core/Materials/PBR/pbrMetallicRoughnessMaterial';
-import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
-import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { PhysicsRaycastResult } from '@babylonjs/core/Physics/physicsRaycastResult';
 import {
@@ -22,13 +18,19 @@ import { Scene } from '@babylonjs/core/scene';
 import {
   ART_PALETTE,
   CAMERA_DEFAULTS,
+  CORE_ASSET_IDS,
+  DEFAULT_BALL_SKIN_ID,
   DEFAULT_PLAYER_PHYSICS_CONFIG,
+  QUALITY_PROFILES,
+  resolveBallSkinPreset,
   SCALE_STANDARDS,
+  type AssetLoadSummary,
   type BallTelemetry,
   type CameraPose,
   type GroundContact,
   type LevelConfig,
   type LevelEntityCounts,
+  type QualityPreset,
   type Vec3,
   type WorldAdapter,
   type WorldAdapterOptions,
@@ -39,18 +41,24 @@ import {
   trackActiveSceneListener,
 } from '@/game/core/runtimeRegistry';
 import {
+  applyBallSkinPreset,
+  CoreAssetLibrary,
   createCheckpointEntity,
   createCoinEntity,
+  createDecorationEntity,
   createDefaultObstacleRegistry,
   createDefaultPlatformRegistry,
   createGoalPortalEntity,
   createLevelSharedMaterials,
+  UnifiedEffectsRig,
   type BabylonEntityContext,
   type CheckpointEntityHandle,
   type CoinEntityHandle,
+  type InstantiatedAsset,
   type LevelEntityHandle,
   type LevelSharedMaterials,
 } from '@/game/entities';
+import { applyUnifiedSceneEnvironment, type UnifiedEnvironmentHandle } from '@/game/themes';
 import { loadHavokRuntime } from './havokLoader';
 
 const DEFAULT_GRAVITY_Y = -DEFAULT_PLAYER_PHYSICS_CONFIG.gravity;
@@ -69,10 +77,10 @@ const GROUND_SAMPLE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
 ];
 
 /**
- * Babylon.js 9 + Havok Physics V2 世界适配器（P3 配置驱动关卡与实体注册表）：
- * - 通过 EntityFactoryRegistry 搭建平台、金币、运动学旋转机关、检查点与传送门
- * - 切关与销毁时彻底释放旧实体 mesh、刚体与材质，确保 0 残留
- * - 显式关闭 scene.physicsEnabled，由 GameClock 唯一固定 60Hz 推进物理
+ * Babylon.js 9 + Havok Physics V2 统一核心资产世界适配器：
+ * - 所有正式关卡严格复用 CoreAssetLibrary 中的统一 GLB 核心模型、统一 PBR 材质、统一光照与特效配置
+ * - 物理碰撞代理独立于视觉模型，确保尺寸与操作手感 100% 稳定可控
+ * - 切关与销毁时彻底释放实例与刚体，保持零残留、零泄露
  */
 export class BabylonWorldAdapter implements WorldAdapter {
   private readonly canvas: HTMLCanvasElement;
@@ -85,11 +93,14 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private scene: Scene | null = null;
   private camera: FreeCamera | null = null;
   private havokPlugin: HavokPlugin | null = null;
+  private environment: UnifiedEnvironmentHandle | null = null;
+  private assetLibrary: CoreAssetLibrary | null = null;
+  private effectsRig: UnifiedEffectsRig | null = null;
 
   private ballMesh: Mesh | null = null;
+  private ballVisualInstance: InstantiatedAsset | null = null;
   private ballAggregate: PhysicsAggregate | null = null;
-  private playerMeshes: Mesh[] = [];
-  private playerMaterials: Material[] = [];
+  private playerVisualMeshes: AbstractMesh[] = [];
 
   private levelSharedMaterials: LevelSharedMaterials | null = null;
   private levelEntityHandles: LevelEntityHandle[] = [];
@@ -98,6 +109,10 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
   private currentSpawn: Vec3 = [...DEFAULT_SPAWN];
   private currentFallY = DEFAULT_FALL_Y;
+  private lastEntityElapsedSec = 0;
+  private qualityPreset: QualityPreset = 'high';
+  private reducedMotion = false;
+  private ballSkinId: string = DEFAULT_BALL_SKIN_ID;
 
   private releaseEngineTracker: (() => void) | null = null;
   private releaseLoopTracker: (() => void) | null = null;
@@ -178,7 +193,19 @@ export class BabylonWorldAdapter implements WorldAdapter {
       physicsEngine.setTimeStep(1 / 60);
       this.havokPlugin = havokPlugin;
 
-      this.setupCameraAndLights(scene);
+      this.setupCamera(scene);
+      this.environment = applyUnifiedSceneEnvironment(scene, 'orbit');
+
+      this.effectsRig = new UnifiedEffectsRig(scene, this.qualityPreset);
+      this.effectsRig.setBallSkin(this.ballSkinId);
+      this.applyQualityAndMotionSettings();
+
+      this.assetLibrary = new CoreAssetLibrary(scene);
+      await this.assetLibrary.preloadCoreAssets();
+      if (this.disposed) {
+        return;
+      }
+
       this.registerContextListeners();
     } catch (error) {
       this.releaseRuntimeResources();
@@ -187,7 +214,6 @@ export class BabylonWorldAdapter implements WorldAdapter {
   }
 
   public async loadLevel(_levelId: string): Promise<void> {
-    // 兼容未传 LevelConfig 时的回退入口：创建一个基础演示平台
     await this.loadLevelConfig({
       schemaVersion: 1,
       id: _levelId,
@@ -207,16 +233,17 @@ export class BabylonWorldAdapter implements WorldAdapter {
       coins: [],
       obstacles: [],
       checkpoints: [],
+      decorations: [],
       goal: { position: [0, 1.1, 10], radius: 1.4 },
     });
   }
 
   public async loadLevelConfig(level: LevelConfig): Promise<void> {
-    if (!this.scene || !this.havokPlugin || this.disposed) {
+    if (!this.scene || !this.havokPlugin || !this.assetLibrary || this.disposed) {
       return;
     }
 
-    // 切关前 100% 释放旧关卡所有实体、刚体与材质，防止对象残留
+    // 切关前 100% 释放旧关卡所有实体实例、刚体、特效与材质，保持统一 AssetContainer 缓存复用
     this.clearLevelEntities();
 
     const physicsEngine = this.scene.getPhysicsEngine();
@@ -224,6 +251,18 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
     this.currentSpawn = [...level.spawn];
     this.currentFallY = level.fallY;
+    this.lastEntityElapsedSec = 0;
+
+    // 确保本关引用的全部装饰 GLB 均已预加载
+    const extraDecorIds = level.decorations
+      .map((item) => item.assetId)
+      .filter((id) => !this.assetLibrary!.hasAsset(id));
+    if (extraDecorIds.length > 0) {
+      await this.assetLibrary.preloadCoreAssets(extraDecorIds);
+      if (this.disposed) {
+        return;
+      }
+    }
 
     const sharedMaterials = createLevelSharedMaterials(this.scene);
     this.levelSharedMaterials = sharedMaterials;
@@ -231,6 +270,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     const entityContext: BabylonEntityContext = {
       scene: this.scene,
       havokPlugin: this.havokPlugin,
+      assets: this.assetLibrary,
       materials: sharedMaterials,
     };
 
@@ -256,34 +296,120 @@ export class BabylonWorldAdapter implements WorldAdapter {
       this.levelEntityHandles.push(cpHandle);
     }
 
+    for (const decorCfg of level.decorations) {
+      const decorHandle = createDecorationEntity(decorCfg, entityContext);
+      this.levelEntityHandles.push(decorHandle);
+    }
+
     const goalHandle = createGoalPortalEntity(level.goal, entityContext);
     this.levelEntityHandles.push(goalHandle);
 
     this.buildPlayerBall(this.scene, level.spawn);
+
+    // 预编译关卡内全部 PBR/Glow 着色器，避免首帧开跑或 SwiftShader 环境下出现着色器编译卡顿
+    await this.scene.whenReadyAsync();
   }
 
   public updateLevelEntities(elapsedSec: number): void {
     if (this.disposed) {
       return;
     }
+    const dt = Math.max(0, elapsedSec - this.lastEntityElapsedSec);
+    const clampedDt = dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
+    this.lastEntityElapsedSec = elapsedSec;
+
     for (const handle of this.levelEntityHandles) {
-      handle.update?.(elapsedSec);
+      handle.update?.(elapsedSec, this.reducedMotion);
     }
+
+    if (this.ballMesh && this.ballAggregate && !this.ballMesh.isDisposed()) {
+      this.ballAggregate.body.getLinearVelocityToRef(this.velocityScratch);
+      const speed = Math.hypot(this.velocityScratch.x, this.velocityScratch.z);
+      const pos = this.ballMesh.position;
+      this.effectsRig?.syncBallPosition([pos.x, pos.y, pos.z], speed, clampedDt);
+    }
+
+    this.effectsRig?.update(clampedDt);
   }
 
   public markCoinCollected(coinId: string): void {
-    this.coinHandles.get(coinId)?.setCollected(true);
+    const coin = this.coinHandles.get(coinId);
+    if (!coin) {
+      return;
+    }
+    coin.setCollected(true);
+    this.effectsRig?.spawnCoinBurst(coin.position);
   }
 
   public markCheckpointReached(checkpointId: string): void {
-    this.checkpointHandles.get(checkpointId)?.setReached(true);
+    const cp = this.checkpointHandles.get(checkpointId);
+    if (!cp) {
+      return;
+    }
+    cp.setReached(true);
+    this.effectsRig?.spawnCheckpointPillar(cp.position);
+  }
+
+  public triggerLandEffect(position: Vec3, impact: number): void {
+    if (this.disposed || impact < 1.0) {
+      return;
+    }
+    const endScale = Math.min(2.05, 1.15 + impact * 0.12);
+    this.effectsRig?.spawnPulseRing(
+      [position[0], Math.max(0.05, position[1] - SCALE_STANDARDS.ballPhysicsRadius + 0.04), position[2]],
+      ART_PALETTE.edge,
+      endScale,
+    );
+  }
+
+  public triggerComboVisual(count: number, _multiplier: number): void {
+    if (this.disposed) {
+      return;
+    }
+    this.effectsRig?.setComboState(count);
+  }
+
+  public triggerGoalCelebration(position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.effectsRig?.spawnGoalCelebration(position);
+  }
+
+  public setQualityPreset(preset: QualityPreset): void {
+    this.qualityPreset = preset;
+    this.applyQualityAndMotionSettings();
+  }
+
+  public setReducedMotion(reduced: boolean): void {
+    this.reducedMotion = reduced;
+    this.applyQualityAndMotionSettings();
+  }
+
+  public setBallSkin(skinId: string): void {
+    const skin = resolveBallSkinPreset(skinId);
+    this.ballSkinId = skin.id;
+    if (this.ballVisualInstance && this.ballVisualInstance.ownedMaterials.length > 0) {
+      applyBallSkinPreset(this.ballVisualInstance.ownedMaterials, skin);
+    }
+    this.effectsRig?.setBallSkin(skin.id);
+  }
+
+  public getAssetLoadSummary(): AssetLoadSummary {
+    return (
+      this.assetLibrary?.getLoadSummary() ?? {
+        loadedIds: [],
+        fallbackIds: [],
+        missingCount: 0,
+      }
+    );
   }
 
   public getLevelEntityCounts(): LevelEntityCounts {
     if (!this.scene || this.disposed) {
       return { meshes: 0, bodies: 0 };
     }
-    let meshes = this.playerMeshes.filter((m) => !m.isDisposed()).length;
+    let meshes = this.playerVisualMeshes.filter((m) => !m.isDisposed()).length;
     let bodies = this.ballAggregate ? 1 : 0;
 
     for (const handle of this.levelEntityHandles) {
@@ -302,7 +428,12 @@ export class BabylonWorldAdapter implements WorldAdapter {
   }
 
   public resetEntities(): void {
+    this.lastEntityElapsedSec = 0;
+    this.effectsRig?.clearLevelEffects();
     this.teleportBall(this.currentSpawn);
+    if (this.ballMesh) {
+      this.effectsRig?.attachBallEffects(this.currentSpawn);
+    }
     for (const handle of this.levelEntityHandles) {
       handle.reset?.();
     }
@@ -322,6 +453,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     body.setLinearVelocity(Vector3.Zero());
     body.setAngularVelocity(Vector3.Zero());
     body.setPrestepType(PhysicsPrestepType.DISABLED);
+    this.effectsRig?.resetBallTrail(position);
   }
 
   public applyBallImpulse(impulse: Vec3): void {
@@ -337,6 +469,17 @@ export class BabylonWorldAdapter implements WorldAdapter {
     const body = this.ballAggregate.body;
     this.impulseScratch.set(jx, jy, jz);
     body.applyImpulse(this.impulseScratch, this.ballMesh.position);
+
+    if (jy > 2.5) {
+      this.effectsRig?.spawnPulseRing(
+        [
+          this.ballMesh.position.x,
+          Math.max(0.06, this.ballMesh.position.y - SCALE_STANDARDS.ballPhysicsRadius + 0.04),
+          this.ballMesh.position.z,
+        ],
+        ART_PALETTE.edge,
+      );
+    }
 
     if (Math.abs(jx) > 1e-6 || Math.abs(jz) > 1e-6) {
       const r = SCALE_STANDARDS.ballPhysicsRadius;
@@ -520,6 +663,19 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.clearSceneListeners();
     this.clearLevelEntities();
 
+    if (this.effectsRig) {
+      this.effectsRig.dispose();
+      this.effectsRig = null;
+    }
+    if (this.assetLibrary) {
+      this.assetLibrary.dispose();
+      this.assetLibrary = null;
+    }
+    if (this.environment) {
+      this.environment.dispose();
+      this.environment = null;
+    }
+
     if (this.scene) {
       this.scene.dispose();
       this.scene = null;
@@ -536,7 +692,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.releaseEngineTracker = null;
   }
 
-  private setupCameraAndLights(scene: Scene): void {
+  private setupCamera(scene: Scene): void {
     const camera = new FreeCamera(
       'sr-follow-camera',
       new Vector3(
@@ -548,58 +704,43 @@ export class BabylonWorldAdapter implements WorldAdapter {
     );
     camera.fov = CAMERA_DEFAULTS.fovRadians;
     camera.minZ = 0.2;
-    camera.maxZ = 280;
+    camera.maxZ = 320;
     camera.setTarget(new Vector3(DEFAULT_SPAWN[0], DEFAULT_SPAWN[1], DEFAULT_SPAWN[2]));
     this.camera = camera;
-
-    const hemiLight = new HemisphericLight('sr-hemi-light', new Vector3(0.2, 1, -0.3), scene);
-    hemiLight.intensity = 0.85;
-    hemiLight.diffuse = Color3.FromHexString('#BFD9FF');
-    hemiLight.groundColor = Color3.FromHexString('#1B1638');
-
-    const keyLight = new DirectionalLight('sr-key-light', new Vector3(-0.45, -1, 0.55), scene);
-    keyLight.position = new Vector3(6, 16, -8);
-    keyLight.intensity = 1.4;
-    keyLight.diffuse = Color3.FromHexString('#E6F7FF');
   }
 
   private buildPlayerBall(scene: Scene, spawn: Vec3): void {
+    if (!this.assetLibrary) {
+      return;
+    }
+
     const ballDiameter = SCALE_STANDARDS.ballPhysicsRadius * 2;
-    const ballMaterial = new PBRMetallicRoughnessMaterial('sr-ball-core-mat', scene);
-    ballMaterial.baseColor = Color3.FromHexString('#3A4F78');
-    ballMaterial.metallic = 0.82;
-    ballMaterial.roughness = 0.42;
-    ballMaterial.emissiveColor = Color3.FromHexString(ART_PALETTE.accent).scale(0.18);
-
-    const ball = CreateSphere(
+    // 独立不可见球体碰撞代理（严格对齐物理半径 0.45m）
+    const ballCollider = CreateSphere(
       'sr-player-ball',
-      { diameter: ballDiameter, segments: 20 },
+      { diameter: ballDiameter, segments: 8 },
       scene,
     );
-    ball.position.set(spawn[0], spawn[1], spawn[2]);
-    ball.rotationQuaternion = Quaternion.Identity();
-    ball.material = ballMaterial;
+    ballCollider.position.set(spawn[0], spawn[1], spawn[2]);
+    ballCollider.rotationQuaternion = Quaternion.Identity();
+    ballCollider.isVisible = false;
+    ballCollider.isPickable = false;
 
-    const ringMaterial = new PBRMetallicRoughnessMaterial('sr-ball-ring-mat', scene);
-    ringMaterial.baseColor = Color3.FromHexString(ART_PALETTE.edge);
-    ringMaterial.emissiveColor = Color3.FromHexString(ART_PALETTE.edge).scale(0.85);
-    ringMaterial.metallic = 0.5;
-    ringMaterial.roughness = 0.38;
-
-    const ring = CreateTorus(
-      'sr-player-ball-ring',
-      {
-        diameter: ballDiameter * 1.02,
-        thickness: 0.055,
-        tessellation: 24,
-      },
-      scene,
-    );
-    ring.material = ringMaterial;
-    ring.parent = ball;
+    // 挂载统一确认版核心小球 GLB（光滑透明外壳 + 蜂窝结构 + 抛光金属装甲带 + 四芒星核心，克隆材质以支持实时 6 款皮肤切换）
+    const visual = this.assetLibrary.instantiate(CORE_ASSET_IDS.ballCore, 'player_ball', {
+      cloneMaterials: true,
+      doNotInstantiate: true,
+    });
+    if (this.ballSkinId !== DEFAULT_BALL_SKIN_ID) {
+      applyBallSkinPreset(visual.ownedMaterials, resolveBallSkinPreset(this.ballSkinId));
+    }
+    visual.root.parent = ballCollider;
+    visual.root.position.set(0, 0, 0);
+    // 旋转使侧面四芒星核与蜂窝波浪窗口在初始第三人称视角下层次分明
+    visual.root.rotation.y = Math.PI * 0.25;
 
     const ballAggregate = new PhysicsAggregate(
-      ball,
+      ballCollider,
       PhysicsShapeType.SPHERE,
       {
         mass: DEFAULT_PLAYER_PHYSICS_CONFIG.mass,
@@ -613,28 +754,52 @@ export class BabylonWorldAdapter implements WorldAdapter {
     ballAggregate.body.setLinearDamping(0.04);
     ballAggregate.body.setAngularDamping(0.35);
 
-    this.ballMesh = ball;
+    this.ballMesh = ballCollider;
+    this.ballVisualInstance = visual;
     this.ballAggregate = ballAggregate;
-    this.playerMeshes.push(ball, ring);
-    this.playerMaterials.push(ballMaterial, ringMaterial);
+    this.playerVisualMeshes = [...visual.meshes];
+
+    this.effectsRig?.setBallSkin(this.ballSkinId);
+    this.effectsRig?.attachBallEffects(spawn);
+  }
+
+  private applyQualityAndMotionSettings(): void {
+    const profile = QUALITY_PROFILES[this.qualityPreset];
+    if (this.engine && !this.disposed) {
+      const dpr =
+        typeof window !== 'undefined'
+          ? Math.min(window.devicePixelRatio || 1, profile.maxDpr, this.maxDevicePixelRatio)
+          : 1;
+      this.engine.setHardwareScalingLevel(1 / dpr);
+    }
+    if (this.environment) {
+      this.environment.glowLayer.intensity = !profile.glowEnabled
+        ? 0
+        : this.reducedMotion
+          ? Math.min(0.25, profile.glowIntensity)
+          : profile.glowIntensity;
+      this.environment.glowLayer.blurKernelSize = profile.glowBlurKernel;
+    }
+    this.effectsRig?.setQualityPreset(this.qualityPreset);
+    this.effectsRig?.setReducedMotion(this.reducedMotion);
   }
 
   private clearLevelEntities(): void {
+    this.effectsRig?.clearLevelEffects();
+
     if (this.ballAggregate) {
       this.ballAggregate.dispose();
       this.ballAggregate = null;
     }
-    for (const mesh of this.playerMeshes) {
-      if (!mesh.isDisposed()) {
-        mesh.dispose(false, false);
-      }
+    if (this.ballVisualInstance) {
+      this.ballVisualInstance.dispose();
+      this.ballVisualInstance = null;
     }
-    this.playerMeshes = [];
-    for (const mat of this.playerMaterials) {
-      mat.dispose(false, true);
+    if (this.ballMesh && !this.ballMesh.isDisposed()) {
+      this.ballMesh.dispose(false, false);
     }
-    this.playerMaterials = [];
     this.ballMesh = null;
+    this.playerVisualMeshes = [];
 
     for (const handle of this.levelEntityHandles) {
       handle.dispose();

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DECOR_ASSET_IDS } from './artStyle';
 import type { Vec3 } from './types';
 
 export const SUPPORTED_LEVEL_SCHEMA_VERSION = 1 as const;
@@ -63,6 +64,14 @@ export const GoalConfigSchema = z.strictObject({
   radius: positiveFinite,
 });
 
+export const DecorationConfigSchema = z.strictObject({
+  id: entityIdSchema,
+  assetId: z.enum(DECOR_ASSET_IDS),
+  position: vec3Schema,
+  rotation: vec3Schema.optional(),
+  scale: z.union([positiveFinite, positiveVec3Schema]).default(1),
+});
+
 export const LevelConfigSchema = z
   .strictObject({
     schemaVersion: z.literal(SUPPORTED_LEVEL_SCHEMA_VERSION),
@@ -78,6 +87,7 @@ export const LevelConfigSchema = z
     coins: z.array(CoinConfigSchema).default([]),
     obstacles: z.array(ObstacleConfigSchema).default([]),
     checkpoints: z.array(CheckpointConfigSchema).default([]),
+    decorations: z.array(DecorationConfigSchema).default([]),
     goal: GoalConfigSchema,
   })
   .superRefine((level, ctx) => {
@@ -167,6 +177,9 @@ export const LevelConfigSchema = z
         });
       }
     });
+    level.decorations.forEach((decor, idx) => {
+      checkUnique(decor.id, ['decorations', idx, 'id']);
+    });
   });
 
 export type BoxPlatformConfig = z.infer<typeof BoxPlatformSchema>;
@@ -176,6 +189,7 @@ export type SpinnerObstacleConfig = z.infer<typeof SpinnerObstacleSchema>;
 export type ObstacleConfig = z.infer<typeof ObstacleConfigSchema>;
 export type CheckpointConfig = z.infer<typeof CheckpointConfigSchema>;
 export type GoalConfig = z.infer<typeof GoalConfigSchema>;
+export type DecorationConfig = z.infer<typeof DecorationConfigSchema>;
 export type LevelConfig = z.infer<typeof LevelConfigSchema>;
 
 export interface LevelEntityCounts {

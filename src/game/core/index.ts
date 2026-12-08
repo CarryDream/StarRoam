@@ -10,6 +10,11 @@ export { GameEngine, type GameEngineCallbacks } from './GameEngine';
 export { GameSessionImpl, type GameSessionOptions } from './GameSession';
 export { createGameSession, type CreateGameSessionOptions } from './createGameSession';
 export {
+  createAssetShowcase,
+  type AssetShowcaseHandle,
+  type AssetShowcasePreset,
+} from './createAssetShowcase';
+export {
   getWorldLifecycleCounters,
   trackActiveEngine,
   trackActiveRenderLoop,

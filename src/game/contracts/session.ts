@@ -1,7 +1,8 @@
 import type { EventBusContract } from './events';
 import type { LevelEntityCounts, LevelProgressSnapshot } from './level';
 import type { RespawnMode, ScoreHudSnapshot } from './scoring';
-import type { InputFrame, Phase, Vec3 } from './types';
+import type { InputFrame, Phase, QualityPreset, Vec3 } from './types';
+import type { AssetLoadSummary } from './visual';
 import type { BallTelemetry, WorldLifecycleCounters } from './world';
 
 export interface GameSession {
@@ -37,6 +38,10 @@ export interface SessionDiagnostics {
   levelProgress: LevelProgressSnapshot | null;
   scoreHud: ScoreHudSnapshot;
   levelEntities: LevelEntityCounts;
+  assets: AssetLoadSummary;
+  qualityPreset: QualityPreset;
+  reducedMotion: boolean;
+  skinId: string;
   lifecycle: WorldLifecycleCounters;
 }
 
@@ -49,6 +54,9 @@ export interface StarRoamSession extends GameSession {
   continueFromCheckpoint(): void;
   setRespawnMode(mode: RespawnMode): void;
   getRespawnMode(): RespawnMode;
+  setQualityPreset(preset: QualityPreset): void;
+  setReducedMotion(enabled: boolean): void;
+  setBallSkin(skinId: string): void;
   registerLevel(rawConfig: unknown): void;
   listLevelIds(): string[];
   setTouchMove(x: number, z: number): void;

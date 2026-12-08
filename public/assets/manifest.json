@@ -1,176 +1,416 @@
 {
-  "manifestVersion": "1.0.0",
+  "manifestVersion": "1.1.0",
   "styleVersion": "1.0.0",
-  "masterReference": "docs/references/hero.png",
+  "masterReference": "docs/StarRoam_Art_Assets_Recovered/02_asset_boards/星球漫游_蓝紫科幻素材总览.png",
   "updatedAt": "2026-12-08",
   "assets": [
     {
       "id": "ball-core",
       "type": "mesh",
-      "uri": "procedural://starroam/ball-core",
-      "version": "0.1.0",
+      "uri": "/assets/models/ball-core.glb",
+      "version": "1.0.0",
       "styleVersion": "1.0.0",
       "theme": "shared",
-      "dimensions": [1, 1, 1],
-      "pivot": [0, 0, 0],
+      "dimensions": [
+        0.9,
+        0.8997,
+        0.9
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
       "collisionProfile": "sphere",
       "license": "project-original",
-      "source": "procedural-placeholder",
+      "source": "blender-python-core-v1",
       "generation": {
-        "model": null,
-        "version": null,
-        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Metallic energy core sphere with cyan neon circuit seams. Isolated on neutral background, centered, consistent scale and proportions, front/side/back orthographic reference views if needed, no text, no HUD, no unrelated props.",
-        "reference": "docs/references/hero.png",
-        "seed": null
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Final approved smooth transparent outer glass shell energy sphere with inner glowing cyan hexagonal honeycomb lattice, polished curved silver metallic armor bands, and glowing 4-point star core.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/03_ball/未来球形机器人界面设计板.png",
+        "seed": 42
       },
-      "status": "draft",
-      "checksum": null,
+      "status": "approved",
+      "checksum": "sha256:52018ff0d39ad650af1ab17b397bf3a4bce5d486e96d789ec0f54b6dd20044d0",
       "triangleBudget": 2000,
-      "notes": "P0 程序化占位登记；P1 创建基础球体，P5 按 hero.png 美术标准细化并进入资产测试场景审核。"
+      "triangles": 1940,
+      "blendSource": "public/assets/blend/ball-core.blend",
+      "notes": "正式确认版主角能量球：光滑透明玻璃外壳 + 蜂窝能量结构 + 抛光金属装甲带 + 四芒星核心，直径 0.90m 与 Havok 物理半径 0.45m 精确对齐；所有关卡与 6 款皮肤统一复用本 GLB。"
     },
     {
       "id": "track-straight-4m",
       "type": "mesh",
-      "uri": "procedural://starroam/track-straight-4m",
-      "version": "0.1.0",
+      "uri": "/assets/models/track-straight-4m.glb",
+      "version": "1.0.0",
       "styleVersion": "1.0.0",
       "theme": "shared",
-      "dimensions": [4, 0.5, 4],
-      "pivot": [0, 0, 0],
+      "dimensions": [
+        4.03,
+        0.5375,
+        4
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
       "collisionProfile": "box",
       "license": "project-original",
-      "source": "procedural-placeholder",
+      "source": "blender-python-core-v1",
       "generation": {
-        "model": null,
-        "version": null,
-        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Modular 4m x 4m floating straight track platform with beveled dark metallic deck and cyan edge rails. Isolated on neutral background, centered, consistent scale and proportions, front/side/back orthographic reference views if needed, no text, no HUD, no unrelated props.",
-        "reference": "docs/references/hero.png",
-        "seed": null
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Modular 4m x 4m straight floating sci-fi track platform with dark steel deck, glowing cyan forward directional chevrons, cyan top edge rails, and violet lower side trim.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/04_individual_assets/科幻直线轨道模块设计图.png",
+        "seed": 42
       },
-      "status": "draft",
-      "checksum": null,
+      "status": "approved",
+      "checksum": "sha256:a109d8fb84623683f0a0ca452d9507c03cbf6052453264f9914ad2a501d342a4",
       "triangleBudget": 1000,
-      "notes": "P0 程序化占位登记；标准模块化直轨，基础宽 4m、长度 4m。"
+      "triangles": 760,
+      "blendSource": "public/assets/blend/track-straight-4m.blend",
+      "notes": "统一标准 4m 直轨模块，顶部行走面与 box 物理碰撞体精确对齐；关卡内按长度实例化拼接复用。"
+    },
+    {
+      "id": "platform-ramp-4m",
+      "type": "mesh",
+      "uri": "/assets/models/platform-ramp-4m.glb",
+      "version": "1.0.0",
+      "styleVersion": "1.0.0",
+      "theme": "shared",
+      "dimensions": [
+        4.02,
+        1.5888,
+        4.0477
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "collisionProfile": "convex-proxy",
+      "license": "project-original",
+      "source": "blender-python-core-v1",
+      "generation": {
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Modular 4m sci-fi sloped ramp track matching straight track deck, cyan directional chevrons, and violet side trim.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/02_asset_boards/星球漫游_蓝紫科幻素材总览.png",
+        "seed": 42
+      },
+      "status": "approved",
+      "checksum": "sha256:cee6f9b3cb0d8ebf44001f82889ab9909479dc90fdabc0546a88973d7d7dc871",
+      "triangleBudget": 1000,
+      "triangles": 276,
+      "blendSource": "public/assets/blend/platform-ramp-4m.blend",
+      "notes": "统一标准 4m 斜坡模块，复用与直轨一致的甲板与霓虹边框材质，供后续关卡直接复用。"
+    },
+    {
+      "id": "platform-moving-4m",
+      "type": "mesh",
+      "uri": "/assets/models/platform-moving-4m.glb",
+      "version": "1.0.0",
+      "styleVersion": "1.0.0",
+      "theme": "shared",
+      "dimensions": [
+        4.03,
+        0.57,
+        4.03
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "collisionProfile": "box",
+      "license": "project-original",
+      "source": "blender-python-core-v1",
+      "generation": {
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Chamfered hovering moving sci-fi platform with glowing cyan chevrons, amber corner bumpers, and four underside blue thruster pods.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/06_environment_mechanics/科幻星际玩法资产设计图.png",
+        "seed": 42
+      },
+      "status": "approved",
+      "checksum": "sha256:6355d6467b80f3b9bc8d9709bff5eb8b2b36f41fb389a3c58a15633e05fd5b2d",
+      "triangleBudget": 1000,
+      "triangles": 376,
+      "blendSource": "public/assets/blend/platform-moving-4m.blend",
+      "notes": "统一移动平台核心资产，带底面悬浮推进器与防撞指示灯，供后续多关卡统一复用。"
     },
     {
       "id": "coin-star",
       "type": "mesh",
-      "uri": "procedural://starroam/coin-star",
-      "version": "0.1.0",
+      "uri": "/assets/models/coin-star.glb",
+      "version": "1.0.0",
       "styleVersion": "1.0.0",
       "theme": "shared",
-      "dimensions": [0.7, 0.7, 0.18],
-      "pivot": [0, 0, 0],
+      "dimensions": [
+        0.752,
+        0.752,
+        0.17
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
       "collisionProfile": "trigger-sphere",
       "license": "project-original",
-      "source": "procedural-placeholder",
+      "source": "blender-python-core-v1",
       "generation": {
-        "model": null,
-        "version": null,
-        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Beveled gold star emblem collectible coin (#FFD35A). Isolated on neutral background, centered, consistent scale and proportions, front/side/back orthographic reference views if needed, no text, no HUD, no unrelated props.",
-        "reference": "docs/references/hero.png",
-        "seed": null
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Beveled notched gold collectible coin (#FFD35A) with glowing cyan holographic ringed-planet and 4-point star emblem center.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/04_individual_assets/未来霓虹星球金币展示图.png",
+        "seed": 42
       },
-      "status": "draft",
-      "checksum": null,
+      "status": "approved",
+      "checksum": "sha256:da236046fd0c71c0410ac2f403ec2701d72fb4d644dbf90f9ec90bb51dbf73b5",
       "triangleBudget": 500,
-      "notes": "P0 程序化占位登记；使用锁定奖励语义色 #FFD35A。"
+      "triangles": 448,
+      "blendSource": "public/assets/blend/coin-star.blend",
+      "notes": "统一金色星球收集币，锁定奖励语义色 #FFD35A，所有正式关卡复用同一 GLB。"
     },
     {
       "id": "obstacle-spinner",
       "type": "mesh",
-      "uri": "procedural://starroam/obstacle-spinner",
-      "version": "0.1.0",
+      "uri": "/assets/models/obstacle-spinner.glb",
+      "version": "1.0.0",
       "styleVersion": "1.0.0",
       "theme": "shared",
-      "dimensions": [4, 0.6, 4],
-      "pivot": [0, 0, 0],
+      "dimensions": [
+        4,
+        1.0128,
+        1.28
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
       "collisionProfile": "box",
       "license": "project-original",
-      "source": "procedural-placeholder",
+      "source": "blender-python-core-v1",
       "generation": {
-        "model": null,
-        "version": null,
-        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Rotating cross-arm hazard spinner with high-contrast danger warning edges (#FF456C) and chamfered mechanical hub. Isolated on neutral background, centered, consistent scale and proportions, front/side/back orthographic reference views if needed, no text, no HUD, no unrelated props.",
-        "reference": "docs/references/hero.png",
-        "seed": null
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Mechanical rotating cross-blade obstacle with heavy chamfered octagonal base, precision bearing hub, and glowing danger rose-red (#FF456C) energy blades.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/04_individual_assets/科幻旋转机械障碍设计方案.png",
+        "seed": 42
       },
-      "status": "draft",
-      "checksum": null,
+      "status": "approved",
+      "checksum": "sha256:714f74cdf0d5c081023cfc366cae968a0e92722dd072bdd5c305d0638f34e015",
       "triangleBudget": 1000,
-      "notes": "P0 程序化占位登记；危险机关同时具备形状预警与危险色 #FF456C。"
+      "triangles": 788,
+      "blendSource": "public/assets/blend/obstacle-spinner.blend",
+      "notes": "统一旋转机械障碍（基座 spinner_pedestal + 运动学旋转臂 spinner_rotor），与小球轮廓明显区分，使用锁定危险色 #FF456C。"
+    },
+    {
+      "id": "obstacle-laser-gate",
+      "type": "mesh",
+      "uri": "/assets/models/obstacle-laser-gate.glb",
+      "version": "1.0.0",
+      "styleVersion": "1.0.0",
+      "theme": "shared",
+      "dimensions": [
+        4.26,
+        1.78,
+        0.64
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "collisionProfile": "box",
+      "license": "project-original",
+      "source": "blender-python-core-v1",
+      "generation": {
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Sci-fi dual-pylon laser barrier gate with hazard warning triangles and three toggleable glowing danger red (#FF456C) horizontal laser beams.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/06_environment_mechanics/科幻星际玩法资产设计图.png",
+        "seed": 42
+      },
+      "status": "approved",
+      "checksum": "sha256:98ab22b197054c8da628ab78b5db7c83ff912cd0c4bba0dda257189316b8b050",
+      "triangleBudget": 1000,
+      "triangles": 424,
+      "blendSource": "public/assets/blend/obstacle-laser-gate.blend",
+      "notes": "统一激光栅栏机关核心资产（双侧警戒塔 + 独立激光束节点 laser_beams），颜色+警示三角双编码。"
     },
     {
       "id": "checkpoint-beacon",
       "type": "mesh",
-      "uri": "procedural://starroam/checkpoint-beacon",
-      "version": "0.1.0",
+      "uri": "/assets/models/checkpoint-beacon.glb",
+      "version": "1.0.0",
       "styleVersion": "1.0.0",
       "theme": "shared",
-      "dimensions": [1.8, 1.4, 1.8],
-      "pivot": [0, 0, 0],
+      "dimensions": [
+        2.48,
+        2.06,
+        2.36
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
       "collisionProfile": "trigger-box",
       "license": "project-original",
-      "source": "procedural-placeholder",
+      "source": "blender-python-core-v1",
       "generation": {
-        "model": null,
-        "version": null,
-        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Sci-fi checkpoint ring pad with safe emerald glow (#45E6A0) and directional chevron silhouette. Isolated on neutral background, centered, consistent scale and proportions, front/side/back orthographic reference views if needed, no text, no HUD, no unrelated props.",
-        "reference": "docs/references/hero.png",
-        "seed": null
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Sci-fi respawn checkpoint ring pad with segmented semicircular armored arch and floating holographic checkmark emblem switching to safe emerald (#45E6A0) on activation.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/06_environment_mechanics/科幻星际玩法资产设计图.png",
+        "seed": 42
       },
-      "status": "draft",
-      "checksum": null,
+      "status": "approved",
+      "checksum": "sha256:9c6e296e084890a984fc1c038e54669b651009de221ae7e75da3d088bd019d00",
       "triangleBudget": 1000,
-      "notes": "P0 程序化占位登记；使用锁定安全语义色 #45E6A0 与独特轮廓区分。"
+      "triangles": 982,
+      "blendSource": "public/assets/blend/checkpoint-beacon.blend",
+      "notes": "统一复活检查点核心资产，含未激活青蓝态与已激活安全绿 #45E6A0 态切换及复生光柱特效挂点。"
     },
     {
       "id": "portal-goal",
       "type": "mesh",
-      "uri": "procedural://starroam/portal-goal",
-      "version": "0.1.0",
+      "uri": "/assets/models/portal-goal.glb",
+      "version": "1.0.0",
       "styleVersion": "1.0.0",
       "theme": "shared",
-      "dimensions": [3.2, 3.2, 0.8],
-      "pivot": [0, 0, 0],
+      "dimensions": [
+        3.3925,
+        3.54,
+        1.03
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
       "collisionProfile": "trigger-sphere",
       "license": "project-original",
-      "source": "procedural-placeholder",
+      "source": "blender-python-core-v1",
       "generation": {
-        "model": null,
-        "version": null,
-        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Circular sci-fi stargate goal portal with segmented cyan and violet emissive arch and swirling energy vortex. Isolated on neutral background, centered, consistent scale and proportions, front/side/back orthographic reference views if needed, no text, no HUD, no unrelated props.",
-        "reference": "docs/references/hero.png",
-        "seed": null
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Segmented armored circular stargate goal portal on heavy beveled pedestal with violet outer glow bars, cyan inner energy halo, and swirling galactic vortex.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/04_individual_assets/科幻能量传送门模型展示板.png",
+        "seed": 42
       },
-      "status": "draft",
-      "checksum": null,
+      "status": "approved",
+      "checksum": "sha256:918a6d1fdac3d0264f799198c2adaf5ca99cee1ba75158dadf4213642cad52f5",
       "triangleBudget": 2000,
-      "notes": "P0 程序化占位登记；终点传送门，P5 进行视觉细化与审核。"
+      "triangles": 1656,
+      "blendSource": "public/assets/blend/portal-goal.blend",
+      "notes": "统一终点星门传送门资产，所有正式关卡复用同一模型、材质与旋涡动效。"
     },
     {
       "id": "decor-crystal-cluster",
       "type": "mesh",
-      "uri": "procedural://starroam/decor-crystal-cluster",
-      "version": "0.1.0",
+      "uri": "/assets/models/decor-crystal-cluster.glb",
+      "version": "1.0.0",
       "styleVersion": "1.0.0",
       "theme": "orbit",
-      "dimensions": [2.2, 2.8, 2.2],
-      "pivot": [0, 0, 0],
+      "dimensions": [
+        2.1138,
+        2.6452,
+        2.0269
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
       "collisionProfile": "none",
       "license": "project-original",
-      "source": "procedural-placeholder",
+      "source": "blender-python-core-v1",
       "generation": {
-        "model": null,
-        "version": null,
-        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Low-poly violet and cyan emissive crystal cluster mounted on dark faceted asteroid rock. Isolated on neutral background, centered, consistent scale and proportions, front/side/back orthographic reference views if needed, no text, no HUD, no unrelated props.",
-        "reference": "docs/references/hero.png",
-        "seed": null
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Low-poly glowing cyan and violet energy crystal cluster mounted on dark faceted asteroid rock.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/06_environment_mechanics/科幻星际玩法资产设计图.png",
+        "seed": 42
       },
-      "status": "draft",
-      "checksum": null,
+      "status": "approved",
+      "checksum": "sha256:d6eceea323c56b0788afa0ea3848450c86d11a58c82e0c56f13cf8e2d3fac203",
       "triangleBudget": 1500,
-      "notes": "P0 程序化占位登记；纯装饰资产，不参与碰撞，不得遮挡轨道。"
+      "triangles": 234,
+      "blendSource": "public/assets/blend/decor-crystal-cluster.blend",
+      "notes": "统一纯视觉宇宙晶族装饰，collisionProfile=none，不参与物理碰撞且不遮挡轨道。"
+    },
+    {
+      "id": "decor-floating-island",
+      "type": "mesh",
+      "uri": "/assets/models/decor-floating-island.glb",
+      "version": "1.0.0",
+      "styleVersion": "1.0.0",
+      "theme": "orbit",
+      "dimensions": [
+        5.4793,
+        5.9283,
+        5.4294
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "collisionProfile": "none",
+      "license": "project-original",
+      "source": "blender-python-core-v1",
+      "generation": {
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Stylized faceted floating space rock island with glowing violet underside levitation core and crystal crown.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/02_asset_boards/星球漫游_蓝紫科幻素材总览.png",
+        "seed": 42
+      },
+      "status": "approved",
+      "checksum": "sha256:2c4daf603ceac2a8cb83bc11ba3d7cfcb8fbe8965c87bc7e20436ebad7143981",
+      "triangleBudget": 2500,
+      "triangles": 170,
+      "blendSource": "public/assets/blend/decor-floating-island.blend",
+      "notes": "统一纯视觉浮空岩岛远景装饰，collisionProfile=none，用于营造深空层次。"
+    },
+    {
+      "id": "decor-star-arch",
+      "type": "mesh",
+      "uri": "/assets/models/decor-star-arch.glb",
+      "version": "1.0.0",
+      "styleVersion": "1.0.0",
+      "theme": "orbit",
+      "dimensions": [
+        8.18,
+        5.455,
+        1.1
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "collisionProfile": "none",
+      "license": "project-original",
+      "source": "blender-python-core-v1",
+      "generation": {
+        "model": "blender-4.2.16-python-procedural",
+        "version": "1.0.0",
+        "prompt": "StarRoam, stylized low-poly sci-fi arcade game, modular floating platforms, clean beveled geometry, dark navy outer space, cyan and violet emissive trim, restrained bloom, readable silhouettes, consistent metallic materials, gold collectible accents, matching the supplied master reference, practical real-time WebGL game art. Asset: Overhead segmented sci-fi star-ring gateway arch framing track transitions with cyan inner glow and violet outer beacons.",
+        "reference": "docs/StarRoam_Art_Assets_Recovered/06_environment_mechanics/科幻星际玩法资产设计图.png",
+        "seed": 42
+      },
+      "status": "approved",
+      "checksum": "sha256:22426c4a10f931f68eca2952d214fc3831389f8a29d5bce218e9a24aa5d2c67b",
+      "triangleBudget": 2000,
+      "triangles": 1188,
+      "blendSource": "public/assets/blend/decor-star-arch.blend",
+      "notes": "统一纯视觉星环拱门跨道装饰，净宽 >6.4m 净高 >4.4m，不阻挡通行与跟随相机。"
     }
   ]
 }

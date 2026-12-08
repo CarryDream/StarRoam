@@ -1,6 +1,7 @@
 import type { LevelConfig, LevelEntityCounts } from './level';
 import type { CameraPose, GroundContact } from './physics';
-import type { Vec3 } from './types';
+import type { QualityPreset, Vec3 } from './types';
+import type { AssetLoadSummary, VisualRuntimeOptions } from './visual';
 
 export interface BallTelemetry {
   position: Vec3;
@@ -22,6 +23,14 @@ export interface WorldAdapter {
   markCoinCollected?(coinId: string): void;
   markCheckpointReached?(checkpointId: string): void;
   getLevelEntityCounts?(): LevelEntityCounts;
+  setVisualSettings?(options: Partial<VisualRuntimeOptions>): void;
+  triggerCoinEffect?(position: Vec3, comboCount: number): void;
+  triggerJumpEffect?(position: Vec3): void;
+  triggerLandEffect?(position: Vec3, impact: number): void;
+  triggerCheckpointEffect?(position: Vec3): void;
+  triggerComboVisual?(count: number, multiplier: number): void;
+  triggerGoalCelebration?(position: Vec3): void;
+  getAssetLoadSummary?(): AssetLoadSummary;
   resetEntities(): void;
   stepPhysics(fixedStepSec: number): void;
   renderFrame(): void;
@@ -36,6 +45,9 @@ export interface WorldAdapter {
   getFallY?(): number;
   castCameraRay?(from: Vec3, to: Vec3): Vec3 | null;
   setCameraPose?(pose: CameraPose): void;
+  setQualityPreset?(preset: QualityPreset): void;
+  setReducedMotion?(reduced: boolean): void;
+  setBallSkin?(skinId: string): void;
   dispose(): void;
 }
 

@@ -1,9 +1,12 @@
 import { motion } from 'motion/react';
 import {
+  BALL_SKIN_PRESETS,
+  resolveBallSkinPreset,
   STYLE_VERSION,
   type ComboTier,
   type LevelProgressSnapshot,
   type Phase,
+  type QualityPreset,
   type RespawnMode,
   type ScoreHudSnapshot,
 } from '@/game/contracts';
@@ -19,11 +22,16 @@ export interface GameHudProps {
   jumpCount: number;
   respawnCount: number;
   touchVisible: boolean;
+  qualityPreset: QualityPreset;
+  ballSkinId: string;
   reducedMotion: boolean;
   respawnMode: RespawnMode;
   onToggleTouch: () => void;
+  onCycleQuality: () => void;
+  onCycleBallSkin: () => void;
   onToggleReducedMotion: () => void;
   onToggleRespawnMode: () => void;
+  onOpenShowcase?: () => void;
 }
 
 const PHASE_LABELS: Record<Phase, string> = {
@@ -34,6 +42,12 @@ const PHASE_LABELS: Record<Phase, string> = {
   failed: '挑战中断',
   completed: '已完成',
   disposed: '引擎已销毁',
+};
+
+const QUALITY_LABELS: Record<QualityPreset, string> = {
+  low: '低',
+  medium: '中',
+  high: '高',
 };
 
 const COMBO_TIER_LABELS: Record<ComboTier, string> = {
@@ -55,12 +69,19 @@ export function GameHud({
   jumpCount,
   respawnCount,
   touchVisible,
+  qualityPreset,
+  ballSkinId,
   reducedMotion,
   respawnMode,
   onToggleTouch,
+  onCycleQuality,
+  onCycleBallSkin,
   onToggleReducedMotion,
   onToggleRespawnMode,
+  onOpenShowcase,
 }: GameHudProps) {
+  const activeSkin = resolveBallSkinPreset(ballSkinId);
+  const skinIndex = BALL_SKIN_PRESETS.findIndex((item) => item.id === activeSkin.id);
   const statusToneClass =
     phase === 'playing' || phase === 'ready' || phase === 'completed'
       ? 'sr-status-pill-safe'
@@ -83,7 +104,7 @@ export function GameHud({
             </span>
           </div>
           <span className={`sr-stage-pill ${statusToneClass}`} data-testid="session-phase-badge">
-            P4 · {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
+            P5 · {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
           </span>
         </div>
 
@@ -126,6 +147,35 @@ export function GameHud({
           <button
             type="button"
             className="sr-toggle-btn"
+            data-testid="cycle-skin-btn"
+            title={`切换主角球皮肤（共 ${BALL_SKIN_PRESETS.length} 款统一 GLB 配色）`}
+            onClick={(event) => {
+              event.currentTarget.blur();
+              onCycleBallSkin();
+            }}
+          >
+            <span
+              className="sr-skin-swatch"
+              style={{ backgroundColor: activeSkin.energyHex }}
+              aria-hidden="true"
+            />
+            皮肤 {skinIndex + 1}/{BALL_SKIN_PRESETS.length} · {activeSkin.label}
+          </button>
+          <button
+            type="button"
+            className="sr-toggle-btn"
+            data-testid="cycle-quality-btn"
+            title="切换画质预设（调整 DPR、克制发光层、能量拖尾与粒子预算）"
+            onClick={(event) => {
+              event.currentTarget.blur();
+              onCycleQuality();
+            }}
+          >
+            画质：{QUALITY_LABELS[qualityPreset]}
+          </button>
+          <button
+            type="button"
+            className="sr-toggle-btn"
             data-testid="toggle-respawn-mode-btn"
             title="切换跌落处理模式：无缝重生或弹出失败结算"
             aria-pressed={respawnMode === 'prompt'}
@@ -151,6 +201,7 @@ export function GameHud({
           <button
             type="button"
             className="sr-toggle-btn"
+            data-testid="toggle-reduced-motion-btn"
             aria-pressed={reducedMotion}
             onClick={(event) => {
               event.currentTarget.blur();
@@ -159,6 +210,20 @@ export function GameHud({
           >
             {reducedMotion ? '动态效果：已减弱' : '动态效果：标准'}
           </button>
+          {onOpenShowcase && (
+            <button
+              type="button"
+              className="sr-toggle-btn"
+              data-testid="open-showcase-btn"
+              title="打开固定相机核心资产验收展台"
+              onClick={(event) => {
+                event.currentTarget.blur();
+                onOpenShowcase();
+              }}
+            >
+              资产展台
+            </button>
+          )}
         </div>
       </header>
 

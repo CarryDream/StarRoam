@@ -1,12 +1,16 @@
 import { BUILTIN_LEVEL_CONFIGS } from '@/content/levels';
 import {
+  DEFAULT_BALL_SKIN_ID,
   DEFAULT_PLAYER_PHYSICS_CONFIG,
+  resolveBallSkinPreset,
+  type AssetLoadSummary,
   type BallTelemetry,
   type FailureSummary,
   type GroundContact,
   type InputFrame,
   type LevelEntityCounts,
   type LevelProgressSnapshot,
+  type QualityPreset,
   type RespawnMode,
   type ScoreHudSnapshot,
   type Vec3,
@@ -55,11 +59,15 @@ export class GameEngine {
   private loopRunning = false;
   private disposed = false;
   private domCleanups: Array<() => void> = [];
+  private eventCleanups: Array<() => void> = [];
   private wasGrounded = false;
   private previousVelocityY = 0;
   private respawnCount = 0;
   private lastHorizontalSpeed = 0;
   private respawnMode: RespawnMode = 'auto';
+  private qualityPreset: QualityPreset = 'high';
+  private reducedMotion = false;
+  private skinId: string = DEFAULT_BALL_SKIN_ID;
 
   public constructor(
     world: WorldAdapter,
@@ -77,6 +85,11 @@ export class GameEngine {
     this.cameraController = new CameraFollowController();
     this.levelManager = new LevelManager(initialLevels);
     this.scoreManager = new ScoreManager(events);
+    this.eventCleanups.push(
+      this.events.on('combo:changed', ({ count, multiplier }) => {
+        this.world.triggerComboVisual?.(count, multiplier);
+      }),
+    );
   }
 
   public isInitialized(): boolean {
@@ -165,6 +178,50 @@ export class GameEngine {
     this.inputSystem.clear();
   }
 
+  public setQualityPreset(preset: QualityPreset): void {
+    if (this.disposed) {
+      return;
+    }
+    this.qualityPreset = preset;
+    this.world.setQualityPreset?.(preset);
+  }
+
+  public getQualityPreset(): QualityPreset {
+    return this.qualityPreset;
+  }
+
+  public setReducedMotion(reduced: boolean): void {
+    if (this.disposed) {
+      return;
+    }
+    this.reducedMotion = reduced;
+    this.world.setReducedMotion?.(reduced);
+  }
+
+  public getReducedMotion(): boolean {
+    return this.reducedMotion;
+  }
+
+  public setBallSkin(skinId: string): void {
+    if (this.disposed) {
+      return;
+    }
+    const resolved = resolveBallSkinPreset(skinId);
+    this.skinId = resolved.id;
+    this.world.setBallSkin?.(resolved.id);
+  }
+
+  public getBallSkinId(): string {
+    return this.skinId;
+  }
+
+  public getAssetLoadSummary(): AssetLoadSummary {
+    if (!this.initialized || this.disposed || !this.world.getAssetLoadSummary) {
+      return { loadedIds: [], fallbackIds: [], missingCount: 0 };
+    }
+    return this.world.getAssetLoadSummary();
+  }
+
   public async initializeAndLoad(levelId: string): Promise<void> {
     if (this.disposed) {
       return;
@@ -190,6 +247,9 @@ export class GameEngine {
       }
 
       this.initialized = true;
+      this.world.setQualityPreset?.(this.qualityPreset);
+      this.world.setReducedMotion?.(this.reducedMotion);
+      this.world.setBallSkin?.(this.skinId);
       this.bindDomListeners();
       this.inputSystem.attach();
     }
@@ -284,6 +344,10 @@ export class GameEngine {
     this.clock.pause();
     this.inputSystem.detach();
     this.unbindDomListeners();
+    for (const unsub of this.eventCleanups) {
+      unsub();
+    }
+    this.eventCleanups = [];
 
     if (this.loopRunning) {
       this.world.stopLoop();
@@ -460,6 +524,7 @@ export class GameEngine {
     }
 
     if (evalResult.completion) {
+      this.world.triggerGoalCelebration?.(ballAfter.position);
       const settlement = this.scoreManager.finalizeCompletion(evalResult.completion.timeMs);
       const prevBest = this.sessionBestScores.get(settlement.levelId);
       if (prevBest === undefined || settlement.score > prevBest) {
@@ -487,6 +552,7 @@ export class GameEngine {
     if (!this.wasGrounded && current.grounded) {
       const impact = Math.abs(this.previousVelocityY);
       if (impact >= LANDING_IMPACT_THRESHOLD) {
+        this.world.triggerLandEffect?.(current.position, impact);
         this.events.emit('player:land', {
           impact: Number(impact.toFixed(3)),
         });

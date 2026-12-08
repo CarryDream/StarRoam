@@ -2,6 +2,7 @@ import { DEFAULT_LEVEL_ID } from '@/content/levels';
 import type {
   GameSessionSnapshot,
   Phase,
+  QualityPreset,
   RespawnMode,
   SessionDiagnostics,
   StarRoamSession,
@@ -286,6 +287,27 @@ export class GameSessionImpl implements StarRoamSession {
     this.engine.clearInput();
   }
 
+  public setQualityPreset(preset: QualityPreset): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setQualityPreset(preset);
+  }
+
+  public setReducedMotion(reduced: boolean): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setReducedMotion(reduced);
+  }
+
+  public setBallSkin(skinId: string): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setBallSkin(skinId);
+  }
+
   public getDiagnostics(): SessionDiagnostics {
     return {
       phase: this.phase,
@@ -302,6 +324,10 @@ export class GameSessionImpl implements StarRoamSession {
       levelProgress: this.engine.getLevelProgressSnapshot(),
       scoreHud: this.engine.getScoreHudSnapshot(),
       levelEntities: this.engine.getLevelEntityCounts(),
+      assets: this.engine.getAssetLoadSummary(),
+      qualityPreset: this.engine.getQualityPreset(),
+      reducedMotion: this.engine.getReducedMotion(),
+      skinId: this.engine.getBallSkinId(),
       lifecycle: getWorldLifecycleCounters(),
     };
   }

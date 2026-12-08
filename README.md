@@ -2,7 +2,7 @@
 
 浏览器端第三人称 3D 太空滚球闯关游戏。玩家控制能量球在悬浮模块化轨道上收集金币、避开机关、跨越平台并抵达传送门。
 
-> 当前进度：**P4 计分与 HUD**（已实现纯算法 `ComboManager` 与 `ScoreManager`、3/5/10/20/30 连击与 1/1.2/1.5/2/3 倍率规则、2 秒可覆盖窗口、三星评定与幂等结算、低频 10Hz HUD、连击条、Esc/P 暂停弹窗、失败无限重试结算与通关三星结算，通过 51 项单元测试与 8 项真实浏览器 E2E 验收；视觉打磨与固定相机资产测试场景将于 P5 实施）。详见 [docs/PROGRESS.md](docs/PROGRESS.md)。
+> 当前进度：**P5 视觉打磨**（已接入 12 项 Blender 4.2 可复现导出的统一核心 GLB 模型与 `.blend` 源工程、6 款统一皮肤实时切换、深空星云穹顶与程序化 IBL 反射、ACES Filmic 三点科幻照明、克制 `GlowLayer`、非旋转独立锚点能量拖尾、池化金币/通关火花粒子与波纹、低/中/高画质预设与减少动态效果、固定相机资产验收展台 `/?showcase=board|ball|skins`；全部 12 项核心 GLB 已通过实机渲染审核并在 `manifest.json` 批准为 `approved`，通过 55 项单元测试与 10 项真实 Chromium E2E 验收；音效与情绪反馈将于 P6 实施）。详见 [docs/PROGRESS.md](docs/PROGRESS.md)。
 
 ## 核心规范与设计入口
 
@@ -11,7 +11,7 @@
 - 美术规范（唯一视觉基准）：[docs/ART_STYLE_GUIDE.md](docs/ART_STYLE_GUIDE.md)
 - 架构决策记录：[docs/ADR.md](docs/ADR.md)
 - 阶段开发进度：[docs/PROGRESS.md](docs/PROGRESS.md)
-- 主视觉参考图：`docs/references/hero.png`（概念参考，不可冒充运行截图或直接作为 3D 模型加载）
+- 主视觉参考图：[docs/StarRoam_Art_Assets_Recovered/README.md](docs/StarRoam_Art_Assets_Recovered/README.md)（最新优先参考总览：`02_asset_boards/星球漫游_蓝紫科幻素材总览.png` 与 `03_ball/未来球形机器人界面设计板.png`；概念图仅供审核对照，不可冒充运行截图或直接作为 3D 模型加载）
 
 ## 技术栈
 
@@ -40,8 +40,8 @@ src/
     feedback/          # 文案与音效映射 (P6)
   store/               # Zustand 低频 UI 状态
   tests/               # 单元测试
-public/assets/         # 资产清单 manifest.json 与未来外部模型/纹理/音频
-scripts/               # 资产清单校验脚本与后续工具脚本
+  public/assets/       # 资产清单 manifest.json、12 项统一核心 GLB 模型与 Blender 源工程
+scripts/               # Blender 核心资产生成脚本、manifest 同步与资产一致性校验脚本
 ```
 
 ## 常用命令
@@ -70,4 +70,9 @@ npm run build
 
 # 运行 Playwright 端到端测试（真实 Chromium WebGL2 + Havok WASM 验收）
 npm run test:e2e
+
+# 固定相机核心资产验收展台（运行 npm run dev 后浏览器访问）
+# http://localhost:5173/?showcase=board  （12 项核心 GLB 同台比例验收）
+# http://localhost:5173/?showcase=ball   （主角球五层结构三角度特写）
+# http://localhost:5173/?showcase=skins  （6 款正式皮肤实时配色对照）
 ```

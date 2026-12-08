@@ -43,6 +43,8 @@ export interface AssetManifestEntry {
   status: AssetStatus;
   checksum: string | null;
   triangleBudget?: number;
+  triangles?: number;
+  blendSource?: string;
   notes?: string;
 }
 

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  DEFAULT_BALL_SKIN_ID,
   DEFAULT_COMBO_WINDOW_MS,
   type GameSessionSnapshot,
   type LevelProgressSnapshot,
@@ -50,6 +51,7 @@ interface AppState {
   respawnCount: number;
   locale: Locale;
   qualityPreset: QualityPreset;
+  ballSkinId: string;
   reducedMotion: boolean;
   capabilities: RuntimeCapabilities;
   canvasSize: CanvasSize;
@@ -62,6 +64,7 @@ interface AppState {
   setPhase: (phase: Phase) => void;
   setLocale: (locale: Locale) => void;
   setQualityPreset: (preset: QualityPreset) => void;
+  setBallSkinId: (skinId: string) => void;
   setReducedMotion: (enabled: boolean) => void;
   setCapabilities: (capabilities: RuntimeCapabilities) => void;
   setCanvasSize: (size: CanvasSize) => void;
@@ -88,6 +91,7 @@ export const useAppStore = create<AppState>((set) => ({
   respawnCount: 0,
   locale: 'zh-CN',
   qualityPreset: 'medium',
+  ballSkinId: DEFAULT_BALL_SKIN_ID,
   reducedMotion: detectInitialReducedMotion(),
   capabilities: {
     webgl2: false,
@@ -153,6 +157,7 @@ export const useAppStore = create<AppState>((set) => ({
   setPhase: (phase) => set({ phase }),
   setLocale: (locale) => set({ locale }),
   setQualityPreset: (qualityPreset) => set({ qualityPreset }),
+  setBallSkinId: (ballSkinId) => set({ ballSkinId }),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
   setCapabilities: (capabilities) => set({ capabilities }),
   setCanvasSize: (canvasSize) =>

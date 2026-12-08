@@ -1,12 +1,14 @@
 import type { Material } from '@babylonjs/core/Materials/material';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { PBRMetallicRoughnessMaterial } from '@babylonjs/core/Materials/PBR/pbrMetallicRoughnessMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
-import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import {
   PhysicsMotionType,
   PhysicsPrestepType,
@@ -17,157 +19,84 @@ import type { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin
 import type { Scene } from '@babylonjs/core/scene';
 import {
   ART_PALETTE,
+  CORE_ASSET_IDS,
+  SCALE_STANDARDS,
   type BoxPlatformConfig,
   type CheckpointConfig,
   type CoinConfig,
+  type DecorationConfig,
   type GoalConfig,
   type ObstacleConfig,
   type PlatformConfig,
   type SpinnerObstacleConfig,
+  type Vec3,
 } from '@/game/contracts';
+import type { CoreAssetLibrary, InstantiatedAsset } from './CoreAssetLibrary';
 import { EntityFactoryRegistry } from './EntityRegistry';
 
 export interface LevelSharedMaterials {
-  trackDeck: PBRMetallicRoughnessMaterial;
-  trackEdge: PBRMetallicRoughnessMaterial;
-  trackAccent: PBRMetallicRoughnessMaterial;
-  coinGold: PBRMetallicRoughnessMaterial;
-  dangerCore: PBRMetallicRoughnessMaterial;
   dangerWarningRing: PBRMetallicRoughnessMaterial;
-  hazardHub: PBRMetallicRoughnessMaterial;
-  checkpointIdle: PBRMetallicRoughnessMaterial;
-  checkpointSafe: PBRMetallicRoughnessMaterial;
-  portalOuter: PBRMetallicRoughnessMaterial;
-  portalVortex: PBRMetallicRoughnessMaterial;
   all: Material[];
 }
 
 export interface BabylonEntityContext {
   scene: Scene;
   havokPlugin: HavokPlugin;
+  assets: CoreAssetLibrary;
   materials: LevelSharedMaterials;
 }
 
 export interface LevelEntityHandle {
   readonly id: string;
-  readonly meshes: Mesh[];
+  readonly meshes: AbstractMesh[];
   readonly aggregates: PhysicsAggregate[];
-  update?: (elapsedSec: number) => void;
+  update?: (elapsedSec: number, reducedMotion?: boolean) => void;
   reset?: () => void;
   dispose: () => void;
 }
 
 export interface CoinEntityHandle extends LevelEntityHandle {
+  readonly position: Vec3;
   setCollected: (collected: boolean) => void;
 }
 
 export interface CheckpointEntityHandle extends LevelEntityHandle {
+  readonly position: Vec3;
   setReached: (reached: boolean) => void;
 }
 
 export function createLevelSharedMaterials(scene: Scene): LevelSharedMaterials {
-  const trackDeck = new PBRMetallicRoughnessMaterial('sr-track-deck-mat', scene);
-  trackDeck.baseColor = Color3.FromHexString(ART_PALETTE.track);
-  trackDeck.metallic = 0.2;
-  trackDeck.roughness = 0.74;
-
-  const trackEdge = new PBRMetallicRoughnessMaterial('sr-track-edge-mat', scene);
-  trackEdge.baseColor = Color3.FromHexString(ART_PALETTE.edge);
-  trackEdge.emissiveColor = Color3.FromHexString(ART_PALETTE.edge).scale(0.65);
-  trackEdge.metallic = 0.4;
-  trackEdge.roughness = 0.45;
-
-  const trackAccent = new PBRMetallicRoughnessMaterial('sr-track-accent-mat', scene);
-  trackAccent.baseColor = Color3.FromHexString(ART_PALETTE.accent);
-  trackAccent.emissiveColor = Color3.FromHexString(ART_PALETTE.accent).scale(0.7);
-  trackAccent.metallic = 0.4;
-  trackAccent.roughness = 0.45;
-
-  const coinGold = new PBRMetallicRoughnessMaterial('sr-coin-gold-mat', scene);
-  coinGold.baseColor = Color3.FromHexString(ART_PALETTE.reward);
-  coinGold.emissiveColor = Color3.FromHexString(ART_PALETTE.reward).scale(0.55);
-  coinGold.metallic = 0.85;
-  coinGold.roughness = 0.36;
-
-  const dangerCore = new PBRMetallicRoughnessMaterial('sr-danger-core-mat', scene);
-  dangerCore.baseColor = Color3.FromHexString(ART_PALETTE.danger);
-  dangerCore.emissiveColor = Color3.FromHexString(ART_PALETTE.danger).scale(0.8);
-  dangerCore.metallic = 0.45;
-  dangerCore.roughness = 0.42;
-
   const dangerWarningRing = new PBRMetallicRoughnessMaterial('sr-danger-ring-mat', scene);
   dangerWarningRing.baseColor = Color3.FromHexString(ART_PALETTE.danger);
-  dangerWarningRing.emissiveColor = Color3.FromHexString(ART_PALETTE.danger).scale(0.45);
-  dangerWarningRing.metallic = 0.2;
-  dangerWarningRing.roughness = 0.7;
-  dangerWarningRing.alpha = 0.52;
-
-  const hazardHub = new PBRMetallicRoughnessMaterial('sr-hazard-hub-mat', scene);
-  hazardHub.baseColor = Color3.FromHexString('#1E2A44');
-  hazardHub.metallic = 0.65;
-  hazardHub.roughness = 0.48;
-
-  const checkpointIdle = new PBRMetallicRoughnessMaterial('sr-cp-idle-mat', scene);
-  checkpointIdle.baseColor = Color3.FromHexString(ART_PALETTE.edge);
-  checkpointIdle.emissiveColor = Color3.FromHexString(ART_PALETTE.edge).scale(0.6);
-  checkpointIdle.metallic = 0.45;
-  checkpointIdle.roughness = 0.42;
-
-  const checkpointSafe = new PBRMetallicRoughnessMaterial('sr-cp-safe-mat', scene);
-  checkpointSafe.baseColor = Color3.FromHexString(ART_PALETTE.safe);
-  checkpointSafe.emissiveColor = Color3.FromHexString(ART_PALETTE.safe).scale(0.9);
-  checkpointSafe.metallic = 0.45;
-  checkpointSafe.roughness = 0.38;
-
-  const portalOuter = new PBRMetallicRoughnessMaterial('sr-portal-outer-mat', scene);
-  portalOuter.baseColor = Color3.FromHexString(ART_PALETTE.edge);
-  portalOuter.emissiveColor = Color3.FromHexString(ART_PALETTE.edge).scale(0.85);
-  portalOuter.metallic = 0.55;
-  portalOuter.roughness = 0.38;
-
-  const portalVortex = new PBRMetallicRoughnessMaterial('sr-portal-vortex-mat', scene);
-  portalVortex.baseColor = Color3.FromHexString(ART_PALETTE.accent);
-  portalVortex.emissiveColor = Color3.FromHexString(ART_PALETTE.accent).scale(0.95);
-  portalVortex.metallic = 0.15;
-  portalVortex.roughness = 0.65;
-  portalVortex.alpha = 0.62;
-  portalVortex.backFaceCulling = false;
-
-  const all: Material[] = [
-    trackDeck,
-    trackEdge,
-    trackAccent,
-    coinGold,
-    dangerCore,
-    dangerWarningRing,
-    hazardHub,
-    checkpointIdle,
-    checkpointSafe,
-    portalOuter,
-    portalVortex,
-  ];
+  dangerWarningRing.emissiveColor = Color3.FromHexString(ART_PALETTE.danger).scale(0.85);
+  dangerWarningRing.metallic = 0.25;
+  dangerWarningRing.roughness = 0.65;
+  dangerWarningRing.alpha = 0.62;
 
   return {
-    trackDeck,
-    trackEdge,
-    trackAccent,
-    coinGold,
-    dangerCore,
     dangerWarningRing,
-    hazardHub,
-    checkpointIdle,
-    checkpointSafe,
-    portalOuter,
-    portalVortex,
-    all,
+    all: [dangerWarningRing],
   };
 }
 
-function disposeEntityResources(meshes: Mesh[], aggregates: PhysicsAggregate[]): void {
+function disposeEntityBundle(
+  colliders: Mesh[],
+  aggregates: PhysicsAggregate[],
+  instances: InstantiatedAsset[],
+  extraNodes: TransformNode[] = [],
+): void {
   for (const aggregate of aggregates) {
     aggregate.dispose();
   }
-  for (const mesh of meshes) {
+  for (const instance of instances) {
+    instance.dispose();
+  }
+  for (const node of extraNodes) {
+    if (!node.isDisposed()) {
+      node.dispose(false, false);
+    }
+  }
+  for (const mesh of colliders) {
     if (!mesh.isDisposed()) {
       mesh.dispose(false, false);
     }
@@ -178,51 +107,28 @@ export function createBoxPlatformEntity(
   config: BoxPlatformConfig,
   ctx: BabylonEntityContext,
 ): LevelEntityHandle {
-  const { scene, materials } = ctx;
+  const { scene, assets } = ctx;
   const [width, height, depth] = config.size;
-  const meshes: Mesh[] = [];
+  const colliders: Mesh[] = [];
   const aggregates: PhysicsAggregate[] = [];
+  const instances: InstantiatedAsset[] = [];
+  const meshes: AbstractMesh[] = [];
 
-  const platform = CreateBox(`platform-${config.id}`, { width, height, depth }, scene);
-  platform.position.set(config.position[0], config.position[1], config.position[2]);
+  const collider = CreateBox(`platform-collider-${config.id}`, { width, height, depth }, scene);
+  collider.position.set(config.position[0], config.position[1], config.position[2]);
   if (config.rotation) {
-    platform.rotationQuaternion = Quaternion.FromEulerAngles(
+    collider.rotationQuaternion = Quaternion.FromEulerAngles(
       config.rotation[0],
       config.rotation[1],
       config.rotation[2],
     );
   }
-  platform.material = materials.trackDeck;
-  meshes.push(platform);
-
-  const railHeight = 0.12;
-  const railOffsetY = height / 2 - railHeight / 2 + 0.03;
-  for (const side of [-1, 1] as const) {
-    const rail = CreateBox(
-      `platform-rail-${config.id}-${side > 0 ? 'r' : 'l'}`,
-      { width: 0.14, height: railHeight, depth },
-      scene,
-    );
-    rail.position.set(side * (width / 2 - 0.07), railOffsetY, 0);
-    rail.material = materials.trackEdge;
-    rail.parent = platform;
-    meshes.push(rail);
-  }
-
-  for (const endDir of [-1, 1] as const) {
-    const lip = CreateBox(
-      `platform-lip-${config.id}-${endDir > 0 ? 'f' : 'b'}`,
-      { width: Math.max(0.4, width - 0.3), height: 0.06, depth: 0.22 },
-      scene,
-    );
-    lip.position.set(0, height / 2 - 0.02, endDir * (depth / 2 - 0.14));
-    lip.material = materials.trackAccent;
-    lip.parent = platform;
-    meshes.push(lip);
-  }
+  collider.isVisible = false;
+  collider.isPickable = false;
+  colliders.push(collider);
 
   const aggregate = new PhysicsAggregate(
-    platform,
+    collider,
     PhysicsShapeType.BOX,
     {
       mass: 0,
@@ -233,11 +139,28 @@ export function createBoxPlatformEntity(
   );
   aggregates.push(aggregate);
 
+  const moduleLen = SCALE_STANDARDS.moduleLength;
+  const segmentCount = Math.max(1, Math.round(depth / moduleLen));
+  const segDepth = depth / segmentCount;
+  const scaleX = width / SCALE_STANDARDS.trackWidth;
+  const scaleY = height / 0.5;
+  const scaleZ = segDepth / moduleLen;
+
+  for (let i = 0; i < segmentCount; i += 1) {
+    const inst = assets.instantiate(CORE_ASSET_IDS.trackStraight4m, `track_${config.id}_${i}`);
+    const localZ = -depth / 2 + segDepth * (i + 0.5);
+    inst.root.parent = collider;
+    inst.root.position.set(0, 0, localZ);
+    inst.root.scaling.set(scaleX, scaleY, scaleZ);
+    instances.push(inst);
+    meshes.push(...inst.meshes);
+  }
+
   return {
     id: config.id,
     meshes,
     aggregates,
-    dispose: () => disposeEntityResources(meshes, aggregates),
+    dispose: () => disposeEntityBundle(colliders, aggregates, instances),
   };
 }
 
@@ -245,53 +168,69 @@ export function createSpinnerObstacleEntity(
   config: SpinnerObstacleConfig,
   ctx: BabylonEntityContext,
 ): LevelEntityHandle {
-  const { scene, havokPlugin, materials } = ctx;
-  const meshes: Mesh[] = [];
+  const { scene, havokPlugin, assets, materials } = ctx;
+  const colliders: Mesh[] = [];
   const aggregates: PhysicsAggregate[] = [];
+  const instances: InstantiatedAsset[] = [];
+  const meshes: AbstractMesh[] = [];
 
   const [px, py, pz] = config.position;
   const armSpan = config.armLength * 2;
-  const baseY = Math.max(0.02, py - config.armHeight / 2);
+  const deckFloorY = Math.max(0, py - 0.55);
 
-  // 1. 地面扫掠范围预警环（形状 + 危险色双重提示，不只靠颜色）
   const warningRing = CreateTorus(
     `spinner-warning-${config.id}`,
     {
       diameter: armSpan,
-      thickness: 0.08,
+      thickness: 0.085,
       tessellation: 32,
     },
     scene,
   );
-  warningRing.position.set(px, Math.max(0.04, py - config.armHeight * 0.85), pz);
+  warningRing.position.set(px, deckFloorY + 0.04, pz);
   warningRing.material = materials.dangerWarningRing;
+  warningRing.isPickable = false;
+  colliders.push(warningRing);
   meshes.push(warningRing);
 
-  // 2. 中心机械基座（静态刚体）
-  const hub = CreateCylinder(
-    `spinner-hub-${config.id}`,
+  const hubCollider = CreateCylinder(
+    `spinner-hub-collider-${config.id}`,
     {
-      diameter: 0.6,
-      height: Math.max(0.7, config.armHeight + 0.3),
-      tessellation: 12,
+      diameter: 0.72,
+      height: Math.max(0.75, config.armHeight + 0.35),
+      tessellation: 10,
     },
     scene,
   );
-  hub.position.set(px, baseY + 0.25, pz);
-  hub.material = materials.hazardHub;
-  meshes.push(hub);
+  hubCollider.position.set(px, deckFloorY + 0.38, pz);
+  hubCollider.isVisible = false;
+  hubCollider.isPickable = false;
+  colliders.push(hubCollider);
 
   const hubAggregate = new PhysicsAggregate(
-    hub,
+    hubCollider,
     PhysicsShapeType.CYLINDER,
     { mass: 0, friction: 0.5, restitution: 0.2 },
     scene,
   );
   aggregates.push(hubAggregate);
 
-  // 3. 旋转扫臂（Havok 运动学刚体 PhysicsMotionType.ANIMATED + ACTION 同步）
-  const arm = CreateBox(
-    `spinner-arm-${config.id}`,
+  const pedestalInst = assets.instantiate(
+    CORE_ASSET_IDS.obstacleSpinner,
+    `spinner_pedestal_${config.id}`,
+  );
+  pedestalInst.root.position.set(px, deckFloorY, pz);
+  for (const m of pedestalInst.meshes) {
+    if (m.name.includes('rotor') || m.name.includes('blade')) {
+      m.setEnabled(false);
+    } else {
+      meshes.push(m);
+    }
+  }
+  instances.push(pedestalInst);
+
+  const armCollider = CreateBox(
+    `spinner-arm-collider-${config.id}`,
     {
       width: armSpan,
       height: config.armHeight,
@@ -299,30 +238,34 @@ export function createSpinnerObstacleEntity(
     },
     scene,
   );
-  arm.position.set(px, py, pz);
-  arm.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), config.initialAngle);
-  arm.material = materials.dangerCore;
-  meshes.push(arm);
+  armCollider.position.set(px, py, pz);
+  armCollider.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), config.initialAngle);
+  armCollider.isVisible = false;
+  armCollider.isPickable = false;
+  colliders.push(armCollider);
 
-  // 两端棱角尖刺切面块：进一步强化危险轮廓识别
-  for (const dir of [-1, 1] as const) {
-    const cap = CreateBox(
-      `spinner-cap-${config.id}-${dir > 0 ? 'r' : 'l'}`,
-      {
-        width: 0.26,
-        height: config.armHeight * 1.25,
-        depth: config.armThickness * 1.25,
-      },
-      scene,
-    );
-    cap.position.set(dir * (config.armLength - 0.12), 0, 0);
-    cap.material = materials.trackAccent;
-    cap.parent = arm;
-    meshes.push(cap);
+  const rotorInst = assets.instantiate(
+    CORE_ASSET_IDS.obstacleSpinner,
+    `spinner_rotor_${config.id}`,
+  );
+  rotorInst.root.parent = armCollider;
+  rotorInst.root.position.set(0, 0, 0);
+  rotorInst.root.scaling.set(
+    config.armLength / 2.0,
+    config.armHeight / 0.38,
+    config.armThickness / 0.34,
+  );
+  for (const m of rotorInst.meshes) {
+    if (m.name.includes('base') || m.name.includes('bearing') || m.name.includes('pedestal')) {
+      m.setEnabled(false);
+    } else {
+      meshes.push(m);
+    }
   }
+  instances.push(rotorInst);
 
   const armAggregate = new PhysicsAggregate(
-    arm,
+    armCollider,
     PhysicsShapeType.BOX,
     { mass: 0, friction: 0.35, restitution: 0.45 },
     scene,
@@ -337,16 +280,16 @@ export function createSpinnerObstacleEntity(
   const update = (elapsedSec: number) => {
     const angle = config.initialAngle + config.angularSpeed * elapsedSec;
     Quaternion.RotationAxisToRef(Vector3.Up(), angle, targetQuat);
-    armAggregate.body.setTargetTransform(arm.position, targetQuat);
+    armAggregate.body.setTargetTransform(armCollider.position, targetQuat);
   };
 
   const reset = () => {
     const body = armAggregate.body;
     body.setPrestepType(PhysicsPrestepType.TELEPORT);
-    arm.position.set(px, py, pz);
-    arm.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), config.initialAngle);
-    arm.computeWorldMatrix(true);
-    havokPlugin.setPhysicsBodyTransformation(body, arm);
+    armCollider.position.set(px, py, pz);
+    armCollider.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), config.initialAngle);
+    armCollider.computeWorldMatrix(true);
+    havokPlugin.setPhysicsBodyTransformation(body, armCollider);
     body.setLinearVelocity(Vector3.Zero());
     body.setAngularVelocity(Vector3.Zero());
     body.setPrestepType(PhysicsPrestepType.ACTION);
@@ -358,7 +301,7 @@ export function createSpinnerObstacleEntity(
     aggregates,
     update,
     reset,
-    dispose: () => disposeEntityResources(meshes, aggregates),
+    dispose: () => disposeEntityBundle(colliders, aggregates, instances),
   };
 }
 
@@ -366,53 +309,46 @@ export function createCoinEntity(
   config: CoinConfig,
   ctx: BabylonEntityContext,
 ): CoinEntityHandle {
-  const { scene, materials } = ctx;
-  const meshes: Mesh[] = [];
+  const { assets } = ctx;
   const baseY = config.position[1];
+  const inst = assets.instantiate(CORE_ASSET_IDS.coinStar, `coin_${config.id}`);
+  const scale = (config.radius * 1.6) / 0.75;
 
-  const disc = CreateCylinder(
-    `coin-${config.id}`,
-    {
-      diameter: config.radius * 1.55,
-      height: 0.16,
-      tessellation: 14,
-    },
-    scene,
-  );
-  disc.position.set(config.position[0], baseY, config.position[2]);
-  disc.rotation.z = Math.PI / 2;
-  disc.material = materials.coinGold;
-  meshes.push(disc);
+  inst.root.position.set(config.position[0], baseY, config.position[2]);
+  inst.root.scaling.set(scale, scale, scale);
 
   let collected = false;
 
   const setCollected = (nextCollected: boolean) => {
     collected = nextCollected;
-    disc.setEnabled(!collected);
+    inst.root.setEnabled(!collected);
   };
 
-  const update = (elapsedSec: number) => {
-    if (collected || disc.isDisposed()) {
+  const update = (elapsedSec: number, reducedMotion = false) => {
+    if (collected || inst.root.isDisposed()) {
       return;
     }
-    disc.rotation.y = elapsedSec * 2.2 + config.position[2] * 0.25;
-    disc.position.y = baseY + Math.sin(elapsedSec * 3.1 + config.position[2] * 0.5) * 0.08;
+    const spinSpeed = reducedMotion ? 0.65 : 2.2;
+    const bobAmp = reducedMotion ? 0 : 0.08;
+    inst.root.rotation.y = elapsedSec * spinSpeed + config.position[2] * 0.25;
+    inst.root.position.y = baseY + Math.sin(elapsedSec * 3.1 + config.position[2] * 0.5) * bobAmp;
   };
 
   const reset = () => {
     setCollected(false);
-    disc.position.set(config.position[0], baseY, config.position[2]);
-    disc.rotation.y = 0;
+    inst.root.position.set(config.position[0], baseY, config.position[2]);
+    inst.root.rotation.y = 0;
   };
 
   return {
     id: config.id,
-    meshes,
+    position: [...config.position],
+    meshes: [...inst.meshes],
     aggregates: [],
     update,
     reset,
     setCollected,
-    dispose: () => disposeEntityResources(meshes, []),
+    dispose: () => inst.dispose(),
   };
 }
 
@@ -420,70 +356,75 @@ export function createCheckpointEntity(
   config: CheckpointConfig,
   ctx: BabylonEntityContext,
 ): CheckpointEntityHandle {
-  const { scene, materials } = ctx;
-  const meshes: Mesh[] = [];
+  const { assets } = ctx;
   const [px, py, pz] = config.position;
+  const floorY = Math.max(0, py - 0.5);
 
-  const padRing = CreateTorus(
-    `checkpoint-ring-${config.id}`,
-    {
-      diameter: config.radius * 1.45,
-      thickness: 0.14,
-      tessellation: 24,
-    },
-    scene,
-  );
-  padRing.position.set(px, Math.max(0.06, py - 0.4), pz);
-  padRing.material = materials.checkpointIdle;
-  meshes.push(padRing);
+  const inst = assets.instantiate(CORE_ASSET_IDS.checkpointBeacon, `checkpoint_${config.id}`, {
+    cloneMaterials: true,
+    doNotInstantiate: true,
+  });
+  inst.root.position.set(px, floorY, pz);
 
-  const beacon = CreateCylinder(
-    `checkpoint-beacon-${config.id}`,
-    {
-      diameterTop: 0.04,
-      diameterBottom: 0.52,
-      height: 0.85,
-      tessellation: 4,
-    },
-    scene,
-  );
-  beacon.position.set(px, py + 0.55, pz);
-  beacon.material = materials.checkpointIdle;
-  meshes.push(beacon);
+  const holoMesh = inst.meshes.find((m) => m.name.includes('checkpoint_holo_emblem')) ?? null;
+  const holoBaseY = holoMesh ? holoMesh.position.y : 1.02;
+
+  const idleColor = Color3.FromHexString(ART_PALETTE.edge);
+  const safeColor = Color3.FromHexString(ART_PALETTE.safe);
 
   let reached = false;
 
-  const setReached = (nextReached: boolean) => {
-    reached = nextReached;
-    const mat = reached ? materials.checkpointSafe : materials.checkpointIdle;
-    padRing.material = mat;
-    beacon.material = mat;
+  const applyVisualState = (isReached: boolean) => {
+    const tone = isReached ? safeColor : idleColor;
+    for (const mat of inst.ownedMaterials) {
+      if (!(mat instanceof PBRMaterial)) {
+        continue;
+      }
+      if (mat.name.includes('mat_cp_glow')) {
+        mat.albedoColor = tone;
+        mat.emissiveColor = tone;
+        mat.emissiveIntensity = isReached ? 2.1 : 1.3;
+      } else if (mat.name.includes('mat_cp_holo')) {
+        mat.albedoColor = tone;
+        mat.emissiveColor = tone;
+        mat.emissiveIntensity = isReached ? 2.2 : 1.45;
+      }
+    }
   };
 
-  const update = (elapsedSec: number) => {
-    if (beacon.isDisposed()) {
+  applyVisualState(false);
+
+  const setReached = (nextReached: boolean) => {
+    reached = nextReached;
+    applyVisualState(reached);
+  };
+
+  const update = (elapsedSec: number, reducedMotion = false) => {
+    if (!holoMesh || holoMesh.isDisposed()) {
       return;
     }
-    const speed = reached ? 2.6 : 1.0;
-    const lift = reached ? 0.85 : 0.55;
-    beacon.rotation.y = elapsedSec * speed;
-    beacon.position.y = py + lift + Math.sin(elapsedSec * 2.5) * 0.07;
+    if (!reducedMotion) {
+      const bobSpeed = reached ? 3.4 : 2.1;
+      holoMesh.position.y = holoBaseY + Math.sin(elapsedSec * bobSpeed) * 0.07;
+    }
   };
 
   const reset = () => {
     setReached(false);
-    beacon.position.set(px, py + 0.55, pz);
-    beacon.rotation.y = 0;
+    if (holoMesh && !holoMesh.isDisposed()) {
+      holoMesh.position.y = holoBaseY;
+    }
   };
 
   return {
     id: config.id,
-    meshes,
+    position: [px, floorY, pz],
+    meshes: [...inst.meshes],
     aggregates: [],
     update,
     reset,
     setReached,
-    dispose: () => disposeEntityResources(meshes, []),
+    dispose: () => inst.dispose(),
   };
 }
 
@@ -491,64 +432,79 @@ export function createGoalPortalEntity(
   config: GoalConfig,
   ctx: BabylonEntityContext,
 ): LevelEntityHandle {
-  const { scene, materials } = ctx;
-  const meshes: Mesh[] = [];
+  const { assets } = ctx;
   const [px, py, pz] = config.position;
+  const floorY = Math.max(0, py - 1.1);
+  const scale = config.radius / 1.5;
 
-  const outerArch = CreateTorus(
-    'goal-portal-outer',
-    {
-      diameter: config.radius * 2.1,
-      thickness: 0.24,
-      tessellation: 28,
-    },
-    scene,
-  );
-  outerArch.position.set(px, py + 0.4, pz);
-  outerArch.rotation.x = Math.PI / 2;
-  outerArch.material = materials.portalOuter;
-  meshes.push(outerArch);
+  const inst = assets.instantiate(CORE_ASSET_IDS.portalGoal, 'goal_portal', {
+    doNotInstantiate: true,
+  });
+  inst.root.position.set(px, floorY, pz);
+  inst.root.scaling.set(scale, scale, scale);
 
-  const innerArch = CreateTorus(
-    'goal-portal-inner',
-    {
-      diameter: config.radius * 1.65,
-      thickness: 0.14,
-      tessellation: 24,
-    },
-    scene,
-  );
-  innerArch.position.set(px, py + 0.4, pz);
-  innerArch.rotation.x = Math.PI / 2;
-  innerArch.material = materials.trackAccent;
-  meshes.push(innerArch);
+  const vortexMesh = inst.meshes.find((m) => m.name.includes('portal_vortex')) ?? null;
+  if (vortexMesh) {
+    // portal_vortex 几何中心位于本地 Y=1.82m，显式设置枢轴以确保能量旋涡原地旋转不偏摆
+    vortexMesh.setPivotPoint(new Vector3(0, 1.82, 0));
+  }
 
-  const vortex = CreateDisc(
-    'goal-portal-vortex',
-    {
-      radius: config.radius * 0.82,
-      tessellation: 24,
-    },
-    scene,
-  );
-  vortex.position.set(px, py + 0.4, pz);
-  vortex.material = materials.portalVortex;
-  meshes.push(vortex);
-
-  const update = (elapsedSec: number) => {
-    if (vortex.isDisposed()) {
+  const update = (elapsedSec: number, reducedMotion = false) => {
+    if (!vortexMesh || vortexMesh.isDisposed()) {
       return;
     }
-    vortex.rotation.z = elapsedSec * 1.6;
-    innerArch.rotation.z = -elapsedSec * 0.6;
+    vortexMesh.rotation.z = elapsedSec * (reducedMotion ? 0.35 : 1.45);
   };
 
   return {
     id: 'goal-portal',
-    meshes,
+    meshes: [...inst.meshes],
     aggregates: [],
     update,
-    dispose: () => disposeEntityResources(meshes, []),
+    dispose: () => inst.dispose(),
+  };
+}
+
+export function createDecorationEntity(
+  config: DecorationConfig,
+  ctx: BabylonEntityContext,
+): LevelEntityHandle {
+  const { assets } = ctx;
+  const inst = assets.instantiate(config.assetId, `decor_${config.id}`);
+  inst.root.position.set(config.position[0], config.position[1], config.position[2]);
+
+  if (config.rotation) {
+    inst.root.rotationQuaternion = Quaternion.FromEulerAngles(
+      config.rotation[0],
+      config.rotation[1],
+      config.rotation[2],
+    );
+  }
+
+  if (typeof config.scale === 'number') {
+    inst.root.scaling.set(config.scale, config.scale, config.scale);
+  } else {
+    inst.root.scaling.set(config.scale[0], config.scale[1], config.scale[2]);
+  }
+
+  let update: ((elapsedSec: number, reducedMotion?: boolean) => void) | undefined;
+  if (config.assetId === CORE_ASSET_IDS.decorFloatingIsland) {
+    const baseY = config.position[1];
+    const phase = config.position[2] * 0.13 + config.position[0] * 0.07;
+    update = (elapsedSec: number, reducedMotion = false) => {
+      if (reducedMotion || inst.root.isDisposed()) {
+        return;
+      }
+      inst.root.position.y = baseY + Math.sin(elapsedSec * 0.75 + phase) * 0.32;
+    };
+  }
+
+  return {
+    id: config.id,
+    meshes: [...inst.meshes],
+    aggregates: [],
+    update,
+    dispose: () => inst.dispose(),
   };
 }
 

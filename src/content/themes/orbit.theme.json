@@ -5,12 +5,12 @@
     "en-US": "Orbital Launch"
   },
   "styleVersion": "1.0.0",
-  "masterReference": "docs/references/hero.png",
+  "masterReference": "docs/StarRoam_Art_Assets_Recovered/02_asset_boards/星球漫游_蓝紫科幻素材总览.png",
   "whitelistOverrides": {
     "skyColors": ["#080D20", "#131C3E", "#23194D"],
     "nebulaTint": "#9165FF",
     "fogColor": "#080D20",
-    "fogDensity": 0.008,
+    "fogDensity": 0.0042,
     "decorAccents": ["#39DFFF", "#9165FF"],
     "surfaceTint": "#25334D"
   },

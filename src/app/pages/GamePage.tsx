@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_LEVEL_ID } from '@/content/levels';
-import type {
-  SessionDiagnostics,
-  StarRoamSession,
-  WorldLifecycleCounters,
+import {
+  BALL_SKIN_PRESETS,
+  type QualityPreset,
+  type SessionDiagnostics,
+  type StarRoamSession,
+  type WorldLifecycleCounters,
 } from '@/game/contracts';
 import { createGameSession, getWorldLifecycleCounters } from '@/game/core';
 import { CanvasHost } from '@/app/components/CanvasHost';
@@ -21,7 +23,10 @@ export interface GamePageProps {
   sessionFactory?: SessionFactory;
   defaultLevelId?: string;
   autoStart?: boolean;
+  onOpenShowcase?: () => void;
 }
+
+const QUALITY_ORDER: readonly QualityPreset[] = ['high', 'medium', 'low'];
 
 interface ReadonlyDiagnosticsWindow extends Window {
   __STARROAM_READONLY_DIAGNOSTICS__?: () => {
@@ -53,6 +58,7 @@ export function GamePage({
   sessionFactory = createGameSession,
   defaultLevelId = DEFAULT_LEVEL_ID,
   autoStart = true,
+  onOpenShowcase,
 }: GamePageProps) {
   const [canvasMounted, setCanvasMounted] = useState(true);
   const [touchVisible, setTouchVisible] = useState<boolean>(() => detectTouchDevice());
@@ -67,8 +73,12 @@ export function GamePage({
   const landingCount = useAppStore((state) => state.landingCount);
   const jumpCount = useAppStore((state) => state.jumpCount);
   const respawnCount = useAppStore((state) => state.respawnCount);
+  const qualityPreset = useAppStore((state) => state.qualityPreset);
+  const ballSkinId = useAppStore((state) => state.ballSkinId);
   const reducedMotion = useAppStore((state) => state.reducedMotion);
   const setCapabilities = useAppStore((state) => state.setCapabilities);
+  const setQualityPreset = useAppStore((state) => state.setQualityPreset);
+  const setBallSkinId = useAppStore((state) => state.setBallSkinId);
   const setReducedMotion = useAppStore((state) => state.setReducedMotion);
   const setRespawnModeStore = useAppStore((state) => state.setRespawnMode);
   const applySessionSnapshot = useAppStore((state) => state.applySessionSnapshot);
@@ -80,6 +90,18 @@ export function GamePage({
   useEffect(() => {
     setCapabilities(detectRuntimeCapabilities());
   }, [setCapabilities]);
+
+  useEffect(() => {
+    sessionRef.current?.setQualityPreset?.(qualityPreset);
+  }, [qualityPreset]);
+
+  useEffect(() => {
+    sessionRef.current?.setBallSkin?.(ballSkinId);
+  }, [ballSkinId]);
+
+  useEffect(() => {
+    sessionRef.current?.setReducedMotion?.(reducedMotion);
+  }, [reducedMotion]);
 
   useEffect(() => {
     const diagWindow = window as ReadonlyDiagnosticsWindow;
@@ -125,7 +147,11 @@ export function GamePage({
     (canvas: HTMLCanvasElement) => {
       const session = sessionFactory(canvas);
       sessionRef.current = session;
-      session.setRespawnMode(useAppStore.getState().respawnMode);
+      const storeState = useAppStore.getState();
+      session.setRespawnMode(storeState.respawnMode);
+      session.setQualityPreset?.(storeState.qualityPreset);
+      session.setBallSkin?.(storeState.ballSkinId);
+      session.setReducedMotion?.(storeState.reducedMotion);
       resetTelemetryMetrics();
 
       const unsubscribeSnapshot = session.subscribeSnapshot((snapshot) => {
@@ -225,19 +251,29 @@ export function GamePage({
 
   const handleToggleEngineMount = (event?: React.MouseEvent<HTMLButtonElement>) => {
     event?.currentTarget.blur();
-    setCanvasMounted((prev) => {
-      const next = !prev;
-      if (!next) {
-        resetTelemetryMetrics();
-      }
-      return next;
-    });
+    const nextMounted = !canvasMounted;
+    setCanvasMounted(nextMounted);
+    if (!nextMounted) {
+      resetTelemetryMetrics();
+    }
   };
 
   const handleToggleRespawnMode = () => {
     const nextMode = respawnMode === 'auto' ? 'prompt' : 'auto';
     setRespawnModeStore(nextMode);
     sessionRef.current?.setRespawnMode(nextMode);
+  };
+
+  const handleCycleQuality = () => {
+    const idx = QUALITY_ORDER.indexOf(qualityPreset);
+    const nextQuality = QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length] ?? 'high';
+    setQualityPreset(nextQuality);
+  };
+
+  const handleCycleBallSkin = () => {
+    const idx = BALL_SKIN_PRESETS.findIndex((item) => item.id === ballSkinId);
+    const nextSkin = BALL_SKIN_PRESETS[(idx + 1) % BALL_SKIN_PRESETS.length] ?? BALL_SKIN_PRESETS[0]!;
+    setBallSkinId(nextSkin.id);
   };
 
   const isInitFailure = canvasMounted && phase === 'failed' && errorMessage !== null;
@@ -268,11 +304,16 @@ export function GamePage({
           jumpCount={jumpCount}
           respawnCount={respawnCount}
           touchVisible={touchVisible}
+          qualityPreset={qualityPreset}
+          ballSkinId={ballSkinId}
           reducedMotion={reducedMotion}
           respawnMode={respawnMode}
           onToggleTouch={() => setTouchVisible((prev) => !prev)}
+          onCycleQuality={handleCycleQuality}
+          onCycleBallSkin={handleCycleBallSkin}
           onToggleReducedMotion={() => setReducedMotion(!reducedMotion)}
           onToggleRespawnMode={handleToggleRespawnMode}
+          onOpenShowcase={onOpenShowcase}
         />
 
         {canvasMounted && phase === 'loading' && (
