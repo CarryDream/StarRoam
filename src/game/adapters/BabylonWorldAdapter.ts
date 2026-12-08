@@ -107,11 +107,13 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
   private levelSharedMaterials: LevelSharedMaterials | null = null;
   private levelEntityHandles: LevelEntityHandle[] = [];
+  private goalPortalHandle: LevelEntityHandle | null = null;
   private coinHandles = new Map<string, CoinEntityHandle>();
   private checkpointHandles = new Map<string, CheckpointEntityHandle>();
   private movingPlatformVelocities = new Map<PhysicsBody, Vec3>();
 
   private currentSpawn: Vec3 = [...DEFAULT_SPAWN];
+  private currentGoalCenter: Vec3 = [0, 1.82, 10];
   private currentFallY = DEFAULT_FALL_Y;
   private lastEntityElapsedSec = 0;
   private qualityPreset: QualityPreset = 'high';
@@ -119,6 +121,14 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private ballSkinId: string = DEFAULT_BALL_SKIN_ID;
   private ballSquashAmount = 0;
   private currentCameraFov = CAMERA_DEFAULTS.fovRadians;
+  private goalWarpState: {
+    active: boolean;
+    elapsedSec: number;
+    startPos: Vector3;
+    targetPos: Vector3;
+    camTarget: Vector3;
+    burstFired: boolean;
+  } | null = null;
 
   private releaseEngineTracker: (() => void) | null = null;
   private releaseLoopTracker: (() => void) | null = null;
@@ -260,8 +270,15 @@ export class BabylonWorldAdapter implements WorldAdapter {
     physicsEngine?.setGravity(new Vector3(level.gravity[0], level.gravity[1], level.gravity[2]));
 
     this.currentSpawn = [...level.spawn];
+    const goalScale = level.goal.radius / 1.5;
+    this.currentGoalCenter = [
+      level.goal.position[0],
+      level.goal.position[1] - 1.1 + 1.82 * goalScale,
+      level.goal.position[2],
+    ];
     this.currentFallY = level.fallY;
     this.lastEntityElapsedSec = 0;
+    this.goalWarpState = null;
 
     // 按本关实际引用的平台/机关/装饰按需补全核心 GLB（保持 orbit-01 首屏仅加载 9 项核心资产）
     const requiredExtraAssets = new Set<CoreAssetId>();
@@ -334,6 +351,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     }
 
     const goalHandle = createGoalPortalEntity(level.goal, entityContext);
+    this.goalPortalHandle = goalHandle;
     this.levelEntityHandles.push(goalHandle);
 
     this.buildPlayerBall(this.scene, level.spawn);
@@ -451,7 +469,39 @@ export class BabylonWorldAdapter implements WorldAdapter {
     if (this.disposed) {
       return;
     }
-    this.effectsRig?.spawnGoalCelebration(position);
+    const targetPos = new Vector3(
+      this.currentGoalCenter[0],
+      this.currentGoalCenter[1],
+      this.currentGoalCenter[2],
+    );
+    const startPos =
+      this.ballMesh && !this.ballMesh.isDisposed()
+        ? this.ballMesh.position.clone()
+        : new Vector3(position[0], position[1], position[2]);
+
+    // 将球体视觉节点解绑至世界坐标，在不改动 Havok 物理步数的前提下演绎平滑吸入星门跃迁动画
+    if (this.ballVisualInstance && !this.ballVisualInstance.root.isDisposed()) {
+      const root = this.ballVisualInstance.root;
+      root.parent = null;
+      root.position.copyFrom(startPos);
+      root.rotationQuaternion = null;
+      root.setEnabled(true);
+    }
+    this.effectsRig?.updateGroundShadow(position, null, false);
+    this.effectsRig?.spawnPortalEntryFlash(this.currentGoalCenter);
+
+    const camTarget = this.camera
+      ? this.camera.getTarget().clone()
+      : targetPos.clone();
+
+    this.goalWarpState = {
+      active: true,
+      elapsedSec: 0,
+      startPos,
+      targetPos,
+      camTarget,
+      burstFired: false,
+    };
   }
 
   public setQualityPreset(preset: QualityPreset): void {
@@ -507,6 +557,8 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
   public resetEntities(): void {
     this.lastEntityElapsedSec = 0;
+    this.goalWarpState = null;
+    this.restoreBallVisualAttachment();
     this.effectsRig?.clearLevelEffects();
     this.teleportBall(this.currentSpawn);
     if (this.ballMesh) {
@@ -587,6 +639,10 @@ export class BabylonWorldAdapter implements WorldAdapter {
   public renderFrame(): void {
     if (!this.scene || this.disposed) {
       return;
+    }
+    if (this.goalWarpState?.active) {
+      const dtSec = Math.min(0.05, Math.max(0.004, (this.engine?.getDeltaTime() ?? 16.67) / 1000));
+      this.stepGoalWarpVisual(dtSec);
     }
     this.scene.render();
   }
@@ -886,6 +942,101 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.ballVisualInstance.root.scaling.set(sxz, sy, sxz);
   }
 
+  private restoreBallVisualAttachment(): void {
+    if (!this.ballVisualInstance || this.ballVisualInstance.root.isDisposed()) {
+      return;
+    }
+    const root = this.ballVisualInstance.root;
+    if (this.ballMesh && !this.ballMesh.isDisposed()) {
+      root.parent = this.ballMesh;
+    }
+    root.position.set(0, 0, 0);
+    root.rotationQuaternion = null;
+    root.rotation.set(0, Math.PI * 0.25, 0);
+    root.scaling.set(1, 1, 1);
+    root.setEnabled(true);
+  }
+
+  private stepGoalWarpVisual(dtSec: number): void {
+    const state = this.goalWarpState;
+    if (!state || !state.active) {
+      return;
+    }
+    state.elapsedSec += dtSec;
+
+    const suctionDuration = this.reducedMotion ? 0.18 : 0.42;
+    const u = Math.min(1, state.elapsedSec / suctionDuration);
+    const ease = u < 0.5 ? 2 * u * u : 1 - ((-2 * u + 2) ** 2) / 2;
+
+    // 吸入期间星门旋涡超频加速旋转，跃迁爆裂后保持顺滑自转
+    const portalSpeedMult = u < 1 ? (this.reducedMotion ? 1.5 : 3.4) : 1.35;
+    this.lastEntityElapsedSec += dtSec * portalSpeedMult;
+    this.goalPortalHandle?.update?.(this.lastEntityElapsedSec, this.reducedMotion);
+
+    // 球体螺旋吸入星门涡心并伴随超空间拉伸坍缩
+    if (this.ballVisualInstance && !this.ballVisualInstance.root.isDisposed() && !state.burstFired) {
+      const root = this.ballVisualInstance.root;
+      const basePos = Vector3.Lerp(state.startPos, state.targetPos, ease);
+      const swirlR = this.reducedMotion ? 0 : (1 - ease) * Math.sin(u * Math.PI) * 0.34;
+      const swirlAng = u * Math.PI * 3.0;
+      const wx = basePos.x + Math.cos(swirlAng) * swirlR;
+      const wy =
+        basePos.y +
+        Math.sin(swirlAng) * swirlR * 0.7 +
+        (this.reducedMotion ? 0 : Math.sin(u * Math.PI) * 0.22);
+      const wz = basePos.z;
+      root.position.set(wx, wy, wz);
+      root.rotation.y += dtSec * (this.reducedMotion ? 2 : 9 + u * 20);
+      root.rotation.z += dtSec * (this.reducedMotion ? 0 : 6 + u * 16);
+
+      if (this.reducedMotion) {
+        const s = Math.max(0.05, 1 - ease * 0.95);
+        root.scaling.set(s, s, s);
+      } else if (u < 0.55) {
+        const t1 = u / 0.55;
+        const sxy = 1 - t1 * 0.22;
+        const sz = 1 + t1 * 0.46;
+        root.scaling.set(sxy, sxy, sz);
+      } else {
+        const t2 = (u - 0.55) / 0.45;
+        const s = Math.max(0.04, 1 - t2 * t2);
+        root.scaling.set(0.78 * s, 0.78 * s, 1.46 * s);
+      }
+
+      this.effectsRig?.syncBallPosition([wx, wy, wz], 7.0 * (1 - u * 0.4), dtSec);
+    }
+
+    // 球体彻底没入虫洞核心瞬间引爆三层星门冲击波与星尘庆祝礼花
+    if (u >= 0.92 && !state.burstFired) {
+      state.burstFired = true;
+      if (this.ballVisualInstance && !this.ballVisualInstance.root.isDisposed()) {
+        this.ballVisualInstance.root.setEnabled(false);
+      }
+      this.effectsRig?.spawnGoalCelebration([
+        state.targetPos.x,
+        state.targetPos.y,
+        state.targetPos.z,
+      ]);
+    }
+
+    // 相机柔顺轻推进并居中对焦星门，让玩家完整欣赏球体跃入与星爆瞬间
+    if (this.camera && !this.reducedMotion && state.elapsedSec < 1.2) {
+      const camGoalX = state.targetPos.x;
+      const camGoalY = state.targetPos.y + 1.25;
+      const camGoalZ = state.targetPos.z - 5.8;
+      const camLerp = Math.min(1, dtSec * 3.4);
+      this.camera.position.x += (camGoalX - this.camera.position.x) * camLerp;
+      this.camera.position.y += (camGoalY - this.camera.position.y) * camLerp;
+      this.camera.position.z += (camGoalZ - this.camera.position.z) * camLerp;
+      state.camTarget.x += (state.targetPos.x - state.camTarget.x) * camLerp;
+      state.camTarget.y += (state.targetPos.y - state.camTarget.y) * camLerp;
+      state.camTarget.z += (state.targetPos.z - state.camTarget.z) * camLerp;
+      this.camera.setTarget(state.camTarget);
+    }
+
+    this.effectsRig?.update(dtSec);
+  }
+
   private applyQualityAndMotionSettings(): void {
     const profile = QUALITY_PROFILES[this.qualityPreset];
     if (this.engine && !this.disposed) {
@@ -908,6 +1059,8 @@ export class BabylonWorldAdapter implements WorldAdapter {
   }
 
   private clearLevelEntities(): void {
+    this.goalWarpState = null;
+    this.goalPortalHandle = null;
     this.effectsRig?.clearLevelEffects();
 
     if (this.ballAggregate) {

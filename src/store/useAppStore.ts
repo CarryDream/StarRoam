@@ -1,22 +1,27 @@
 import { create } from 'zustand';
 import { BUILTIN_LEVEL_CATALOG } from '@/content/levels';
 import {
-  DEFAULT_AUDIO_SETTINGS,
-  DEFAULT_BALL_SKIN_ID,
   DEFAULT_COMBO_WINDOW_MS,
-  DEFAULT_FEEDBACK_SETTINGS,
+  SAVE_SCHEMA_VERSION,
+  type AchievementDefinition,
+  type AchievementUnlockRecord,
   type AudioSettings,
   type GameSessionSnapshot,
+  type GrowthStatsSnapshot,
   type LevelProgressSnapshot,
   type LevelRecordSummary,
+  type LevelSettlement,
   type Locale,
   type Phase,
   type QualityPreset,
   type RespawnMode,
   type RobotMessage,
+  type SaveDataV2,
   type ScoreHudSnapshot,
+  type StorageAdapter,
 } from '@/game/contracts';
-import { applySettlementToRecords, createInitialLevelRecords } from './levelProgression';
+import { createProgressionService, type ProgressionService } from '@/game/core';
+import { createInitialLevelRecords } from './levelProgression';
 
 export interface RuntimeCapabilities {
   webgl2: boolean;
@@ -26,6 +31,12 @@ export interface RuntimeCapabilities {
 export interface CanvasSize {
   width: number;
   height: number;
+}
+
+export interface GrowthDeltaInput {
+  comboCount?: number;
+  coinsGainedDelta?: number;
+  portalUsedDelta?: number;
 }
 
 const INITIAL_SCORE_HUD: ScoreHudSnapshot = {
@@ -62,6 +73,13 @@ interface AppState {
   locale: Locale;
   qualityPreset: QualityPreset;
   ballSkinId: string;
+  unlockedSkinIds: string[];
+  achievements: Record<string, AchievementUnlockRecord>;
+  stats: GrowthStatsSnapshot;
+  achievementQueue: AchievementDefinition[];
+  activeAchievementToast: AchievementDefinition | null;
+  saveNotice: string | null;
+  saveNoticeTone: 'warning' | 'info';
   reducedMotion: boolean;
   audioSettings: AudioSettings;
   screenShakeEnabled: boolean;
@@ -69,6 +87,11 @@ interface AppState {
   capabilities: RuntimeCapabilities;
   canvasSize: CanvasSize;
   applySessionSnapshot: (snapshot: GameSessionSnapshot) => void;
+  recordGrowthDelta: (delta: GrowthDeltaInput) => void;
+  dismissAchievementToast: () => void;
+  dismissSaveNotice: () => void;
+  resetSaveData: () => void;
+  reloadSaveFromStorage: (storage?: StorageAdapter) => void;
   setRespawnMode: (mode: RespawnMode) => void;
   recordLanding: (impact: number) => void;
   recordJump: () => void;
@@ -94,28 +117,89 @@ function detectInitialReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+let activeProgressionService: ProgressionService = createProgressionService();
+let lastProcessedSettlement: LevelSettlement | null = null;
+
+function buildSaveDataFromState(state: AppState): SaveDataV2 {
+  return {
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    updatedAt: Date.now(),
+    levelRecords: state.levelRecords,
+    settings: {
+      audio: state.audioSettings,
+      qualityPreset: state.qualityPreset,
+      reducedMotion: state.reducedMotion,
+      screenShakeEnabled: state.screenShakeEnabled,
+      hapticsEnabled: state.hapticsEnabled,
+      locale: state.locale,
+      respawnMode: state.respawnMode,
+    },
+    selectedSkinId: state.ballSkinId,
+    unlockedSkinIds: state.unlockedSkinIds,
+    achievements: state.achievements,
+    stats: state.stats,
+  };
+}
+
+function persistStateAndCaptureNotice(
+  nextState: AppState,
+): { saveNotice?: string; saveNoticeTone?: 'warning' | 'info' } {
+  const writeResult = activeProgressionService.save(buildSaveDataFromState(nextState));
+  if (writeResult.status !== 'ok' && writeResult.notice) {
+    return {
+      saveNotice: writeResult.notice,
+      saveNoticeTone: 'warning',
+    };
+  }
+  return {};
+}
+
+function hydrateInitialSaveState(service: ProgressionService) {
+  const loaded = service.load();
+  const data = loaded.data;
+  const reducedMotion =
+    loaded.status === 'ok' || loaded.status === 'migrated'
+      ? data.settings.reducedMotion
+      : detectInitialReducedMotion();
+  const saveNoticeTone: 'warning' | 'info' =
+    loaded.status === 'migrated' ? 'info' : 'warning';
+
+  return {
+    levelRecords: data.levelRecords,
+    respawnMode: data.settings.respawnMode,
+    locale: data.settings.locale,
+    qualityPreset: data.settings.qualityPreset,
+    ballSkinId: data.selectedSkinId,
+    unlockedSkinIds: [...data.unlockedSkinIds],
+    achievements: { ...data.achievements },
+    stats: { ...data.stats },
+    reducedMotion,
+    audioSettings: { ...data.settings.audio },
+    screenShakeEnabled: data.settings.screenShakeEnabled,
+    hapticsEnabled: data.settings.hapticsEnabled,
+    saveNotice: loaded.notice,
+    saveNoticeTone,
+  };
+}
+
+const initialHydrated = hydrateInitialSaveState(activeProgressionService);
+
 export const useAppStore = create<AppState>((set) => ({
   phase: 'loading',
   levelId: null,
   elapsedMs: 0,
   errorMessage: null,
   levelProgress: null,
-  levelRecords: createInitialLevelRecords(BUILTIN_LEVEL_CATALOG),
   scoreHud: INITIAL_SCORE_HUD,
   scoreGainSeq: 0,
   robotMessage: null,
-  respawnMode: 'auto',
   landingCount: 0,
   lastLandingImpact: 0,
   jumpCount: 0,
   respawnCount: 0,
-  locale: DEFAULT_FEEDBACK_SETTINGS.locale,
-  qualityPreset: 'medium',
-  ballSkinId: DEFAULT_BALL_SKIN_ID,
-  reducedMotion: detectInitialReducedMotion(),
-  audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
-  screenShakeEnabled: DEFAULT_FEEDBACK_SETTINGS.screenShakeEnabled,
-  hapticsEnabled: DEFAULT_FEEDBACK_SETTINGS.hapticsEnabled,
+  achievementQueue: [],
+  activeAchievementToast: null,
+  ...initialHydrated,
   capabilities: {
     webgl2: false,
     wasm: typeof WebAssembly === 'object',
@@ -152,17 +236,37 @@ export const useAppStore = create<AppState>((set) => ({
         state.robotMessage?.createdAtMs === nextRobot?.createdAtMs &&
         state.robotMessage?.voiceCue === nextRobot?.voiceCue;
 
-      let nextLevelRecords = state.levelRecords;
-      let recordsChanged = false;
-      if (snapshot.phase === 'completed' && snapshot.scoreHud.settlement) {
-        const applied = applySettlementToRecords(
-          state.levelRecords,
-          BUILTIN_LEVEL_CATALOG,
-          snapshot.scoreHud.settlement,
-        );
-        if (applied.changed) {
-          nextLevelRecords = applied.records;
-          recordsChanged = true;
+      let growthPatch: Partial<AppState> = {};
+      let growthChanged = false;
+      const settlement = snapshot.phase === 'completed' ? snapshot.scoreHud.settlement : null;
+      if (settlement && settlement !== lastProcessedSettlement) {
+        lastProcessedSettlement = settlement;
+        const currentSave = buildSaveDataFromState(state);
+        const evalResult = activeProgressionService.evaluateProgress(currentSave, { settlement });
+        if (evalResult.changed) {
+          growthChanged = true;
+          const nextQueue = [
+            ...state.achievementQueue,
+            ...evalResult.newlyUnlockedAchievements,
+          ];
+          const nextActiveToast = state.activeAchievementToast ?? nextQueue.shift() ?? null;
+          const mergedState: AppState = {
+            ...state,
+            levelRecords: evalResult.nextSave.levelRecords,
+            unlockedSkinIds: evalResult.nextSave.unlockedSkinIds,
+            achievements: evalResult.nextSave.achievements,
+            stats: evalResult.nextSave.stats,
+          };
+          const writePatch = persistStateAndCaptureNotice(mergedState);
+          growthPatch = {
+            levelRecords: evalResult.nextSave.levelRecords,
+            unlockedSkinIds: evalResult.nextSave.unlockedSkinIds,
+            achievements: evalResult.nextSave.achievements,
+            stats: evalResult.nextSave.stats,
+            achievementQueue: nextQueue,
+            activeAchievementToast: nextActiveToast,
+            ...writePatch,
+          };
         }
       }
 
@@ -174,7 +278,7 @@ export const useAppStore = create<AppState>((set) => ({
         sameProgress &&
         sameScore &&
         sameRobot &&
-        !recordsChanged
+        !growthChanged
       ) {
         return state;
       }
@@ -188,13 +292,91 @@ export const useAppStore = create<AppState>((set) => ({
         elapsedMs: snapshot.elapsedMs,
         errorMessage: snapshot.errorMessage,
         levelProgress: snapshot.levelProgress,
-        levelRecords: nextLevelRecords,
         scoreHud: snapshot.scoreHud,
         scoreGainSeq: resetScore ? 0 : gained ? state.scoreGainSeq + 1 : state.scoreGainSeq,
         robotMessage: nextRobot,
+        ...growthPatch,
       };
     }),
-  setRespawnMode: (respawnMode) => set({ respawnMode }),
+  recordGrowthDelta: (delta) =>
+    set((state) => {
+      const currentSave = buildSaveDataFromState(state);
+      const evalResult = activeProgressionService.evaluateProgress(currentSave, delta);
+      if (!evalResult.changed) {
+        return state;
+      }
+      const nextQueue = [...state.achievementQueue, ...evalResult.newlyUnlockedAchievements];
+      const nextActiveToast = state.activeAchievementToast ?? nextQueue.shift() ?? null;
+      const mergedState: AppState = {
+        ...state,
+        levelRecords: evalResult.nextSave.levelRecords,
+        unlockedSkinIds: evalResult.nextSave.unlockedSkinIds,
+        achievements: evalResult.nextSave.achievements,
+        stats: evalResult.nextSave.stats,
+      };
+      const writePatch = persistStateAndCaptureNotice(mergedState);
+      return {
+        levelRecords: evalResult.nextSave.levelRecords,
+        unlockedSkinIds: evalResult.nextSave.unlockedSkinIds,
+        achievements: evalResult.nextSave.achievements,
+        stats: evalResult.nextSave.stats,
+        achievementQueue: nextQueue,
+        activeAchievementToast: nextActiveToast,
+        ...writePatch,
+      };
+    }),
+  dismissAchievementToast: () =>
+    set((state) => {
+      if (state.achievementQueue.length === 0) {
+        return { activeAchievementToast: null };
+      }
+      const [nextToast, ...rest] = state.achievementQueue;
+      return {
+        activeAchievementToast: nextToast ?? null,
+        achievementQueue: rest,
+      };
+    }),
+  dismissSaveNotice: () => set({ saveNotice: null }),
+  resetSaveData: () =>
+    set(() => {
+      lastProcessedSettlement = null;
+      const fresh = activeProgressionService.reset();
+      return {
+        levelRecords: fresh.levelRecords,
+        respawnMode: fresh.settings.respawnMode,
+        locale: fresh.settings.locale,
+        qualityPreset: fresh.settings.qualityPreset,
+        ballSkinId: fresh.selectedSkinId,
+        unlockedSkinIds: [...fresh.unlockedSkinIds],
+        achievements: { ...fresh.achievements },
+        stats: { ...fresh.stats },
+        reducedMotion: fresh.settings.reducedMotion,
+        audioSettings: { ...fresh.settings.audio },
+        screenShakeEnabled: fresh.settings.screenShakeEnabled,
+        hapticsEnabled: fresh.settings.hapticsEnabled,
+        achievementQueue: [],
+        activeAchievementToast: null,
+        saveNotice: '已重置本地存档并恢复默认进度。',
+        saveNoticeTone: 'info',
+      };
+    }),
+  reloadSaveFromStorage: (storage) =>
+    set(() => {
+      lastProcessedSettlement = null;
+      if (storage) {
+        activeProgressionService = createProgressionService({ storage });
+      }
+      return {
+        ...hydrateInitialSaveState(activeProgressionService),
+        achievementQueue: [],
+        activeAchievementToast: null,
+      };
+    }),
+  setRespawnMode: (respawnMode) =>
+    set((state) => {
+      const next = { ...state, respawnMode };
+      return { respawnMode, ...persistStateAndCaptureNotice(next) };
+    }),
   recordLanding: (impact) =>
     set((state) => ({
       landingCount: state.landingCount + 1,
@@ -208,21 +390,55 @@ export const useAppStore = create<AppState>((set) => ({
   resetTelemetryMetrics: () =>
     set({ landingCount: 0, lastLandingImpact: 0, jumpCount: 0, respawnCount: 0 }),
   resetLevelProgression: () =>
-    set({ levelRecords: createInitialLevelRecords(BUILTIN_LEVEL_CATALOG) }),
+    set((state) => {
+      lastProcessedSettlement = null;
+      const levelRecords = createInitialLevelRecords(BUILTIN_LEVEL_CATALOG);
+      const next = { ...state, levelRecords };
+      return { levelRecords, ...persistStateAndCaptureNotice(next) };
+    }),
   setPhase: (phase) => set({ phase }),
-  setLocale: (locale) => set({ locale }),
-  setQualityPreset: (qualityPreset) => set({ qualityPreset }),
-  setBallSkinId: (ballSkinId) => set({ ballSkinId }),
-  setReducedMotion: (reducedMotion) => set({ reducedMotion }),
+  setLocale: (locale) =>
+    set((state) => {
+      const next = { ...state, locale };
+      return { locale, ...persistStateAndCaptureNotice(next) };
+    }),
+  setQualityPreset: (qualityPreset) =>
+    set((state) => {
+      const next = { ...state, qualityPreset };
+      return { qualityPreset, ...persistStateAndCaptureNotice(next) };
+    }),
+  setBallSkinId: (ballSkinId) =>
+    set((state) => {
+      if (!state.unlockedSkinIds.includes(ballSkinId)) {
+        return state;
+      }
+      const next = { ...state, ballSkinId };
+      return { ballSkinId, ...persistStateAndCaptureNotice(next) };
+    }),
+  setReducedMotion: (reducedMotion) =>
+    set((state) => {
+      const next = { ...state, reducedMotion };
+      return { reducedMotion, ...persistStateAndCaptureNotice(next) };
+    }),
   updateAudioSettings: (partial) =>
-    set((state) => ({
-      audioSettings: {
+    set((state) => {
+      const audioSettings = {
         ...state.audioSettings,
         ...partial,
-      },
-    })),
-  setScreenShakeEnabled: (screenShakeEnabled) => set({ screenShakeEnabled }),
-  setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
+      };
+      const next = { ...state, audioSettings };
+      return { audioSettings, ...persistStateAndCaptureNotice(next) };
+    }),
+  setScreenShakeEnabled: (screenShakeEnabled) =>
+    set((state) => {
+      const next = { ...state, screenShakeEnabled };
+      return { screenShakeEnabled, ...persistStateAndCaptureNotice(next) };
+    }),
+  setHapticsEnabled: (hapticsEnabled) =>
+    set((state) => {
+      const next = { ...state, hapticsEnabled };
+      return { hapticsEnabled, ...persistStateAndCaptureNotice(next) };
+    }),
   setCapabilities: (capabilities) => set({ capabilities }),
   setCanvasSize: (canvasSize) =>
     set((state) => {

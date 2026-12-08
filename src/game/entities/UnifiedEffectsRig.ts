@@ -515,22 +515,54 @@ export class UnifiedEffectsRig {
     this.activePillars.push({ mesh: pillar, ageSec: 0 });
   }
 
-  public spawnGoalCelebration(position: Vec3): void {
+  public spawnPortalEntryFlash(position: Vec3): void {
     if (this.disposed) {
       return;
     }
     this.triggerRing(
-      [position[0], position[1] + 0.15, position[2]],
-      ART_PALETTE.reward,
-      1.0,
-      3.8,
-      this.reducedMotion ? 0.3 : 0.58,
+      position,
+      ART_PALETTE.edge,
+      0.55,
+      2.65,
+      this.reducedMotion ? 0.22 : 0.42,
       0.92,
+      true,
     );
+    if (!this.reducedMotion) {
+      this.triggerRing(position, ART_PALETTE.accent, 0.35, 1.95, 0.34, 0.8, true);
+    }
+  }
+
+  public spawnGoalCelebration(position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    // 门洞竖向维度爆裂双环 + 地面金色扩散庆贺环
+    this.triggerRing(
+      position,
+      ART_PALETTE.reward,
+      0.6,
+      3.6,
+      this.reducedMotion ? 0.28 : 0.62,
+      0.95,
+      true,
+    );
+    if (!this.reducedMotion) {
+      this.triggerRing(position, ART_PALETTE.edge, 0.45, 2.95, 0.5, 0.88, true);
+      this.triggerRing(
+        [position[0], Math.max(0.08, position[1] - 1.65), position[2]],
+        ART_PALETTE.reward,
+        0.95,
+        3.9,
+        0.64,
+        0.85,
+        false,
+      );
+    }
     if (this.celebrationEmitter && this.celebrationSystem) {
-      this.celebrationEmitter.position.set(position[0], position[1] + 0.8, position[2]);
+      this.celebrationEmitter.position.set(position[0], position[1], position[2]);
       const budget = QUALITY_PROFILES[this.qualityPreset].particleBudget;
-      this.celebrationSystem.manualEmitCount = this.reducedMotion ? Math.min(12, budget) : budget;
+      this.celebrationSystem.manualEmitCount = this.reducedMotion ? Math.min(14, budget) : budget;
       this.celebrationSystem.start();
     }
   }
@@ -763,6 +795,7 @@ export class UnifiedEffectsRig {
     endScale: number,
     durationSec: number,
     baseAlpha: number,
+    vertical = false,
   ): void {
     const slot = this.ringPool.find((item) => !item.active) ?? this.ringPool[0];
     if (!slot || slot.mesh.isDisposed()) {
@@ -776,6 +809,7 @@ export class UnifiedEffectsRig {
     slot.baseAlpha = baseAlpha;
     slot.material.emissiveColor = Color3.FromHexString(colorHex);
     slot.material.alpha = baseAlpha;
+    slot.mesh.rotation.x = vertical ? Math.PI / 2 : 0;
     slot.mesh.position.set(position[0], position[1], position[2]);
     slot.mesh.scaling.set(startScale, 1, startScale);
     slot.mesh.setEnabled(true);

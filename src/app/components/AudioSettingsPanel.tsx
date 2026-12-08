@@ -1,5 +1,6 @@
 import {
   BALL_SKIN_PRESETS,
+  SKIN_UNLOCK_RULES,
   type AudioSettings,
   type Locale,
   type QualityPreset,
@@ -10,6 +11,7 @@ export interface AudioSettingsPanelProps {
   audioSettings: AudioSettings;
   qualityPreset: QualityPreset;
   ballSkinId: string;
+  unlockedSkinIds?: readonly string[];
   screenShakeEnabled: boolean;
   hapticsEnabled: boolean;
   hapticsSupported: boolean;
@@ -37,6 +39,8 @@ const QUALITY_OPTIONS: ReadonlyArray<{ id: QualityPreset; label: string }> = [
   { id: 'medium', label: '中画质' },
   { id: 'high', label: '高画质' },
 ];
+
+const SKIN_UNLOCK_RULE_MAP = new Map(SKIN_UNLOCK_RULES.map((rule) => [rule.skinId, rule]));
 
 function VolumeSliderRow({ id, label, value, disabled, onChange }: VolumeSliderRowProps) {
   const pct = Math.round(value * 100);
@@ -68,6 +72,7 @@ export function AudioSettingsPanel({
   audioSettings,
   qualityPreset,
   ballSkinId,
+  unlockedSkinIds,
   screenShakeEnabled,
   hapticsEnabled,
   hapticsSupported,
@@ -84,6 +89,8 @@ export function AudioSettingsPanel({
   if (!open) {
     return null;
   }
+
+  const unlockedSkinSet = unlockedSkinIds ? new Set(unlockedSkinIds) : null;
 
   return (
     <section
@@ -109,26 +116,53 @@ export function AudioSettingsPanel({
       <div className="sr-settings-section">
         <span className="sr-settings-subtitle">能量球皮肤（统一 GLB 实时切换）</span>
         <div className="sr-skin-grid">
-          {BALL_SKIN_PRESETS.map((skin) => (
-            <button
-              key={skin.id}
-              type="button"
-              className={`sr-skin-card ${ballSkinId === skin.id ? 'sr-skin-card-active' : ''}`}
-              data-testid={`skin-option-${skin.id}`}
-              aria-pressed={ballSkinId === skin.id}
-              onClick={() => {
-                onInteraction();
-                onSelectBallSkin(skin.id);
-              }}
-            >
-              <span
-                className="sr-skin-swatch"
-                style={{ backgroundColor: skin.energyHex }}
-                aria-hidden="true"
-              />
-              <span>{skin.label}</span>
-            </button>
-          ))}
+          {BALL_SKIN_PRESETS.map((skin) => {
+            const isLocked = unlockedSkinSet !== null && !unlockedSkinSet.has(skin.id);
+            const unlockHint = SKIN_UNLOCK_RULE_MAP.get(skin.id)?.requirementText ?? '满足条件解锁';
+            return (
+              <button
+                key={skin.id}
+                type="button"
+                className={`sr-skin-card ${ballSkinId === skin.id ? 'sr-skin-card-active' : ''} ${isLocked ? 'sr-skin-card-locked' : ''}`}
+                data-testid={`skin-option-${skin.id}`}
+                data-locked={isLocked ? 'true' : 'false'}
+                aria-pressed={ballSkinId === skin.id}
+                disabled={isLocked}
+                title={isLocked ? unlockHint : skin.label}
+                onClick={() => {
+                  if (isLocked) {
+                    return;
+                  }
+                  onInteraction();
+                  onSelectBallSkin(skin.id);
+                }}
+              >
+                <span
+                  className="sr-skin-swatch"
+                  style={{ backgroundColor: skin.energyHex }}
+                  aria-hidden="true"
+                />
+                <span>{skin.label}</span>
+                {isLocked && (
+                  <svg
+                    className="sr-skin-lock-icon"
+                    viewBox="0 0 24 24"
+                    width="11"
+                    height="11"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="5" y="11" width="14" height="10" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                  </svg>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 

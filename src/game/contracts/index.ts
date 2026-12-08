@@ -1,6 +1,7 @@
 export * from './types';
 export * from './events';
 export * from './level';
+export * from './progression';
 export * from './scoring';
 export * from './visual';
 export * from './feedback';

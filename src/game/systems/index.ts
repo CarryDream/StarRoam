@@ -32,3 +32,20 @@ export {
   type CoinScoreAwardResult,
   type ScoreLevelContext,
 } from './ScoreManager';
+export {
+  SAVE_NOTICES,
+  SaveDataV1Schema,
+  SaveDataV2Schema,
+  SaveManager,
+  createDefaultSaveData,
+  normalizeSaveData,
+  type SaveManagerOptions,
+} from './SaveManager';
+export {
+  AchievementSystem,
+  computeTotalEarnedStars,
+  evaluateGrowthProgress,
+  type AchievementSystemOptions,
+  type GrowthEvaluationInput,
+  type GrowthEvaluationResult,
+} from './AchievementSystem';

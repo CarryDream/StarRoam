@@ -6,3 +6,13 @@ export {
 } from './BabylonAssetShowcase';
 export { loadHavokRuntime, resetHavokRuntimeCache } from './havokLoader';
 export { WebAudioBackend } from './WebAudioBackend';
+export {
+  LocalStorageAdapter,
+  MemoryStorageAdapter,
+  STORAGE_QUOTA_EXCEEDED_NOTICE,
+  STORAGE_UNAVAILABLE_NOTICE,
+  isQuotaExceededError,
+  type MemoryStorageAdapterOptions,
+  type StorageLike,
+  type StorageProvider,
+} from './LocalStorageAdapter';

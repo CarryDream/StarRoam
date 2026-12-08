@@ -53,7 +53,12 @@ describe('LevelManager', () => {
     expect(afterDeathSnap.activeCheckpointId).toBe('scp1');
     expect(manager.getActiveRespawnPosition()).toEqual([0, 1.5, 7]);
 
-    // 触碰终点 -> 通关仅执行一次（幂等）
+    // 门前约 1.8m 处尚在传送门前方跑道上 -> 不应过早触发过关
+    const tooEarly = manager.evaluateStep([0, 0.45, 10.2], 0.45, 4800);
+    expect(tooEarly.completion).toBeNull();
+    expect(manager.getProgressSnapshot()?.completed).toBe(false);
+
+    // 真正滚入/跃入星门门洞平面 -> 触发通关且严格幂等
     const goalHit = manager.evaluateStep([0, 0.9, 12], 0.45, 5000);
     expect(goalHit.completion).toEqual({
       timeMs: 5000,

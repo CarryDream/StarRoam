@@ -1,26 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BUILTIN_LEVEL_CATALOG, DEFAULT_LEVEL_ID, getNextLevelId } from '@/content/levels';
 import {
+  ACHIEVEMENT_DEFINITIONS,
   BALL_SKIN_PRESETS,
   STYLE_VERSION,
   type AudioSettings,
+  type LevelSettlement,
   type QualityPreset,
   type SessionDiagnostics,
   type StarRoamSession,
   type WorldLifecycleCounters,
 } from '@/game/contracts';
 import { createGameSession, getWorldLifecycleCounters } from '@/game/core';
+import { AchievementToast } from '@/app/components/AchievementToast';
 import { AudioSettingsPanel } from '@/app/components/AudioSettingsPanel';
 import { CanvasHost } from '@/app/components/CanvasHost';
 import { FailureOverlay } from '@/app/components/FailureOverlay';
 import { GameHud } from '@/app/components/GameHud';
+import { GrowthModal } from '@/app/components/GrowthModal';
 import { LevelSelectModal } from '@/app/components/LevelSelectModal';
 import { PauseOverlay } from '@/app/components/PauseOverlay';
 import { RobotGuideToast } from '@/app/components/RobotGuideToast';
+import { SaveNoticeBanner } from '@/app/components/SaveNoticeBanner';
 import { SettlementOverlay } from '@/app/components/SettlementOverlay';
 import { TouchControls } from '@/app/components/TouchControls';
 import { detectRuntimeCapabilities } from '@/app/utils/runtimeCapabilities';
-import { getUnlockedLevelCount } from '@/store/levelProgression';
+import { getTotalEarnedStars, getUnlockedLevelCount } from '@/store/levelProgression';
 import { useAppStore } from '@/store/useAppStore';
 
 export type SessionFactory = (canvas: HTMLCanvasElement) => StarRoamSession;
@@ -70,7 +75,9 @@ export function GamePage({
   const [touchVisible, setTouchVisible] = useState<boolean>(() => detectTouchDevice());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [levelSelectOpen, setLevelSelectOpen] = useState(false);
-  const pausedByLevelSelectRef = useRef(false);
+  const [growthOpen, setGrowthOpen] = useState(false);
+  const [revealedSettlement, setRevealedSettlement] = useState<LevelSettlement | null>(null);
+  const pausedByModalRef = useRef(false);
   const sessionRef = useRef<StarRoamSession | null>(null);
 
   const phase = useAppStore((state) => state.phase);
@@ -88,6 +95,12 @@ export function GamePage({
   const respawnCount = useAppStore((state) => state.respawnCount);
   const qualityPreset = useAppStore((state) => state.qualityPreset);
   const ballSkinId = useAppStore((state) => state.ballSkinId);
+  const unlockedSkinIds = useAppStore((state) => state.unlockedSkinIds);
+  const achievements = useAppStore((state) => state.achievements);
+  const stats = useAppStore((state) => state.stats);
+  const activeAchievementToast = useAppStore((state) => state.activeAchievementToast);
+  const saveNotice = useAppStore((state) => state.saveNotice);
+  const saveNoticeTone = useAppStore((state) => state.saveNoticeTone);
   const reducedMotion = useAppStore((state) => state.reducedMotion);
   const audioSettings = useAppStore((state) => state.audioSettings);
   const screenShakeEnabled = useAppStore((state) => state.screenShakeEnabled);
@@ -103,6 +116,10 @@ export function GamePage({
   const setLocale = useAppStore((state) => state.setLocale);
   const setRespawnModeStore = useAppStore((state) => state.setRespawnMode);
   const applySessionSnapshot = useAppStore((state) => state.applySessionSnapshot);
+  const recordGrowthDelta = useAppStore((state) => state.recordGrowthDelta);
+  const dismissAchievementToast = useAppStore((state) => state.dismissAchievementToast);
+  const dismissSaveNotice = useAppStore((state) => state.dismissSaveNotice);
+  const resetSaveData = useAppStore((state) => state.resetSaveData);
   const recordLanding = useAppStore((state) => state.recordLanding);
   const recordJump = useAppStore((state) => state.recordJump);
   const recordRespawn = useAppStore((state) => state.recordRespawn);
@@ -136,6 +153,26 @@ export function GamePage({
     });
   }, [screenShakeEnabled, hapticsEnabled, locale]);
 
+  // 球体跃入终点星门后先完整播放吸入跃迁与星爆庆祝动效，再弹出过关结算卡片
+  const currentSettlement = scoreHud.settlement;
+  useEffect(() => {
+    if (!canvasMounted || phase !== 'completed' || !currentSettlement) {
+      return;
+    }
+    const delayMs = reducedMotion ? 240 : 920;
+    const timerId = window.setTimeout(() => {
+      setRevealedSettlement(currentSettlement);
+    }, delayMs);
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [canvasMounted, phase, currentSettlement, reducedMotion]);
+  const settlementVisible =
+    canvasMounted &&
+    phase === 'completed' &&
+    currentSettlement !== null &&
+    revealedSettlement === currentSettlement;
+
   useEffect(() => {
     const diagWindow = window as ReadonlyDiagnosticsWindow;
     diagWindow.__STARROAM_READONLY_DIAGNOSTICS__ = () => ({
@@ -148,20 +185,34 @@ export function GamePage({
     };
   }, []);
 
-  // 暂停快捷键 Esc / P（若选关弹窗打开则优先关闭弹窗）
+  // 成就解锁提示自动定时收起并轮播下一条
+  useEffect(() => {
+    if (!activeAchievementToast) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      dismissAchievementToast();
+    }, 4000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [activeAchievementToast, dismissAchievementToast]);
+
+  // 暂停快捷键 Esc / P（若选关或成长弹窗打开则优先关闭弹窗）
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || isEditableTarget(event.target)) {
         return;
       }
-      if (event.code === 'Escape' && levelSelectOpen) {
+      if (event.code === 'Escape' && (levelSelectOpen || growthOpen)) {
         event.preventDefault();
         setLevelSelectOpen(false);
+        setGrowthOpen(false);
         const session = sessionRef.current;
-        if (pausedByLevelSelectRef.current && session && session.getPhase() === 'paused') {
+        if (pausedByModalRef.current && session && session.getPhase() === 'paused') {
           session.resume();
         }
-        pausedByLevelSelectRef.current = false;
+        pausedByModalRef.current = false;
         return;
       }
       if (event.code !== 'Escape' && event.code !== 'KeyP') {
@@ -184,7 +235,7 @@ export function GamePage({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [levelSelectOpen]);
+  }, [growthOpen, levelSelectOpen]);
 
   const handleCanvasReady = useCallback(
     (canvas: HTMLCanvasElement) => {
@@ -215,6 +266,17 @@ export function GamePage({
       const unsubscribeRespawn = session.events.on('player:respawned', ({ respawnCount: count }) => {
         recordRespawn(count);
       });
+      const unsubscribeCoin = session.events.on('coin:collected', () => {
+        recordGrowthDelta({ coinsGainedDelta: 1 });
+      });
+      const unsubscribeCombo = session.events.on('combo:changed', ({ count }) => {
+        if (count > 0) {
+          recordGrowthDelta({ comboCount: count });
+        }
+      });
+      const unsubscribeTeleport = session.events.on('player:teleported', () => {
+        recordGrowthDelta({ portalUsedDelta: 1 });
+      });
 
       let cancelled = false;
       void session.load(defaultLevelId).then(() => {
@@ -225,6 +287,9 @@ export function GamePage({
 
       return () => {
         cancelled = true;
+        unsubscribeTeleport();
+        unsubscribeCombo();
+        unsubscribeCoin();
         unsubscribeRespawn();
         unsubscribeJump();
         unsubscribeLanding();
@@ -239,6 +304,7 @@ export function GamePage({
       applySessionSnapshot,
       autoStart,
       defaultLevelId,
+      recordGrowthDelta,
       recordJump,
       recordLanding,
       recordRespawn,
@@ -343,8 +409,10 @@ export function GamePage({
 
   const handleCycleBallSkin = () => {
     sessionRef.current?.playUiClick?.();
-    const idx = BALL_SKIN_PRESETS.findIndex((item) => item.id === ballSkinId);
-    const nextSkin = BALL_SKIN_PRESETS[(idx + 1) % BALL_SKIN_PRESETS.length] ?? BALL_SKIN_PRESETS[0]!;
+    const available = BALL_SKIN_PRESETS.filter((item) => unlockedSkinIds.includes(item.id));
+    const pool = available.length > 0 ? available : BALL_SKIN_PRESETS;
+    const idx = pool.findIndex((item) => item.id === ballSkinId);
+    const nextSkin = pool[(idx + 1) % pool.length] ?? pool[0]!;
     setBallSkinId(nextSkin.id);
   };
 
@@ -366,11 +434,12 @@ export function GamePage({
     const session = sessionRef.current;
     session?.playUiClick?.();
     setSettingsOpen(false);
+    setGrowthOpen(false);
     if (session && session.getPhase() === 'playing') {
       session.pause();
-      pausedByLevelSelectRef.current = true;
-    } else {
-      pausedByLevelSelectRef.current = false;
+      pausedByModalRef.current = true;
+    } else if (!growthOpen) {
+      pausedByModalRef.current = false;
     }
     setLevelSelectOpen(true);
   };
@@ -379,10 +448,52 @@ export function GamePage({
     const session = sessionRef.current;
     session?.playUiClick?.();
     setLevelSelectOpen(false);
-    if (pausedByLevelSelectRef.current && session && session.getPhase() === 'paused') {
+    if (pausedByModalRef.current && session && session.getPhase() === 'paused') {
       session.resume();
     }
-    pausedByLevelSelectRef.current = false;
+    pausedByModalRef.current = false;
+  };
+
+  const handleOpenGrowth = () => {
+    const session = sessionRef.current;
+    session?.playUiClick?.();
+    setSettingsOpen(false);
+    setLevelSelectOpen(false);
+    if (session && session.getPhase() === 'playing') {
+      session.pause();
+      pausedByModalRef.current = true;
+    } else if (!levelSelectOpen) {
+      pausedByModalRef.current = false;
+    }
+    setGrowthOpen(true);
+  };
+
+  const handleCloseGrowth = () => {
+    const session = sessionRef.current;
+    session?.playUiClick?.();
+    setGrowthOpen(false);
+    if (pausedByModalRef.current && session && session.getPhase() === 'paused') {
+      session.resume();
+    }
+    pausedByModalRef.current = false;
+  };
+
+  const handleResetSave = () => {
+    const session = sessionRef.current;
+    session?.playUiClick?.();
+    resetSaveData();
+    pausedByModalRef.current = false;
+    setGrowthOpen(false);
+    setLevelSelectOpen(false);
+    setSettingsOpen(false);
+    resetTelemetryMetrics();
+    if (session) {
+      void session.load(defaultLevelId).then(() => {
+        if (autoStart && session.getPhase() === 'ready') {
+          session.start();
+        }
+      });
+    }
   };
 
   const handleSelectLevel = (targetLevelId: string) => {
@@ -392,8 +503,9 @@ export function GamePage({
       return;
     }
     session.playUiClick?.();
-    pausedByLevelSelectRef.current = false;
+    pausedByModalRef.current = false;
     setLevelSelectOpen(false);
+    setGrowthOpen(false);
     setSettingsOpen(false);
     resetTelemetryMetrics();
     void session.load(targetLevelId).then(() => {
@@ -409,6 +521,8 @@ export function GamePage({
     ? (BUILTIN_LEVEL_CATALOG.find((item) => item.id === nextLevelId) ?? null)
     : null;
   const unlockedLevelCount = getUnlockedLevelCount(levelRecords, BUILTIN_LEVEL_CATALOG);
+  const totalEarnedStars = getTotalEarnedStars(levelRecords, BUILTIN_LEVEL_CATALOG);
+  const unlockedAchievementCount = Object.keys(achievements).length;
 
   const handleNextLevel = () => {
     if (!nextLevelMeta) {
@@ -452,7 +566,10 @@ export function GamePage({
           settingsOpen={settingsOpen}
           unlockedLevelCount={unlockedLevelCount}
           totalLevelCount={BUILTIN_LEVEL_CATALOG.length}
+          unlockedAchievementCount={unlockedAchievementCount}
+          totalAchievementCount={ACHIEVEMENT_DEFINITIONS.length}
           onOpenLevelSelect={handleOpenLevelSelect}
+          onOpenGrowth={handleOpenGrowth}
           onCycleQuality={handleCycleQuality}
           onCycleBallSkin={handleCycleBallSkin}
           onToggleMute={handleToggleMute}
@@ -460,6 +577,18 @@ export function GamePage({
             sessionRef.current?.playUiClick?.();
             setSettingsOpen((prev) => !prev);
           }}
+        />
+
+        <SaveNoticeBanner
+          notice={saveNotice}
+          tone={saveNoticeTone}
+          onDismiss={dismissSaveNotice}
+        />
+
+        <AchievementToast
+          achievement={activeAchievementToast}
+          reducedMotion={reducedMotion}
+          onDismiss={dismissAchievementToast}
         />
 
         {canvasMounted && (
@@ -471,6 +600,7 @@ export function GamePage({
           audioSettings={audioSettings}
           qualityPreset={qualityPreset}
           ballSkinId={ballSkinId}
+          unlockedSkinIds={unlockedSkinIds}
           screenShakeEnabled={screenShakeEnabled}
           hapticsEnabled={hapticsEnabled}
           hapticsSupported={hapticsSupported}
@@ -498,7 +628,7 @@ export function GamePage({
           </section>
         )}
 
-        {canvasMounted && phase === 'paused' && !levelSelectOpen && (
+        {canvasMounted && phase === 'paused' && !levelSelectOpen && !growthOpen && (
           <PauseOverlay
             elapsedMs={elapsedMs}
             levelProgress={levelProgress}
@@ -572,8 +702,13 @@ export function GamePage({
           />
         )}
 
-        {canvasMounted && phase === 'completed' && scoreHud.settlement && !levelSelectOpen && (
-          <SettlementOverlay
+        {canvasMounted &&
+          phase === 'completed' &&
+          scoreHud.settlement &&
+          settlementVisible &&
+          !levelSelectOpen &&
+          !growthOpen && (
+            <SettlementOverlay
             settlement={scoreHud.settlement}
             reducedMotion={reducedMotion}
             nextLevel={nextLevelMeta ? { id: nextLevelMeta.id, name: nextLevelMeta.name } : null}
@@ -592,6 +727,22 @@ export function GamePage({
           reducedMotion={reducedMotion}
           onSelectLevel={handleSelectLevel}
           onClose={handleCloseLevelSelect}
+        />
+
+        <GrowthModal
+          open={growthOpen}
+          achievements={achievements}
+          unlockedSkinIds={unlockedSkinIds}
+          selectedSkinId={ballSkinId}
+          stats={stats}
+          totalStars={totalEarnedStars}
+          reducedMotion={reducedMotion}
+          onSelectSkin={(skinId) => {
+            sessionRef.current?.playUiClick?.();
+            setBallSkinId(skinId);
+          }}
+          onResetSave={handleResetSave}
+          onClose={handleCloseGrowth}
         />
 
         {!canvasMounted && (

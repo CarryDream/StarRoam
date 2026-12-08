@@ -15,6 +15,11 @@ export {
   type AssetShowcasePreset,
 } from './createAssetShowcase';
 export {
+  createProgressionService,
+  type CreateProgressionServiceOptions,
+  type ProgressionService,
+} from './progressionService';
+export {
   getWorldLifecycleCounters,
   trackActiveEngine,
   trackActiveRenderLoop,

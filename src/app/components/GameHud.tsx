@@ -24,6 +24,9 @@ export interface GameHudProps {
   unlockedLevelCount?: number;
   totalLevelCount?: number;
   onOpenLevelSelect?: () => void;
+  unlockedAchievementCount?: number;
+  totalAchievementCount?: number;
+  onOpenGrowth?: () => void;
   onCycleQuality: () => void;
   onCycleBallSkin: () => void;
   onToggleMute: () => void;
@@ -75,6 +78,9 @@ export function GameHud({
   unlockedLevelCount,
   totalLevelCount,
   onOpenLevelSelect,
+  unlockedAchievementCount,
+  totalAchievementCount,
+  onOpenGrowth,
   onCycleQuality,
   onCycleBallSkin,
   onToggleMute,
@@ -121,6 +127,23 @@ export function GameHud({
               选关
               {unlockedLevelCount !== undefined && totalLevelCount !== undefined
                 ? ` ${unlockedLevelCount}/${totalLevelCount}`
+                : ''}
+            </button>
+          )}
+          {onOpenGrowth && (
+            <button
+              type="button"
+              className="sr-toggle-btn sr-btn-compact sr-growth-pill"
+              data-testid="open-growth-btn"
+              title="打开成长档案：查看 10 项成就与 6 款能量球皮肤"
+              onClick={(event) => {
+                event.currentTarget.blur();
+                onOpenGrowth();
+              }}
+            >
+              成就
+              {unlockedAchievementCount !== undefined && totalAchievementCount !== undefined
+                ? ` ${unlockedAchievementCount}/${totalAchievementCount}`
                 : ''}
             </button>
           )}

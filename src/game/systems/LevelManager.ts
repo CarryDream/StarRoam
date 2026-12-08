@@ -306,10 +306,18 @@ export class LevelManager {
       }
     }
 
-    // 4. 终点传送门判定（严格幂等，仅触发一次）
+    // 4. 终点传送门判定（精确贴合竖立星门门洞平面，避免在门前近 2m 处过早触发结算；严格幂等仅触发一次）
     let completion: LevelCompletionFact | null = null;
-    const goalDist = distance3D(ballPosition, level.goal.position);
-    if (goalDist <= level.goal.radius + ballRadius) {
+    const goalDx = Math.abs(ballPosition[0] - level.goal.position[0]);
+    const goalDz = Math.abs(ballPosition[2] - level.goal.position[2]);
+    const goalMinY = level.goal.position[1] - 1.25;
+    const goalMaxY = level.goal.position[1] + level.goal.radius * 1.55;
+    const inPortalAperture =
+      goalDx <= level.goal.radius * 0.92 + ballRadius * 0.35 &&
+      goalDz <= Math.max(0.55, ballRadius * 1.45) &&
+      ballPosition[1] >= goalMinY &&
+      ballPosition[1] <= goalMaxY;
+    if (inPortalAperture) {
       this.completed = true;
       this.currentProgress = 1;
       completion = {
