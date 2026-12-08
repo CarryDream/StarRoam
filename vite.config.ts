@@ -36,14 +36,35 @@ export default defineConfig({
               priority: 25,
             },
             {
-              name: 'vendor-babylon-loaders',
-              test: /node_modules[\\/]@babylonjs[\\/]loaders[\\/]/,
-              priority: 20,
+              name: 'vendor-babylon-core',
+              // 最高优先级收录首屏静态 @babylonjs/core 与 havok 依赖，避免懒加载分包反吸核心模块
+              test: /node_modules[\\/]@babylonjs[\\/](core|havok)[\\/]/,
+              tags: ['$initial'],
+              priority: 28,
             },
             {
-              name: 'vendor-babylon-core',
-              test: /node_modules[\\/]@babylonjs[\\/](core|havok)[\\/]/,
-              priority: 15,
+              name: 'vendor-babylon-loaders',
+              test: /node_modules[\\/]@babylonjs[\\/]loaders[\\/]/,
+              tags: ['$initial'],
+              priority: 24,
+            },
+            {
+              name: 'vendor-babylon-glsl',
+              // WebGL 运行期按需加载的 GLSL 着色器（排除 OpenPBR），合并为单包减少网络碎片请求
+              test: /node_modules[\\/]@babylonjs[\\/]core[\\/]Shaders[\\/](?!.*openpbr)/i,
+              priority: 18,
+            },
+            {
+              name: 'vendor-babylon-wgsl',
+              // WebGPU WGSL 着色器在 WebGL 运行期永不请求，独立隔离
+              test: /node_modules[\\/]@babylonjs[\\/]core[\\/]ShadersWGSL[\\/]/,
+              priority: 16,
+            },
+            {
+              name: 'vendor-babylon-openpbr',
+              // OpenPBR 材质与适配层仅在显式使用 OpenPBR 时按需加载，独立隔离
+              test: /node_modules[\\/]@babylonjs[\\/](core|loaders)[\\/].*openpbr/i,
+              priority: 14,
             },
           ],
         },

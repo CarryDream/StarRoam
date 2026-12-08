@@ -1,6 +1,20 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BallTelemetry, WorldAdapter } from '@/game/contracts';
+import {
+  CAMERA_DEFAULTS,
+  DEFAULT_CAMERA_FOLLOW_CONFIG,
+  DEFAULT_PLAYER_PHYSICS_CONFIG,
+  type BallTelemetry,
+  type WorldAdapter,
+} from '@/game/contracts';
+import {
+  CAMERA_FAR_CLIP,
+  CAMERA_SPEED_MAX_FOV_BOOST_RAD,
+  CAMERA_SPEED_MAX_LOOKAHEAD_LEAD_M,
+  CAMERA_SPEED_MAX_LOOKAHEAD_LIFT_M,
+  CAMERA_SPEED_MAX_PULLBACK_M,
+  computeDynamicSightlineState,
+} from '@/game/adapters/BabylonWorldAdapter';
 import { GameSessionImpl, PerformanceMonitor } from '@/game/core';
 import { CompatibilityFallback } from '@/app/components/CompatibilityFallback';
 import { GamePage } from '@/app/pages/GamePage';
@@ -238,5 +252,60 @@ describe('CompatibilityFallback & GamePage Compatibility Gate (P9)', () => {
     expect(getContextSpy).toHaveBeenCalledWith('webgl2');
 
     unmount();
+  });
+});
+
+describe('Extended Far-Distance Sightline & Speed-Reactive Camera FOV (Route A)', () => {
+  it('configures camera far clip >= 600m and expanded follow/lookahead sightline framing', () => {
+    expect(CAMERA_FAR_CLIP).toBeGreaterThanOrEqual(600);
+    expect(DEFAULT_CAMERA_FOLLOW_CONFIG.distance).toBeGreaterThan(CAMERA_DEFAULTS.distance);
+    expect(DEFAULT_CAMERA_FOLLOW_CONFIG.lookAheadDistance).toBeGreaterThanOrEqual(2.0);
+    expect(DEFAULT_CAMERA_FOLLOW_CONFIG.targetHeightOffset).toBeGreaterThan(0.6);
+  });
+
+  it('scales speed-reactive FOV, pullback, and lookahead lift smoothly while locking static FOV under reducedMotion', () => {
+    const idle = computeDynamicSightlineState(0, false);
+    expect(idle).toEqual({
+      fovRadians: CAMERA_DEFAULTS.fovRadians,
+      pullbackZ: 0,
+      targetLiftY: 0,
+      targetLeadZ: 0,
+    });
+
+    const cruise = computeDynamicSightlineState(
+      DEFAULT_PLAYER_PHYSICS_CONFIG.maxGroundSpeed * 0.5,
+      false,
+    );
+    expect(cruise.fovRadians).toBeGreaterThan(CAMERA_DEFAULTS.fovRadians);
+    expect(cruise.fovRadians).toBeLessThan(
+      CAMERA_DEFAULTS.fovRadians + CAMERA_SPEED_MAX_FOV_BOOST_RAD,
+    );
+    expect(cruise.pullbackZ).toBeGreaterThan(0);
+    expect(cruise.targetLiftY).toBeGreaterThan(0);
+    expect(cruise.targetLeadZ).toBeGreaterThan(0);
+
+    const topSpeed = computeDynamicSightlineState(
+      DEFAULT_PLAYER_PHYSICS_CONFIG.maxGroundSpeed * 1.4,
+      false,
+    );
+    expect(topSpeed.fovRadians).toBeCloseTo(
+      CAMERA_DEFAULTS.fovRadians + CAMERA_SPEED_MAX_FOV_BOOST_RAD,
+      6,
+    );
+    expect(topSpeed.pullbackZ).toBeCloseTo(CAMERA_SPEED_MAX_PULLBACK_M, 6);
+    expect(topSpeed.targetLiftY).toBeCloseTo(CAMERA_SPEED_MAX_LOOKAHEAD_LIFT_M, 6);
+    expect(topSpeed.targetLeadZ).toBeCloseTo(CAMERA_SPEED_MAX_LOOKAHEAD_LEAD_M, 6);
+
+    // reducedMotion MUST strictly lock static FOV and disable pullback/horizon shifts at any speed
+    const reduced = computeDynamicSightlineState(
+      DEFAULT_PLAYER_PHYSICS_CONFIG.maxGroundSpeed,
+      true,
+    );
+    expect(reduced).toEqual({
+      fovRadians: CAMERA_DEFAULTS.fovRadians,
+      pullbackZ: 0,
+      targetLiftY: 0,
+      targetLeadZ: 0,
+    });
   });
 });

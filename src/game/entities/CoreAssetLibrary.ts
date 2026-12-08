@@ -1,4 +1,7 @@
-import '@babylonjs/loaders/glTF';
+// 仅注册 glTF 2.0 核心加载器及 12 个 GLB 实际用到的 2 个材质扩展，避免引入 glTF 1.0 与 40+ 未使用扩展
+import '@babylonjs/loaders/glTF/2.0/glTFLoader';
+import '@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_clearcoat';
+import '@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_emissive_strength';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -56,6 +59,24 @@ const LEVEL_REQUIRED_ASSET_IDS: readonly CoreAssetId[] = [
 ];
 
 export const ALL_CORE_ASSET_IDS: readonly CoreAssetId[] = Object.values(CORE_ASSET_IDS);
+
+/**
+ * 仅对运行期材质参数完全不可变的静态赛道与环境装饰资产冻结 PBRMaterial，
+ * 以跳过每帧 isReadyForSubMesh 脏检查与 UBO 重复上传（兼容 GlowLayer 与 IBL）。
+ * 动态/可变材质资产（ball-core、portal-goal、checkpoint-beacon、obstacle-laser-gate、
+ * coin-star、obstacle-spinner、platform-moving-4m）严格排除在外，保持实时可变。
+ */
+const FREEZABLE_STATIC_MATERIAL_ASSETS: ReadonlySet<CoreAssetId> = new Set([
+  CORE_ASSET_IDS.trackStraight4m,
+  CORE_ASSET_IDS.platformRamp4m,
+  CORE_ASSET_IDS.decorCrystalCluster,
+  CORE_ASSET_IDS.decorFloatingIsland,
+  CORE_ASSET_IDS.decorStarArch,
+]);
+
+export function isFreezableStaticMaterialAsset(assetId: CoreAssetId): boolean {
+  return FREEZABLE_STATIC_MATERIAL_ASSETS.has(assetId);
+}
 
 function resolveAssetUrl(relativePath: string): string {
   const base =
@@ -172,6 +193,15 @@ function tuneUnifiedContainerMaterials(assetId: CoreAssetId, container: AssetCon
   // 主角球默认应用第 1 款“经典蓝”正式配色，确保中性亮度自发光贴图呈现高对比蓝青能源感
   if (assetId === CORE_ASSET_IDS.ballCore && BALL_SKIN_PRESETS[0]) {
     applyBallSkinPreset(container.materials, BALL_SKIN_PRESETS[0]);
+  }
+
+  // 所有 PBR 参数调优完成后，仅冻结纯静态赛道/装饰资产的共享材质以降低每帧渲染开销
+  if (FREEZABLE_STATIC_MATERIAL_ASSETS.has(assetId)) {
+    for (const mat of container.materials) {
+      if (mat instanceof PBRMaterial && !mat.isFrozen) {
+        mat.freeze();
+      }
+    }
   }
 }
 
@@ -299,6 +329,13 @@ export class CoreAssetLibrary {
     }
 
     const ownedMaterials = Array.from(ownedMaterialSet);
+    if (cloneMaterials) {
+      for (const mat of ownedMaterials) {
+        if (mat.isFrozen) {
+          mat.unfreeze();
+        }
+      }
+    }
 
     const dispose = () => {
       for (const node of instantiated.rootNodes) {

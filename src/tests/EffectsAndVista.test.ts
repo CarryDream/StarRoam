@@ -10,7 +10,10 @@ import { ART_PALETTE, CORE_ASSET_IDS, type Vec3 } from '@/game/contracts';
 import type { CoreAssetLibrary, InstantiatedAsset } from '@/game/entities/CoreAssetLibrary';
 import {
   createCheckpointEntity,
+  createCoinEntity,
+  createDecorationEntity,
   createLevelSharedMaterials,
+  freezeStaticEntityNodes,
   type BabylonEntityContext,
 } from '@/game/entities/babylonFactories';
 import { resolveTrailDiameter, UnifiedEffectsRig } from '@/game/entities/UnifiedEffectsRig';
@@ -280,8 +283,8 @@ describe('3D VFX Rig, Ramp Shadow, Cosmic Vista & Checkpoint Micro-Polish', () =
       const preset = resolveLevelAtmospherePreset(id);
       expect(preset.levelId).toBe(id);
       expect(LEVEL_ATMOSPHERE_PRESETS[id]).toBeDefined();
-      expect(preset.fogDensity).toBeGreaterThanOrEqual(0.003);
-      expect(preset.fogDensity).toBeLessThanOrEqual(0.005);
+      expect(preset.fogDensity).toBeGreaterThanOrEqual(0.002);
+      expect(preset.fogDensity).toBeLessThanOrEqual(0.0028);
       // Keep sky nebula lift subtle so skybox never washes out
       expect(Math.max(...preset.skyNebulaLift)).toBeLessThanOrEqual(0.04);
       fogColors.add(preset.fogColorHex);
@@ -299,6 +302,12 @@ describe('3D VFX Rig, Ramp Shadow, Cosmic Vista & Checkpoint Micro-Polish', () =
     expect(ring).toBeTruthy();
     expect(moon).toBeTruthy();
     expect(meteor).toBeTruthy();
+    // Extended cosmic sightline: vista celestials sit well past 180m tracks while skybox stays inside showcase maxZ=320
+    expect(planet.position.z).toBeGreaterThanOrEqual(190);
+    expect(moon.position.z).toBeGreaterThanOrEqual(190);
+    const skyRadius = env.skyboxMesh.getBoundingInfo().boundingBox.extendSize.x;
+    expect(skyRadius).toBeGreaterThanOrEqual(260);
+    expect(skyRadius).toBeLessThanOrEqual(300);
 
     // Level atmosphere progression updates sky yaw and fog cleanly
     env.applyLevelAtmosphere('orbit-01');
@@ -412,5 +421,122 @@ describe('3D VFX Rig, Ramp Shadow, Cosmic Vista & Checkpoint Micro-Polish', () =
       m.dispose(false, true);
     }
     expect(holoMesh.isDisposed()).toBe(true);
+  });
+
+  it('freezes static entity world matrices and disables bounding sync while keeping animated decorations and coins unfrozen', () => {
+    const initialMeshCount = scene.meshes.length;
+    const makeMockAsset = (assetId: (typeof CORE_ASSET_IDS)[keyof typeof CORE_ASSET_IDS], tag: string): InstantiatedAsset => {
+      const root = new TransformNode(`${tag}_root`, scene);
+      const glbNode = new TransformNode(`${tag}_glb`, scene);
+      glbNode.parent = root;
+      const mesh = CreateBox(`${tag}_mesh`, { size: 2 }, scene);
+      mesh.parent = glbNode;
+      mesh.position.set(0, 1, 0);
+      mesh.checkCollisions = true;
+      mesh.isPickable = true;
+      return {
+        assetId,
+        root,
+        meshes: [mesh],
+        ownedMaterials: [],
+        dispose: () => {
+          mesh.dispose(false, false);
+          glbNode.dispose(false, false);
+          root.dispose(false, false);
+        },
+      };
+    };
+
+    const sharedMaterials = createLevelSharedMaterials(scene);
+    const createdAssets: InstantiatedAsset[] = [];
+    const mockLibrary = {
+      instantiate: vi.fn((assetId, prefix) => {
+        const asset = makeMockAsset(assetId, prefix);
+        createdAssets.push(asset);
+        return asset;
+      }),
+    } as unknown as CoreAssetLibrary;
+
+    const ctx: BabylonEntityContext = {
+      scene,
+      havokPlugin: {} as BabylonEntityContext['havokPlugin'],
+      assets: mockLibrary,
+      materials: sharedMaterials,
+    };
+
+    // 1. Direct helper test: computes final world matrix & bounding info before freezing
+    const manualAnchor = new TransformNode('manual_static_anchor', scene);
+    manualAnchor.position.set(12, 3, 45);
+    const manualMesh = CreateBox('manual_static_mesh', { size: 2 }, scene);
+    manualMesh.parent = manualAnchor;
+    manualMesh.position.set(0, 1, 0);
+    freezeStaticEntityNodes([manualAnchor], [manualMesh]);
+
+    expect(manualAnchor.isWorldMatrixFrozen).toBe(true);
+    expect(manualMesh.isWorldMatrixFrozen).toBe(true);
+    expect(manualMesh.doNotSyncBoundingInfo).toBe(true);
+    expect(manualMesh.checkCollisions).toBe(false);
+    expect(manualMesh.isPickable).toBe(false);
+    const worldCenter = manualMesh.getBoundingInfo().boundingBox.centerWorld;
+    expect(worldCenter.x).toBeCloseTo(12, 4);
+    expect(worldCenter.y).toBeCloseTo(4, 4);
+    expect(worldCenter.z).toBeCloseTo(45, 4);
+    manualMesh.dispose(false, false);
+    manualAnchor.dispose(false, false);
+
+    // 2. Static star-arch decoration MUST be frozen; floating island & coin MUST stay unfrozen
+    const archHandle = createDecorationEntity(
+      {
+        id: 'arch-static',
+        assetId: CORE_ASSET_IDS.decorStarArch,
+        position: [0, 0, 24],
+        scale: 1.2,
+      },
+      ctx,
+    );
+    const archMesh = archHandle.meshes[0]!;
+    expect(archMesh.isWorldMatrixFrozen).toBe(true);
+    expect(archMesh.doNotSyncBoundingInfo).toBe(true);
+    expect(archMesh.checkCollisions).toBe(false);
+    expect(archHandle.update).toBeUndefined();
+
+    const islandHandle = createDecorationEntity(
+      {
+        id: 'island-floating',
+        assetId: CORE_ASSET_IDS.decorFloatingIsland,
+        position: [12, 2, 40],
+        scale: 1.1,
+      },
+      ctx,
+    );
+    const islandMesh = islandHandle.meshes[0]!;
+    expect(islandMesh.isWorldMatrixFrozen).toBe(false);
+    expect(islandMesh.doNotSyncBoundingInfo).toBe(false);
+    expect(islandMesh.checkCollisions).toBe(false);
+    expect(islandHandle.update).toBeDefined();
+    const islandInitialY = islandMesh.getAbsolutePosition().y;
+    islandHandle.update?.(1.5, false);
+    islandMesh.computeWorldMatrix(true);
+    expect(islandMesh.getAbsolutePosition().y).not.toBeCloseTo(islandInitialY, 3);
+
+    const coinHandle = createCoinEntity(
+      { id: 'c-dyn', position: [0, 0.75, 10], radius: 0.45, value: 100 },
+      ctx,
+    );
+    const coinMesh = coinHandle.meshes[0]!;
+    expect(coinMesh.isWorldMatrixFrozen).toBe(false);
+    expect(coinMesh.doNotSyncBoundingInfo).toBe(false);
+
+    // 3. Disposing frozen & unfrozen handles leaves exact initial mesh count (zero leak)
+    archHandle.dispose();
+    islandHandle.dispose();
+    coinHandle.dispose();
+    for (const m of sharedMaterials.all) {
+      m.dispose(false, true);
+    }
+    expect(archMesh.isDisposed()).toBe(true);
+    expect(islandMesh.isDisposed()).toBe(true);
+    expect(coinMesh.isDisposed()).toBe(true);
+    expect(scene.meshes.length).toBe(initialMeshCount);
   });
 });

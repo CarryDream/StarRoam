@@ -22,6 +22,7 @@ import {
   CAMERA_DEFAULTS,
   CORE_ASSET_IDS,
   DEFAULT_BALL_SKIN_ID,
+  DEFAULT_CAMERA_FOLLOW_CONFIG,
   DEFAULT_PLAYER_PHYSICS_CONFIG,
   QUALITY_PROFILES,
   resolveBallSkinPreset,
@@ -71,6 +72,50 @@ const DEFAULT_FALL_Y = DEFAULT_PLAYER_PHYSICS_CONFIG.fallY;
 const GROUND_RAY_MARGIN = 0.12;
 const GROUND_NORMAL_MIN_Y = 0.55;
 const SOLID_SPHERE_INERTIA_FACTOR = 0.4;
+
+/** 远景视距裁剪面（确保 200m+ 长赛道、深空星门与宏大宇宙天体群全程清晰无裁剪） */
+export const CAMERA_FAR_CLIP = 750;
+export const CAMERA_SPEED_MAX_FOV_BOOST_RAD = (7.5 * Math.PI) / 180;
+export const CAMERA_SPEED_MAX_PULLBACK_M = 0.9;
+export const CAMERA_SPEED_MAX_LOOKAHEAD_LIFT_M = 0.22;
+export const CAMERA_SPEED_MAX_LOOKAHEAD_LEAD_M = 1.15;
+
+export interface DynamicSightlineState {
+  readonly fovRadians: number;
+  readonly pullbackZ: number;
+  readonly targetLiftY: number;
+  readonly targetLeadZ: number;
+}
+
+/**
+ * 速度响应型沉浸远视距镜头参数：
+ * - 正常模式下随水平速度顺滑展开视野 FOV、轻幅后拉镜头并微抬前瞻视线，增强高速星际巡航沉浸感
+ * - 减动效模式（reducedMotion）严格锁定静态基准 FOV 且归零所有动态拉远/抬头偏移
+ */
+export function computeDynamicSightlineState(
+  horizontalSpeed: number,
+  reducedMotion: boolean,
+): DynamicSightlineState {
+  if (reducedMotion || !Number.isFinite(horizontalSpeed) || horizontalSpeed <= 0) {
+    return {
+      fovRadians: CAMERA_DEFAULTS.fovRadians,
+      pullbackZ: 0,
+      targetLiftY: 0,
+      targetLeadZ: 0,
+    };
+  }
+  const linearRatio = Math.max(
+    0,
+    Math.min(1, horizontalSpeed / DEFAULT_PLAYER_PHYSICS_CONFIG.maxGroundSpeed),
+  );
+  const easedRatio = linearRatio * linearRatio * (3 - 2 * linearRatio);
+  return {
+    fovRadians: CAMERA_DEFAULTS.fovRadians + easedRatio * CAMERA_SPEED_MAX_FOV_BOOST_RAD,
+    pullbackZ: easedRatio * CAMERA_SPEED_MAX_PULLBACK_M,
+    targetLiftY: easedRatio * CAMERA_SPEED_MAX_LOOKAHEAD_LIFT_M,
+    targetLeadZ: easedRatio * CAMERA_SPEED_MAX_LOOKAHEAD_LEAD_M,
+  };
+}
 
 const GROUND_SAMPLE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
   [0, 0],
@@ -125,6 +170,10 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private ballSkinId: string = DEFAULT_BALL_SKIN_ID;
   private ballSquashAmount = 0;
   private currentCameraFov = CAMERA_DEFAULTS.fovRadians;
+  private smoothedCameraPullbackZ = 0;
+  private smoothedCameraTargetLiftY = 0;
+  private smoothedCameraTargetLeadZ = 0;
+  private hasBaseCameraPose = false;
   private goalWarpState: {
     active: boolean;
     elapsedSec: number;
@@ -150,6 +199,9 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private readonly velocityScratch = new Vector3();
   private readonly impulseScratch = new Vector3();
   private readonly angularImpulseScratch = new Vector3();
+  private readonly baseCameraPos = new Vector3();
+  private readonly baseCameraTarget = new Vector3();
+  private readonly cameraTargetScratch = new Vector3();
 
   private activeRenderCallback: (() => void) | null = null;
   private disposed = false;
@@ -196,8 +248,11 @@ export class BabylonWorldAdapter implements WorldAdapter {
       const scene = new Scene(engine);
       this.scene = scene;
       scene.clearColor = Color4.FromHexString(`${ART_PALETTE.background}FF`);
-      // 禁用 Scene.render() 自动步进物理，由 GameClock 唯一固定 60Hz 步进
+      // 禁用 Scene.render() 自动步进物理（由 GameClock 唯一固定 60Hz 步进），并关闭未使用的逐帧指针拾取与内置旧碰撞系统
       scene.physicsEnabled = false;
+      scene.skipPointerMovePicking = true;
+      scene.constantlyUpdateMeshUnderPointer = false;
+      scene.collisionsEnabled = false;
 
       const havokPlugin = new HavokPlugin(false, havokInstance);
       if (!havokPlugin.isSupported()) {
@@ -284,6 +339,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.lastEntityElapsedSec = 0;
     this.vistaElapsedSec = 0;
     this.goalWarpState = null;
+    this.resetDynamicSightlineState();
 
     this.environment?.applyLevelAtmosphere(level.id);
     this.environment?.update(0, this.reducedMotion);
@@ -468,11 +524,19 @@ export class BabylonWorldAdapter implements WorldAdapter {
     if (!this.camera || this.disposed) {
       return;
     }
-    const speedRatio = Math.max(0, Math.min(1, horizontalSpeed / DEFAULT_PLAYER_PHYSICS_CONFIG.maxGroundSpeed));
-    const maxFovBoost = this.reducedMotion ? 0 : (5 * Math.PI) / 180;
-    const targetFov = CAMERA_DEFAULTS.fovRadians + speedRatio * maxFovBoost;
-    this.currentCameraFov += (targetFov - this.currentCameraFov) * 0.12;
+    if (this.reducedMotion) {
+      this.resetDynamicSightlineState();
+      this.applyCameraPoseWithSightline();
+      return;
+    }
+    const target = computeDynamicSightlineState(horizontalSpeed, false);
+    const blend = 0.12;
+    this.currentCameraFov += (target.fovRadians - this.currentCameraFov) * blend;
+    this.smoothedCameraPullbackZ += (target.pullbackZ - this.smoothedCameraPullbackZ) * blend;
+    this.smoothedCameraTargetLiftY += (target.targetLiftY - this.smoothedCameraTargetLiftY) * blend;
+    this.smoothedCameraTargetLeadZ += (target.targetLeadZ - this.smoothedCameraTargetLeadZ) * blend;
     this.camera.fov = this.currentCameraFov;
+    this.applyCameraPoseWithSightline();
   }
 
   public triggerComboVisual(count: number, _multiplier: number): void {
@@ -535,6 +599,10 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
   public setReducedMotion(reduced: boolean): void {
     this.reducedMotion = reduced;
+    if (reduced) {
+      this.resetDynamicSightlineState();
+      this.applyCameraPoseWithSightline();
+    }
     this.applyQualityAndMotionSettings();
   }
 
@@ -583,6 +651,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.lastEntityElapsedSec = 0;
     this.vistaElapsedSec = 0;
     this.goalWarpState = null;
+    this.resetDynamicSightlineState();
     this.restoreBallVisualAttachment();
     this.effectsRig?.clearLevelEffects();
     this.teleportBall(this.currentSpawn);
@@ -611,6 +680,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     body.setPrestepType(PhysicsPrestepType.DISABLED);
 
     this.ballSquashAmount = 0;
+    this.resetDynamicSightlineState();
     if (this.ballSquashNode && !this.ballSquashNode.isDisposed()) {
       this.ballSquashNode.position.set(position[0], position[1], position[2]);
       this.ballSquashNode.rotationQuaternion = null;
@@ -834,8 +904,10 @@ export class BabylonWorldAdapter implements WorldAdapter {
     if (!this.camera || this.disposed) {
       return;
     }
-    this.camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
-    this.camera.setTarget(new Vector3(pose.target[0], pose.target[1], pose.target[2]));
+    this.baseCameraPos.set(pose.position[0], pose.position[1], pose.position[2]);
+    this.baseCameraTarget.set(pose.target[0], pose.target[1], pose.target[2]);
+    this.hasBaseCameraPose = true;
+    this.applyCameraPoseWithSightline();
   }
 
   public dispose(): void {
@@ -885,16 +957,54 @@ export class BabylonWorldAdapter implements WorldAdapter {
       'sr-follow-camera',
       new Vector3(
         DEFAULT_SPAWN[0],
-        DEFAULT_SPAWN[1] + CAMERA_DEFAULTS.height,
-        DEFAULT_SPAWN[2] - CAMERA_DEFAULTS.distance,
+        DEFAULT_SPAWN[1] + DEFAULT_CAMERA_FOLLOW_CONFIG.height,
+        DEFAULT_SPAWN[2] - DEFAULT_CAMERA_FOLLOW_CONFIG.distance,
       ),
       scene,
     );
     camera.fov = CAMERA_DEFAULTS.fovRadians;
     camera.minZ = 0.2;
-    camera.maxZ = 320;
-    camera.setTarget(new Vector3(DEFAULT_SPAWN[0], DEFAULT_SPAWN[1], DEFAULT_SPAWN[2]));
+    camera.maxZ = CAMERA_FAR_CLIP;
+    camera.setTarget(
+      new Vector3(
+        DEFAULT_SPAWN[0],
+        DEFAULT_SPAWN[1] + DEFAULT_CAMERA_FOLLOW_CONFIG.targetHeightOffset,
+        DEFAULT_SPAWN[2],
+      ),
+    );
     this.camera = camera;
+  }
+
+  private resetDynamicSightlineState(): void {
+    this.currentCameraFov = CAMERA_DEFAULTS.fovRadians;
+    this.smoothedCameraPullbackZ = 0;
+    this.smoothedCameraTargetLiftY = 0;
+    this.smoothedCameraTargetLeadZ = 0;
+    if (this.camera && !this.disposed) {
+      this.camera.fov = CAMERA_DEFAULTS.fovRadians;
+    }
+  }
+
+  private applyCameraPoseWithSightline(): void {
+    if (!this.camera || this.disposed || !this.hasBaseCameraPose) {
+      return;
+    }
+    const baseForwardDist = this.baseCameraTarget.z - this.baseCameraPos.z;
+    const unobstructed = baseForwardDist >= DEFAULT_CAMERA_FOLLOW_CONFIG.distance * 0.9;
+    const pullbackZ = unobstructed ? this.smoothedCameraPullbackZ : 0;
+    const pullbackLiftY = unobstructed ? pullbackZ * 0.16 : 0;
+
+    this.camera.position.set(
+      this.baseCameraPos.x,
+      this.baseCameraPos.y + pullbackLiftY,
+      this.baseCameraPos.z - pullbackZ,
+    );
+    this.cameraTargetScratch.set(
+      this.baseCameraTarget.x,
+      this.baseCameraTarget.y + this.smoothedCameraTargetLiftY,
+      this.baseCameraTarget.z + this.smoothedCameraTargetLeadZ,
+    );
+    this.camera.setTarget(this.cameraTargetScratch);
   }
 
   private buildPlayerBall(scene: Scene, spawn: Vec3): void {
@@ -1189,6 +1299,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.goalWarpState = null;
     this.goalPortalHandle = null;
     this.ballSquashAmount = 0;
+    this.hasBaseCameraPose = false;
     this.effectsRig?.clearLevelEffects();
 
     if (this.ballAggregate) {

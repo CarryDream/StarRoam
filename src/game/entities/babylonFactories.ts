@@ -109,6 +109,55 @@ export function createLevelSharedMaterials(scene: Scene): LevelSharedMaterials {
   };
 }
 
+/**
+ * 冻结纯静态实体层级（静态平台、斜坡与非动画装饰）的世界矩阵与包围盒同步，
+ * 消除每帧数百个静止子网格的冗余矩阵求值与内置碰撞检查开销。
+ * 严禁用于移动平台、旋转障碍、激光门、金币、检查点、传送门、浮动岛屿或主角球。
+ */
+export function freezeStaticEntityNodes(
+  roots: readonly TransformNode[],
+  meshes: readonly AbstractMesh[],
+): void {
+  const meshSet = new Set<TransformNode>(meshes);
+
+  for (const root of roots) {
+    if (root.isDisposed()) {
+      continue;
+    }
+    root.computeWorldMatrix(true);
+    for (const childNode of root.getChildTransformNodes(false)) {
+      if (!childNode.isDisposed() && !meshSet.has(childNode)) {
+        childNode.computeWorldMatrix(true);
+      }
+    }
+  }
+
+  for (const mesh of meshes) {
+    if (mesh.isDisposed()) {
+      continue;
+    }
+    mesh.freezeWorldMatrix();
+    mesh.getBoundingInfo();
+    mesh.doNotSyncBoundingInfo = true;
+    mesh.checkCollisions = false;
+    mesh.isPickable = false;
+  }
+
+  for (const root of roots) {
+    if (root.isDisposed()) {
+      continue;
+    }
+    if (!meshSet.has(root)) {
+      root.freezeWorldMatrix();
+    }
+    for (const childNode of root.getChildTransformNodes(false)) {
+      if (!childNode.isDisposed() && !meshSet.has(childNode)) {
+        childNode.freezeWorldMatrix();
+      }
+    }
+  }
+}
+
 function disposeEntityBundle(
   colliders: Mesh[],
   aggregates: PhysicsAggregate[],
@@ -186,6 +235,8 @@ export function createBoxPlatformEntity(
     meshes.push(...inst.meshes);
   }
 
+  freezeStaticEntityNodes([collider], [collider, ...meshes]);
+
   return {
     id: config.id,
     meshes,
@@ -252,6 +303,8 @@ export function createRampPlatformEntity(
   inst.root.scaling.set(scaleX, scaleY, scaleZ);
   instances.push(inst);
   meshes.push(...inst.meshes);
+
+  freezeStaticEntityNodes([collider, visualAnchor], [collider, ...meshes]);
 
   return {
     id: config.id,
@@ -1005,12 +1058,17 @@ export function createDecorationEntity(
   if (config.assetId === CORE_ASSET_IDS.decorFloatingIsland) {
     const baseY = config.position[1];
     const phase = config.position[2] * 0.13 + config.position[0] * 0.07;
+    for (const mesh of inst.meshes) {
+      mesh.checkCollisions = false;
+    }
     update = (elapsedSec: number, reducedMotion = false) => {
       if (reducedMotion || inst.root.isDisposed()) {
         return;
       }
       inst.root.position.y = baseY + Math.sin(elapsedSec * 0.75 + phase) * 0.32;
     };
+  } else {
+    freezeStaticEntityNodes([inst.root], inst.meshes);
   }
 
   return {

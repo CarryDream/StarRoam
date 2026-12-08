@@ -94,7 +94,7 @@ const DEFAULT_LEVEL_ATMOSPHERE: LevelAtmospherePreset = {
   levelId: 'orbit-01',
   skyClearHex: '#080D20',
   fogColorHex: '#080D20',
-  fogDensity: 0.0042,
+  fogDensity: 0.0024,
   skyNebulaLift: [0, 0, 0],
   skyYawOffset: 0,
   hemiDiffuseHex: '#D4EAFF',
@@ -110,10 +110,11 @@ const DEFAULT_LEVEL_ATMOSPHERE: LevelAtmospherePreset = {
 
 /**
  * 5 关渐进宇宙氛围预设（严格限定在审定蓝-紫-青霓虹科幻色谱内，绝不破坏赛道可读性或三大锁定语义色）：
+ * - 雾浓度统一收轻至 0.0020–0.0027 远视距区间，确保 150m–220m 外的星门、浮岛、拱门与远端轨道清晰可辨并保有纵深层次
  * - orbit-01 星际起点：基准深空蓝宝石
  * - orbit-02 悬空之路：高空电青地平线，拉清晰度凸显斜坡与双分支
  * - orbit-03 旋转危机：深靛星云紫张力，凸显猩红激光与旋转扫杆
- * - orbit-04 极限跳跃：高空钴蓝星域，略降雾度保障远距移动台落点可读
+ * - orbit-04 极限跳跃：高空钴蓝星域，最轻雾度保障远距移动台落点可读
  * - orbit-05 星际穿越：星穹紫青虫洞共鸣，强化终章星门跃迁史诗感
  */
 export const LEVEL_ATMOSPHERE_PRESETS: Readonly<Record<string, LevelAtmospherePreset>> = {
@@ -122,7 +123,7 @@ export const LEVEL_ATMOSPHERE_PRESETS: Readonly<Record<string, LevelAtmospherePr
     levelId: 'orbit-02',
     skyClearHex: '#071026',
     fogColorHex: '#0A1630',
-    fogDensity: 0.0038,
+    fogDensity: 0.0022,
     skyNebulaLift: [0, 0.012, 0.024],
     skyYawOffset: 0.38,
     hemiDiffuseHex: '#D6F3FF',
@@ -139,7 +140,7 @@ export const LEVEL_ATMOSPHERE_PRESETS: Readonly<Record<string, LevelAtmospherePr
     levelId: 'orbit-03',
     skyClearHex: '#0B0A24',
     fogColorHex: '#110E2E',
-    fogDensity: 0.0045,
+    fogDensity: 0.0027,
     skyNebulaLift: [0.018, 0.004, 0.032],
     skyYawOffset: 0.95,
     hemiDiffuseHex: '#D2E4FF',
@@ -156,7 +157,7 @@ export const LEVEL_ATMOSPHERE_PRESETS: Readonly<Record<string, LevelAtmospherePr
     levelId: 'orbit-04',
     skyClearHex: '#060E24',
     fogColorHex: '#08142C',
-    fogDensity: 0.0036,
+    fogDensity: 0.002,
     skyNebulaLift: [0.004, 0.016, 0.028],
     skyYawOffset: 1.62,
     hemiDiffuseHex: '#CEF0FF',
@@ -173,7 +174,7 @@ export const LEVEL_ATMOSPHERE_PRESETS: Readonly<Record<string, LevelAtmospherePr
     levelId: 'orbit-05',
     skyClearHex: '#0D0A28',
     fogColorHex: '#131034',
-    fogDensity: 0.0044,
+    fogDensity: 0.0026,
     skyNebulaLift: [0.022, 0.008, 0.038],
     skyYawOffset: 2.28,
     hemiDiffuseHex: '#DCE8FF',
@@ -462,12 +463,13 @@ function createUnifiedSpaceSkybox(
 
   const skySphere = CreateSphere(
     'sr-space-skybox',
-    { diameter: 440, segments: 24, sideOrientation: Mesh.BACKSIDE },
+    { diameter: 560, segments: 24, sideOrientation: Mesh.BACKSIDE },
     scene,
   );
   skySphere.material = skyMat;
   skySphere.infiniteDistance = true;
   skySphere.isPickable = false;
+  skySphere.checkCollisions = false;
   skySphere.applyFog = false;
   skySphere.rotation.y = Math.PI * 0.55;
 
@@ -508,16 +510,16 @@ interface CosmicVistaBundle {
 const PLANET_BASE_ROT: readonly [number, number, number] = [0.22, 0.48, -0.28];
 const RING_BASE_ROT: readonly [number, number, number] = [Math.PI * 0.375, 0.14, -0.28];
 const RING_BASE_ALPHA = 0.9;
-const MOON_BASE_POS: readonly [number, number, number] = [66, -10, 144];
+const MOON_BASE_POS: readonly [number, number, number] = [92, -13, 202];
 const SKY_BASE_YAW = Math.PI * 0.55;
 
 const METEOR_TRACKS: ReadonlyArray<{
   start: readonly [number, number, number];
   end: readonly [number, number, number];
 }> = [
-  { start: [-52, 54, 152], end: [28, 26, 152] },
-  { start: [62, 58, 154], end: [-16, 30, 154] },
-  { start: [-18, 64, 156], end: [68, 36, 156] },
+  { start: [-73, 75, 212], end: [39, 36, 212] },
+  { start: [86, 81, 215], end: [-22, 42, 215] },
+  { start: [-25, 88, 218], end: [95, 50, 218] },
 ];
 
 function createCosmicVistaPlanets(scene: Scene): CosmicVistaBundle {
@@ -599,13 +601,14 @@ function createCosmicVistaPlanets(scene: Scene): CosmicVistaBundle {
   planetMat.fogEnabled = false;
   planetMat.disableDepthWrite = false;
 
-  const planetPos = new Vector3(-66, -7, 144);
-  const planet = CreateSphere('sr-vista-ringed-planet', { diameter: 25.5, segments: 36 }, scene);
+  const planetPos = new Vector3(-92, -9, 202);
+  const planet = CreateSphere('sr-vista-ringed-planet', { diameter: 37.5, segments: 36 }, scene);
   planet.position.copyFrom(planetPos);
   planet.rotation.set(0.22, 0.48, -0.28);
   planet.material = planetMat;
   planet.infiniteDistance = true;
   planet.isPickable = false;
+  planet.checkCollisions = false;
   planet.applyFog = false;
 
   // 2. 无硬边高斯径向大气外辉光盘（严格位于行星背面球壳之后，仅在外缘向外散射柔和蓝紫星辉）
@@ -648,13 +651,14 @@ function createCosmicVistaPlanets(scene: Scene): CosmicVistaBundle {
   coronaMat.disableDepthWrite = true;
   coronaMat.fogEnabled = false;
 
-  const corona = CreateDisc('sr-vista-planet-corona', { radius: 22.8, tessellation: 36 }, scene);
-  // 严格置于行星背面球壳之后（1.12 倍视距，退后 >17m > 12.75m 半径），绝不切入行星正面
-  corona.position.set(planetPos.x * 1.12, planetPos.y * 1.12, planetPos.z * 1.12);
+  const corona = CreateDisc('sr-vista-planet-corona', { radius: 33.5, tessellation: 36 }, scene);
+  // 严格置于行星背面球壳之后（1.10 倍视距，退后 >22m > 18.75m 半径），绝不切入行星正面
+  corona.position.set(planetPos.x * 1.1, planetPos.y * 1.1, planetPos.z * 1.1);
   corona.billboardMode = Mesh.BILLBOARDMODE_ALL;
   corona.material = coronaMat;
   corona.infiniteDistance = true;
   corona.isPickable = false;
+  corona.checkCollisions = false;
   corona.applyFog = false;
 
   // 3. 高精度 1024x1024 多带行星冰尘星环（C/B/卡西尼暗缝/A/恩克缝/F环 + 行星本影遮蔽 + 冰晶微闪）
@@ -737,12 +741,13 @@ function createCosmicVistaPlanets(scene: Scene): CosmicVistaBundle {
   ringMat.fogEnabled = false;
   ringMat.disableDepthWrite = true;
 
-  const ring = CreateDisc('sr-vista-planet-ring', { radius: 29.5, tessellation: 60 }, scene);
+  const ring = CreateDisc('sr-vista-planet-ring', { radius: 43.5, tessellation: 60 }, scene);
   ring.position.copyFrom(planetPos);
   ring.rotation.set(Math.PI * 0.375, 0.14, -0.28);
   ring.material = ringMat;
   ring.infiniteDistance = true;
   ring.isPickable = false;
+  ring.checkCollisions = false;
   ring.applyFog = false;
 
   // 4. 右上远景真实 3D 受光冰蓝伴星（柔和月海与环形山肌理 + 弯月阴影 + 冷青大气微晕）
@@ -802,20 +807,26 @@ function createCosmicVistaPlanets(scene: Scene): CosmicVistaBundle {
   moonMat.fogEnabled = false;
   moonMat.disableDepthWrite = false;
 
-  const moon = CreateSphere('sr-vista-cyan-moon', { diameter: 11.2, segments: 28 }, scene);
-  moon.position.set(66, -10, 144);
+  const moon = CreateSphere('sr-vista-cyan-moon', { diameter: 16.2, segments: 28 }, scene);
+  moon.position.set(MOON_BASE_POS[0], MOON_BASE_POS[1], MOON_BASE_POS[2]);
   moon.material = moonMat;
   moon.infiniteDistance = true;
   moon.isPickable = false;
+  moon.checkCollisions = false;
   moon.applyFog = false;
 
   // 伴星柔和青蓝外辉光（严格置于伴星背面球壳之后）
-  const moonCorona = CreateDisc('sr-vista-moon-corona', { radius: 10.2, tessellation: 28 }, scene);
-  moonCorona.position.set(66 * 1.09, -10 * 1.09, 144 * 1.09);
+  const moonCorona = CreateDisc('sr-vista-moon-corona', { radius: 14.8, tessellation: 28 }, scene);
+  moonCorona.position.set(
+    MOON_BASE_POS[0] * 1.09,
+    MOON_BASE_POS[1] * 1.09,
+    MOON_BASE_POS[2] * 1.09,
+  );
   moonCorona.billboardMode = Mesh.BILLBOARDMODE_ALL;
   moonCorona.material = coronaMat;
   moonCorona.infiniteDistance = true;
   moonCorona.isPickable = false;
+  moonCorona.checkCollisions = false;
   moonCorona.applyFog = false;
 
   // 5. 5 颗远景深空陨石带逆光剪影（点缀行星天际线，营造深邃宇宙尺度）
@@ -832,11 +843,11 @@ function createCosmicVistaPlanets(scene: Scene): CosmicVistaBundle {
   asteroidMat.disableDepthWrite = false;
 
   const asteroidSpecs: Array<[string, [number, number, number], [number, number, number], [number, number, number]]> = [
-    ['sr-vista-ast-1', [-84, -22, 130], [2.4, 1.7, 2.0], [0.4, 0.8, 0.2]],
-    ['sr-vista-ast-2', [-44, -26, 132], [1.6, 1.2, 1.4], [1.1, 0.3, 0.7]],
-    ['sr-vista-ast-3', [-76, 14, 134], [1.5, 1.1, 1.3], [0.2, 1.5, 0.9]],
-    ['sr-vista-ast-4', [52, -24, 132], [1.8, 1.3, 1.5], [0.6, 0.5, 1.2]],
-    ['sr-vista-ast-5', [80, 6, 134], [1.4, 1.0, 1.2], [1.4, 0.9, 0.3]],
+    ['sr-vista-ast-1', [-118, -30, 182], [3.4, 2.4, 2.8], [0.4, 0.8, 0.2]],
+    ['sr-vista-ast-2', [-62, -36, 185], [2.3, 1.7, 2.0], [1.1, 0.3, 0.7]],
+    ['sr-vista-ast-3', [-106, 20, 188], [2.1, 1.55, 1.85], [0.2, 1.5, 0.9]],
+    ['sr-vista-ast-4', [73, -33, 185], [2.55, 1.85, 2.15], [0.6, 0.5, 1.2]],
+    ['sr-vista-ast-5', [112, 9, 188], [2.0, 1.45, 1.7], [1.4, 0.9, 0.3]],
   ];
 
   const asteroidMeshes: Mesh[] = [];
@@ -853,6 +864,7 @@ function createCosmicVistaPlanets(scene: Scene): CosmicVistaBundle {
     ast.material = asteroidMat;
     ast.infiniteDistance = true;
     ast.isPickable = false;
+    ast.checkCollisions = false;
     ast.applyFog = false;
     asteroidMeshes.push(ast);
     asteroidRefs.push({
@@ -898,10 +910,11 @@ function createCosmicVistaPlanets(scene: Scene): CosmicVistaBundle {
   meteorMat.disableDepthWrite = true;
   meteorMat.fogEnabled = false;
 
-  const meteor = CreatePlane('sr-vista-meteor-streak', { width: 12.5, height: 0.34 }, scene);
+  const meteor = CreatePlane('sr-vista-meteor-streak', { width: 17.5, height: 0.48 }, scene);
   meteor.material = meteorMat;
   meteor.infiniteDistance = true;
   meteor.isPickable = false;
+  meteor.checkCollisions = false;
   meteor.applyFog = false;
   meteor.setEnabled(false);
 
@@ -937,7 +950,7 @@ export function applyUnifiedSceneEnvironment(
 
   scene.fogMode = Scene.FOGMODE_EXP2;
   scene.fogColor = Color3.FromHexString(theme.whitelistOverrides.fogColor);
-  scene.fogDensity = theme.whitelistOverrides.fogDensity;
+  scene.fogDensity = DEFAULT_LEVEL_ATMOSPHERE.fogDensity;
 
   const environmentTexture = createSpaceReflectionCubemap(scene, theme);
   scene.environmentTexture = environmentTexture;
@@ -1100,8 +1113,8 @@ export function applyUnifiedSceneEnvironment(
     vista.coronaMat.alpha = baseCoronaAlpha + Math.sin(t * 0.55) * 0.04;
 
     // 3. 伴星缓慢公转漂移 + 缓转，背面大气光晕同步跟随
-    const moonDriftX = Math.sin(t * 0.09) * 1.6;
-    const moonDriftY = Math.cos(t * 0.075) * 1.1;
+    const moonDriftX = Math.sin(t * 0.09) * 2.2;
+    const moonDriftY = Math.cos(t * 0.075) * 1.5;
     const mx = MOON_BASE_POS[0] + moonDriftX;
     const my = MOON_BASE_POS[1] + moonDriftY;
     const mz = MOON_BASE_POS[2];
@@ -1126,7 +1139,7 @@ export function applyUnifiedSceneEnvironment(
       );
       ast.mesh.position.set(
         ast.basePos[0],
-        ast.basePos[1] + Math.sin(t * 0.22 + i * 1.3) * 0.45,
+        ast.basePos[1] + Math.sin(t * 0.22 + i * 1.3) * 0.62,
         ast.basePos[2],
       );
     }

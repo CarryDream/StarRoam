@@ -63,10 +63,10 @@ export interface CameraFollowConfig {
 }
 
 export const DEFAULT_CAMERA_FOLLOW_CONFIG: Readonly<CameraFollowConfig> = {
-  distance: CAMERA_DEFAULTS.distance,
-  height: CAMERA_DEFAULTS.height,
-  lookAheadDistance: 1.6,
-  targetHeightOffset: 0.55,
+  distance: CAMERA_DEFAULTS.distance + 1.2,
+  height: CAMERA_DEFAULTS.height + 0.35,
+  lookAheadDistance: 2.35,
+  targetHeightOffset: 0.78,
   positionStiffness: 9,
   targetStiffness: 12,
   minHeightAboveTarget: 1.0,
