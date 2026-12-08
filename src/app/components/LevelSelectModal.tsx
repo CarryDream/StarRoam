@@ -39,6 +39,23 @@ export function LevelSelectModal({
   const totalStars = getTotalEarnedStars(records, catalog);
   const maxStars = catalog.length * 3;
 
+  const chapters = [
+    {
+      id: 1,
+      accent: 'cyan' as const,
+      title: t.levelSelect.chapter1Title,
+      subtitle: t.levelSelect.chapter1Subtitle,
+      items: catalog.filter((item) => item.order <= 5),
+    },
+    {
+      id: 2,
+      accent: 'violet' as const,
+      title: t.levelSelect.chapter2Title,
+      subtitle: t.levelSelect.chapter2Subtitle,
+      items: catalog.filter((item) => item.order >= 6),
+    },
+  ].filter((chapter) => chapter.items.length > 0);
+
   return (
     <div
       className="sr-modal-backdrop"
@@ -63,7 +80,7 @@ export function LevelSelectModal({
           <div>
             <div className="sr-card-eyebrow sr-eyebrow-cyan">
               <span className="sr-status-dot sr-status-dot-safe" aria-hidden="true" />
-              <span>{t.levelSelect.eyebrow}</span>
+              <span data-testid="level-select-eyebrow">{t.levelSelect.eyebrow(catalog.length)}</span>
             </div>
             <h1 className="sr-card-title sr-level-modal-title">{t.levelSelect.title}</h1>
           </div>
@@ -85,114 +102,155 @@ export function LevelSelectModal({
           </div>
         </header>
 
-        <div className="sr-level-grid" role="list">
-          {catalog.map((item) => {
-            const record = records[item.id] ?? {
-              unlocked: item.order === 1,
-              completed: false,
-              bestStars: 0,
-              bestScore: 0,
-              bestTimeMs: null,
-            };
-            const isCurrent = item.id === currentLevelId;
-            const isLocked = !record.unlocked;
-            const localizedName = getLocalizedLevelName(item.id, item.name, locale);
-            const localizedSubtitle = getLocalizedLevelSubtitle(item.id, item.subtitle, locale);
-
+        <div className="sr-level-chapters-scroll" data-testid="level-chapters-scroll">
+          {chapters.map((chapter) => {
+            const chapterUnlocked = getUnlockedLevelCount(records, chapter.items);
+            const chapterStars = getTotalEarnedStars(records, chapter.items);
+            const chapterMaxStars = chapter.items.length * 3;
             return (
-              <article
-                key={item.id}
-                role="listitem"
-                data-testid={`level-card-${item.id}`}
-                data-unlocked={isLocked ? 'false' : 'true'}
-                data-completed={record.completed ? 'true' : 'false'}
-                className={`sr-level-card ${isCurrent ? 'sr-level-card-active' : ''} ${isLocked ? 'sr-level-card-locked' : ''}`}
+              <section
+                key={chapter.id}
+                className="sr-level-chapter"
+                data-testid={`level-chapter-${chapter.id}`}
+                aria-labelledby={`sr-chapter-heading-${chapter.id}`}
               >
-                <div className="sr-level-card-top">
-                  <span className="sr-level-index sr-tabular">
-                    {String(item.order).padStart(2, '0')}
-                  </span>
-                  <div className="sr-level-heading">
-                    <h2 className="sr-level-name">{localizedName}</h2>
-                    <p className="sr-level-subtitle">{localizedSubtitle}</p>
-                  </div>
-                  <div className="sr-level-stars" aria-label={t.levelSelect.starsAria(record.bestStars)}>
-                    {[1, 2, 3].map((starIdx) => (
+                <div className={`sr-level-chapter-header sr-level-chapter-header-${chapter.accent}`}>
+                  <div className="sr-level-chapter-copy">
+                    <h2
+                      id={`sr-chapter-heading-${chapter.id}`}
+                      className="sr-level-chapter-title"
+                      data-testid={`level-chapter-title-${chapter.id}`}
+                    >
                       <span
-                        key={starIdx}
-                        className={
-                          starIdx <= record.bestStars
-                            ? 'sr-level-star sr-level-star-earned'
-                            : 'sr-level-star'
-                        }
+                        className={`sr-level-chapter-dot sr-level-chapter-dot-${chapter.accent}`}
                         aria-hidden="true"
-                      >
-                        {starIdx <= record.bestStars ? '★' : '☆'}
-                      </span>
-                    ))}
+                      />
+                      <span>{chapter.title}</span>
+                    </h2>
+                    <p className="sr-level-chapter-subtitle">{chapter.subtitle}</p>
                   </div>
-                </div>
-
-                <div className="sr-level-meta-row">
-                  <span>{t.levelSelect.parTime(item.parSeconds)}</span>
-                  <span>{t.levelSelect.coinsCount(item.totalCoins)}</span>
-                  <span>
-                    {t.levelSelect.difficulty} {'●'.repeat(item.difficulty)}
-                    {'○'.repeat(Math.max(0, 5 - item.difficulty))}
-                  </span>
-                  {record.completed && record.bestTimeMs !== null && (
-                    <span className="sr-level-best sr-tabular">
-                      {t.levelSelect.bestRecord(record.bestScore, formatElapsedTime(record.bestTimeMs))}
+                  <div className="sr-level-chapter-stats">
+                    <span className="sr-chapter-chip sr-tabular">
+                      {t.levelSelect.chapterSummary(chapterUnlocked, chapter.items.length)}
                     </span>
-                  )}
-                </div>
-
-                <div className="sr-level-card-footer">
-                  <div className="sr-level-tags">
-                    {item.mechanics.map((tag) => (
-                      <span key={tag} className="sr-level-tag">
-                        {getLocalizedMechanicTag(tag, locale)}
-                      </span>
-                    ))}
+                    <span className="sr-chapter-chip sr-chapter-chip-stars sr-tabular">
+                      ★ {chapterStars}/{chapterMaxStars}
+                    </span>
                   </div>
-
-                  {isLocked ? (
-                    <button
-                      type="button"
-                      className="sr-btn sr-btn-secondary sr-btn-sm sr-level-lock-btn"
-                      data-testid={`select-level-${item.id}`}
-                      disabled
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        width="13"
-                        height="13"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        aria-hidden="true"
-                      >
-                        <rect x="5" y="11" width="14" height="10" rx="2" />
-                        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                      </svg>
-                      {t.levelSelect.lockedBtn}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className={`sr-btn sr-btn-sm ${isCurrent ? 'sr-btn-secondary' : 'sr-btn-primary'}`}
-                      data-testid={`select-level-${item.id}`}
-                      onClick={() => onSelectLevel(item.id)}
-                    >
-                      {isCurrent
-                        ? t.levelSelect.currentBtn
-                        : record.completed
-                          ? t.levelSelect.replayBtn
-                          : t.levelSelect.playBtn}
-                    </button>
-                  )}
                 </div>
-              </article>
+
+                <div className="sr-level-grid" role="list">
+                  {chapter.items.map((item) => {
+                    const record = records[item.id] ?? {
+                      unlocked: item.order === 1,
+                      completed: false,
+                      bestStars: 0,
+                      bestScore: 0,
+                      bestTimeMs: null,
+                    };
+                    const isCurrent = item.id === currentLevelId;
+                    const isLocked = !record.unlocked;
+                    const localizedName = getLocalizedLevelName(item.id, item.name, locale);
+                    const localizedSubtitle = getLocalizedLevelSubtitle(item.id, item.subtitle, locale);
+
+                    return (
+                      <article
+                        key={item.id}
+                        role="listitem"
+                        data-testid={`level-card-${item.id}`}
+                        data-unlocked={isLocked ? 'false' : 'true'}
+                        data-completed={record.completed ? 'true' : 'false'}
+                        className={`sr-level-card ${isCurrent ? 'sr-level-card-active' : ''} ${isLocked ? 'sr-level-card-locked' : ''}`}
+                      >
+                        <div className="sr-level-card-top">
+                          <span className="sr-level-index sr-tabular">
+                            {String(item.order).padStart(2, '0')}
+                          </span>
+                          <div className="sr-level-heading">
+                            <h3 className="sr-level-name">{localizedName}</h3>
+                            <p className="sr-level-subtitle">{localizedSubtitle}</p>
+                          </div>
+                          <div className="sr-level-stars" aria-label={t.levelSelect.starsAria(record.bestStars)}>
+                            {[1, 2, 3].map((starIdx) => (
+                              <span
+                                key={starIdx}
+                                className={
+                                  starIdx <= record.bestStars
+                                    ? 'sr-level-star sr-level-star-earned'
+                                    : 'sr-level-star'
+                                }
+                                aria-hidden="true"
+                              >
+                                {starIdx <= record.bestStars ? '★' : '☆'}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="sr-level-meta-row">
+                          <span>{t.levelSelect.parTime(item.parSeconds)}</span>
+                          <span>{t.levelSelect.coinsCount(item.totalCoins)}</span>
+                          <span>
+                            {t.levelSelect.difficulty} {'●'.repeat(item.difficulty)}
+                            {'○'.repeat(Math.max(0, 5 - item.difficulty))}
+                          </span>
+                          {record.completed && record.bestTimeMs !== null && (
+                            <span className="sr-level-best sr-tabular">
+                              {t.levelSelect.bestRecord(record.bestScore, formatElapsedTime(record.bestTimeMs))}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="sr-level-card-footer">
+                          <div className="sr-level-tags">
+                            {item.mechanics.map((tag) => (
+                              <span key={tag} className="sr-level-tag">
+                                {getLocalizedMechanicTag(tag, locale)}
+                              </span>
+                            ))}
+                          </div>
+
+                          {isLocked ? (
+                            <button
+                              type="button"
+                              className="sr-btn sr-btn-secondary sr-btn-sm sr-level-lock-btn"
+                              data-testid={`select-level-${item.id}`}
+                              disabled
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                width="13"
+                                height="13"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                aria-hidden="true"
+                              >
+                                <rect x="5" y="11" width="14" height="10" rx="2" />
+                                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                              </svg>
+                              {t.levelSelect.lockedBtn}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className={`sr-btn sr-btn-sm ${isCurrent ? 'sr-btn-secondary' : 'sr-btn-primary'}`}
+                              data-testid={`select-level-${item.id}`}
+                              onClick={() => onSelectLevel(item.id)}
+                            >
+                              {isCurrent
+                                ? t.levelSelect.currentBtn
+                                : record.completed
+                                  ? t.levelSelect.replayBtn
+                                  : t.levelSelect.playBtn}
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
             );
           })}
         </div>

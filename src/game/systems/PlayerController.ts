@@ -26,18 +26,60 @@ export class PlayerController {
   private jumpBufferRemainingMs = 0;
   private coyoteRemainingMs = 0;
   private jumpCooldownRemainingMs = 0;
+  private boostSpeedCap = DEFAULT_PLAYER_PHYSICS_CONFIG.maxGroundSpeed;
+  private boostRemainingMs = 0;
+  private boostTotalDurationMs = 0;
 
   public constructor(config: Partial<PlayerPhysicsConfig> = {}) {
     this.config = {
       ...DEFAULT_PLAYER_PHYSICS_CONFIG,
       ...config,
     };
+    this.boostSpeedCap = this.config.maxGroundSpeed;
   }
 
   public reset(): void {
     this.jumpBufferRemainingMs = 0;
     this.coyoteRemainingMs = 0;
     this.jumpCooldownRemainingMs = 0;
+    this.boostSpeedCap = this.config.maxGroundSpeed;
+    this.boostRemainingMs = 0;
+    this.boostTotalDurationMs = 0;
+  }
+
+  /**
+   * 激活临时高速上限窗口（由加速带、弹跳垫前向推进或弹射柱触发），
+   * 在前 65% 时长保持完整冲刺极速，后 35% 平滑回落至常规 maxGroundSpeed，避免生硬撞墙感。
+   */
+  public activateSpeedBoost(maxSpeed: number, durationSec: number): void {
+    if (!Number.isFinite(maxSpeed) || !Number.isFinite(durationSec) || durationSec <= 0) {
+      return;
+    }
+    const clampedSpeed = Math.max(this.config.maxGroundSpeed, Math.min(24, maxSpeed));
+    if (clampedSpeed <= this.config.maxGroundSpeed) {
+      return;
+    }
+    const durationMs = durationSec * 1000;
+    const currentEffective = this.getEffectiveMaxSpeed();
+    this.boostSpeedCap = Math.max(currentEffective, clampedSpeed);
+    this.boostRemainingMs = Math.max(this.boostRemainingMs, durationMs);
+    this.boostTotalDurationMs = Math.max(this.boostRemainingMs, durationMs);
+  }
+
+  public getEffectiveMaxSpeed(): number {
+    if (this.boostRemainingMs <= 0 || this.boostTotalDurationMs <= 0) {
+      return this.config.maxGroundSpeed;
+    }
+    const ratio = Math.max(0, Math.min(1, this.boostRemainingMs / this.boostTotalDurationMs));
+    const holdRatio = ratio >= 0.35 ? 1 : ratio / 0.35;
+    const smooth = holdRatio * holdRatio * (3 - 2 * holdRatio);
+    return (
+      this.config.maxGroundSpeed + (this.boostSpeedCap - this.config.maxGroundSpeed) * smooth
+    );
+  }
+
+  public getBoostRemainingMs(): number {
+    return this.boostRemainingMs;
   }
 
   public getTimers(): { jumpBufferMs: number; coyoteMs: number; cooldownMs: number } {
@@ -67,6 +109,13 @@ export class PlayerController {
     }
 
     this.jumpCooldownRemainingMs = Math.max(0, this.jumpCooldownRemainingMs - dtMs);
+    this.boostRemainingMs = Math.max(0, this.boostRemainingMs - dtMs);
+    if (this.boostRemainingMs <= 0) {
+      this.boostSpeedCap = this.config.maxGroundSpeed;
+      this.boostTotalDurationMs = 0;
+    }
+    const effectiveMaxSpeed = this.getEffectiveMaxSpeed();
+    const isBoostActive = effectiveMaxSpeed > this.config.maxGroundSpeed + 1e-4;
 
     if (input.jumpPressed) {
       this.jumpBufferRemainingMs = this.config.jumpBufferMs;
@@ -98,13 +147,18 @@ export class PlayerController {
       // 在移动平台上以相对甲板速度解算加速与制动，静止松键时自然随车平稳前行不打滑
       const relVx = vx - svx;
       const relVz = vz - svz;
+      const currentRelSpeed = Math.hypot(relVx, relVz);
       let nextRelVx: number;
       let nextRelVz: number;
 
       if (inputMag > 1e-4) {
-        const targetVx = normX * this.config.maxGroundSpeed;
-        const targetVz = normZ * this.config.maxGroundSpeed;
         const dot = relVx * normX + relVz * normZ;
+        const desiredSpeed =
+          isBoostActive && dot > 0.2
+            ? Math.max(this.config.maxGroundSpeed, Math.min(effectiveMaxSpeed, currentRelSpeed))
+            : this.config.maxGroundSpeed;
+        const targetVx = normX * desiredSpeed;
+        const targetVz = normZ * desiredSpeed;
         const accel =
           dot < -0.2
             ? this.config.groundAcceleration * this.config.groundTurnBoost
@@ -113,14 +167,17 @@ export class PlayerController {
         nextRelVx = moved[0];
         nextRelVz = moved[1];
       } else {
-        const stopped = moveTowards2D(relVx, relVz, 0, 0, this.config.groundBraking * fixedStepSec);
+        const brakingRate = isBoostActive
+          ? this.config.groundBraking * 0.28
+          : this.config.groundBraking;
+        const stopped = moveTowards2D(relVx, relVz, 0, 0, brakingRate * fixedStepSec);
         nextRelVx = stopped[0];
         nextRelVz = stopped[1];
       }
 
       const nextRelSpeed = Math.hypot(nextRelVx, nextRelVz);
-      if (nextRelSpeed > this.config.maxGroundSpeed) {
-        const scale = this.config.maxGroundSpeed / nextRelSpeed;
+      if (nextRelSpeed > effectiveMaxSpeed) {
+        const scale = effectiveMaxSpeed / nextRelSpeed;
         nextRelVx *= scale;
         nextRelVz *= scale;
       }
@@ -128,8 +185,14 @@ export class PlayerController {
       nextVx = svx + nextRelVx;
       nextVz = svz + nextRelVz;
     } else if (inputMag > 1e-4) {
-      const targetVx = normX * this.config.maxGroundSpeed;
-      const targetVz = normZ * this.config.maxGroundSpeed;
+      const currentAirSpeed = Math.hypot(vx, vz);
+      const airDot = vx * normX + vz * normZ;
+      const desiredAirSpeed =
+        isBoostActive && airDot > 0.2
+          ? Math.max(this.config.maxGroundSpeed, Math.min(effectiveMaxSpeed, currentAirSpeed))
+          : this.config.maxGroundSpeed;
+      const targetVx = normX * desiredAirSpeed;
+      const targetVz = normZ * desiredAirSpeed;
       const moved = moveTowards2D(
         vx,
         vz,
@@ -140,8 +203,8 @@ export class PlayerController {
       nextVx = moved[0];
       nextVz = moved[1];
       const nextAirSpeed = Math.hypot(nextVx, nextVz);
-      if (nextAirSpeed > this.config.maxGroundSpeed) {
-        const scale = this.config.maxGroundSpeed / nextAirSpeed;
+      if (nextAirSpeed > effectiveMaxSpeed) {
+        const scale = effectiveMaxSpeed / nextAirSpeed;
         nextVx *= scale;
         nextVz *= scale;
       }

@@ -354,7 +354,9 @@ describe('Route B UI: Full Bilingual i18n, TitleOverlay, SplitDeltaToast & Touch
       </>,
     );
 
-    expect(screen.getByTestId('level-unlocked-summary')).toHaveTextContent('Unlocked 1 / 5');
+    expect(screen.getByTestId('level-unlocked-summary')).toHaveTextContent(
+      `Unlocked 1 / ${BUILTIN_LEVEL_CATALOG.length}`,
+    );
     expect(screen.getByTestId('level-card-orbit-01')).toHaveTextContent('Starlight Launch');
     expect(screen.getByTestId('level-card-orbit-05')).toHaveTextContent('Interstellar Warp');
     expect(screen.getByTestId('growth-achievement-summary')).toHaveTextContent('Unlocked 1 / 10');

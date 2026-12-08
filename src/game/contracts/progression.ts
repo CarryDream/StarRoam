@@ -12,6 +12,7 @@ export const DEFAULT_TOUCH_LAYOUT: TouchLayoutMode = 'right-jump';
 export const DEFAULT_TOUCH_SENSITIVITY = 1.0;
 export const MIN_TOUCH_SENSITIVITY = 0.6;
 export const MAX_TOUCH_SENSITIVITY = 1.6;
+export const DEFAULT_GUARDRAIL_ASSIST = false;
 export const MAX_GHOST_SAMPLES = 2400;
 
 export interface LevelGhostRecord {
@@ -63,6 +64,7 @@ export interface PersistedSettings {
   respawnMode: RespawnMode;
   touchLayout?: TouchLayoutMode;
   touchSensitivity?: number;
+  guardrailAssist?: boolean;
 }
 
 export type SavedSettings = PersistedSettings;
@@ -153,7 +155,7 @@ export const SKIN_UNLOCK_RULES: readonly SkinUnlockRule[] = [
     skinId: 'ice-white',
     label: '冰晶白',
     defaultUnlocked: false,
-    requirementText: '通关全部 5 关解锁',
+    requirementText: '通关全部 8 关解锁',
   },
 ] as const;
 
@@ -224,7 +226,7 @@ export const ACHIEVEMENT_DEFINITIONS: readonly AchievementDefinition[] = [
   {
     id: 'campaign-conqueror',
     title: '银河征服者',
-    description: '通关全部 5 座星际关卡',
+    description: '通关全部 8 座星际关卡',
     category: 'campaign',
     icon: '👑',
   },

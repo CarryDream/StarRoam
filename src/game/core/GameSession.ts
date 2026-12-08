@@ -364,6 +364,13 @@ export class GameSessionImpl implements StarRoamSession {
     this.engine.setBallSkin(skinId);
   }
 
+  public setGuardrailAssist(enabled: boolean): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setGuardrailAssist(enabled);
+  }
+
   public unlockAudio(): void {
     if (this.isDisposed()) {
       return;
@@ -418,6 +425,7 @@ export class GameSessionImpl implements StarRoamSession {
       performance: this.engine.getPerformanceSnapshot(),
       gamepadConnected: this.engine.isGamepadConnected(),
       ghostActive: this.engine.isGhostActive(),
+      guardrailAssist: this.engine.getGuardrailAssist(),
     };
   }
 

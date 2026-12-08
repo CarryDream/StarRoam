@@ -126,6 +126,7 @@ export function GamePage({
   const hapticsEnabled = useAppStore((state) => state.hapticsEnabled);
   const touchLayout = useAppStore((state) => state.touchLayout);
   const touchSensitivity = useAppStore((state) => state.touchSensitivity);
+  const guardrailAssist = useAppStore((state) => state.guardrailAssist);
   const locale = useAppStore((state) => state.locale);
   const setCapabilities = useAppStore((state) => state.setCapabilities);
   const setQualityPreset = useAppStore((state) => state.setQualityPreset);
@@ -136,6 +137,7 @@ export function GamePage({
   const setHapticsEnabled = useAppStore((state) => state.setHapticsEnabled);
   const setTouchLayout = useAppStore((state) => state.setTouchLayout);
   const setTouchSensitivity = useAppStore((state) => state.setTouchSensitivity);
+  const setGuardrailAssist = useAppStore((state) => state.setGuardrailAssist);
   const setLocale = useAppStore((state) => state.setLocale);
   const setRespawnModeStore = useAppStore((state) => state.setRespawnMode);
   const applySessionSnapshot = useAppStore((state) => state.applySessionSnapshot);
@@ -181,6 +183,10 @@ export function GamePage({
   useEffect(() => {
     sessionRef.current?.setTouchSensitivity?.(touchSensitivity);
   }, [touchSensitivity]);
+
+  useEffect(() => {
+    sessionRef.current?.setGuardrailAssist?.(guardrailAssist);
+  }, [guardrailAssist]);
 
   useEffect(() => {
     sessionRef.current?.setTitleOrbitMode?.(titleOpen);
@@ -256,6 +262,7 @@ export function GamePage({
         const latest = useAppStore.getState();
         const id = latest.levelId ?? latest.levelProgress?.levelId ?? defaultLevelId;
         session.setGhostPlayback?.(latest.ghosts[id] ?? null);
+        session.setGuardrailAssist?.(latest.guardrailAssist);
       });
     },
     [defaultLevelId, resetTelemetryMetrics, setLatestSplit],
@@ -386,6 +393,7 @@ export function GamePage({
       session.setReducedMotion?.(storeState.reducedMotion);
       session.setAudioSettings?.(storeState.audioSettings);
       session.setTouchSensitivity?.(storeState.touchSensitivity);
+      session.setGuardrailAssist?.(storeState.guardrailAssist);
       session.setFeedbackSettings?.({
         screenShakeEnabled: storeState.screenShakeEnabled,
         hapticsEnabled: storeState.hapticsEnabled,
@@ -436,8 +444,9 @@ export function GamePage({
         if (cancelled) {
           return;
         }
-        const latestGhosts = useAppStore.getState().ghosts;
-        session.setGhostPlayback?.(latestGhosts[defaultLevelId] ?? null);
+        const latestState = useAppStore.getState();
+        session.setGhostPlayback?.(latestState.ghosts[defaultLevelId] ?? null);
+        session.setGuardrailAssist?.(latestState.guardrailAssist);
         if (session.getPhase() === 'ready') {
           if (titleOpenRef.current) {
             session.setTitleOrbitMode?.(true);
@@ -687,7 +696,9 @@ export function GamePage({
     if (session) {
       session.setGhostPlayback?.(null);
       session.setTouchSensitivity?.(useAppStore.getState().touchSensitivity);
+      session.setGuardrailAssist?.(useAppStore.getState().guardrailAssist);
       void session.load(defaultLevelId).then(() => {
+        session.setGuardrailAssist?.(useAppStore.getState().guardrailAssist);
         if (session.getPhase() === 'ready') {
           if (titleOpenRef.current) {
             session.setTitleOrbitMode?.(true);
@@ -719,7 +730,9 @@ export function GamePage({
     resetTelemetryMetrics();
     setLatestSplit(null);
     void session.load(targetLevelId).then(() => {
-      session.setGhostPlayback?.(useAppStore.getState().ghosts[targetLevelId] ?? null);
+      const latestState = useAppStore.getState();
+      session.setGhostPlayback?.(latestState.ghosts[targetLevelId] ?? null);
+      session.setGuardrailAssist?.(latestState.guardrailAssist);
       if (autoStart && session.getPhase() === 'ready') {
         session.start();
       }
@@ -878,12 +891,14 @@ export function GamePage({
           hapticsEnabled={hapticsEnabled}
           hapticsSupported={hapticsSupported}
           locale={locale}
+          guardrailAssist={guardrailAssist}
           touchLayout={touchLayout}
           touchSensitivity={touchSensitivity}
           telemetry={{ landingCount, jumpCount, respawnCount }}
           onUpdateAudio={handleUpdateAudio}
           onSelectQuality={(preset) => setQualityPreset(preset)}
           onSelectBallSkin={(skinId) => setBallSkinId(skinId)}
+          onToggleGuardrailAssist={() => setGuardrailAssist(!guardrailAssist)}
           onSelectTouchLayout={(layout) => setTouchLayout(layout)}
           onChangeTouchSensitivity={(sensitivity) => setTouchSensitivity(sensitivity)}
           onToggleScreenShake={() => setScreenShakeEnabled(!screenShakeEnabled)}
@@ -1141,6 +1156,20 @@ export function GamePage({
                 }}
               >
                 {respawnMode === 'prompt' ? t.dock.respawnPrompt : t.dock.respawnAuto}
+              </button>
+              <button
+                type="button"
+                className={`sr-dock-chip sr-dock-guardrail-chip ${guardrailAssist ? 'sr-dock-guardrail-active' : ''}`}
+                data-testid="toggle-guardrail-assist-btn"
+                title={t.dock.guardrailAssistTitle}
+                aria-pressed={guardrailAssist}
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  sessionRef.current?.playUiClick?.();
+                  setGuardrailAssist(!guardrailAssist);
+                }}
+              >
+                {guardrailAssist ? t.dock.guardrailAssistOn : t.dock.guardrailAssistOff}
               </button>
               <button
                 type="button"

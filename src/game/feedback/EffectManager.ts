@@ -184,6 +184,39 @@ export class EffectManager {
     );
 
     this.unsubscribers.push(
+      this.events.on('pad:boost', () => {
+        this.audio.playSfx('boost');
+        this.triggerShake(0.06, 110);
+        this.haptics.pulse(18);
+      }),
+    );
+
+    this.unsubscribers.push(
+      this.events.on('pad:jump', () => {
+        this.audio.playSfx('jump-pad');
+        this.triggerShake(0.055, 100);
+        this.haptics.pulse(16);
+      }),
+    );
+
+    this.unsubscribers.push(
+      this.events.on('bumper:hit', () => {
+        this.audio.playSfx('bumper');
+        this.triggerShake(0.11, 135);
+        this.haptics.pulse(22);
+      }),
+    );
+
+    this.unsubscribers.push(
+      this.events.on('platform:collapsing', ({ phase }) => {
+        if (phase === 'shaking') {
+          this.audio.playSfx('collapse-warn');
+          this.haptics.pulse(12);
+        }
+      }),
+    );
+
+    this.unsubscribers.push(
       this.events.on('player:failed', ({ reason }) => {
         this.audio.playSfx(reason === 'hazard' ? 'collision' : 'fail');
         this.triggerShake(

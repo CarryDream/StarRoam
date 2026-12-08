@@ -74,6 +74,7 @@ export interface SessionDiagnostics {
   performance?: PerformanceTelemetrySnapshot;
   gamepadConnected: boolean;
   ghostActive: boolean;
+  guardrailAssist: boolean;
 }
 
 export interface StarRoamSession extends GameSession {
@@ -88,6 +89,7 @@ export interface StarRoamSession extends GameSession {
   setQualityPreset(preset: QualityPreset): void;
   setReducedMotion(enabled: boolean): void;
   setBallSkin(skinId: string): void;
+  setGuardrailAssist?(enabled: boolean): void;
   unlockAudio?(): void;
   playUiClick?(): void;
   setAudioSettings?(settings: Partial<AudioSettings>): void;

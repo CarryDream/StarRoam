@@ -1,0 +1,463 @@
+{
+  "schemaVersion": 1,
+  "id": "orbit-07",
+  "order": 7,
+  "name": "水晶冰原",
+  "subtitle": "冰面低阻 · 护轨弯道 · 碎裂踏板 · 弹跳连环",
+  "difficulty": 4,
+  "theme": "orbit",
+  "spawn": [0, 1.5, 0],
+  "gravity": [0, -9.81, 0],
+  "fallY": -14,
+  "parSeconds": 150,
+  "comboWindowMs": 2600,
+  "platforms": [
+    {
+      "id": "o7-p1-glacier-start",
+      "type": "box",
+      "position": [0, -0.25, 11],
+      "size": [5.4, 0.5, 30],
+      "friction": 0.36,
+      "guardrails": "both"
+    },
+    {
+      "id": "o7-p2-curve-left",
+      "type": "box",
+      "position": [-2.4, -0.25, 33],
+      "size": [10.2, 0.5, 14],
+      "friction": 0.35,
+      "guardrails": "both"
+    },
+    {
+      "id": "o7-p3-curve-west-run",
+      "type": "box",
+      "position": [-4.8, -0.25, 47],
+      "size": [5.4, 0.5, 14],
+      "friction": 0.35,
+      "guardrails": "both"
+    },
+    {
+      "id": "o7-p4-curve-return",
+      "type": "box",
+      "position": [-2.4, -0.25, 60],
+      "size": [10.2, 0.5, 12],
+      "friction": 0.36,
+      "guardrails": "both"
+    },
+    {
+      "id": "o7-p5-cp1-dock",
+      "type": "box",
+      "position": [0, -0.25, 72],
+      "size": [5.4, 0.5, 12],
+      "friction": 0.4,
+      "guardrails": "both"
+    },
+    {
+      "id": "o7-c1-crystal-tile",
+      "type": "collapsing",
+      "position": [0, -0.25, 80.3],
+      "size": [5.0, 0.5, 4.2],
+      "friction": 0.38,
+      "guardrails": "both",
+      "delaySec": 0.85,
+      "respawnSec": 3.2
+    },
+    {
+      "id": "o7-c2-crystal-tile",
+      "type": "collapsing",
+      "position": [0, -0.25, 84.7],
+      "size": [5.0, 0.5, 4.2],
+      "friction": 0.38,
+      "guardrails": "both",
+      "delaySec": 0.85,
+      "respawnSec": 3.2
+    },
+    {
+      "id": "o7-c3-crystal-tile",
+      "type": "collapsing",
+      "position": [0, -0.25, 89.1],
+      "size": [5.0, 0.5, 4.2],
+      "friction": 0.38,
+      "guardrails": "both",
+      "delaySec": 0.85,
+      "respawnSec": 3.2
+    },
+    {
+      "id": "o7-c4-crystal-tile",
+      "type": "collapsing",
+      "position": [0, -0.25, 93.5],
+      "size": [5.0, 0.5, 4.2],
+      "friction": 0.38,
+      "guardrails": "both",
+      "delaySec": 0.85,
+      "respawnSec": 3.2
+    },
+    {
+      "id": "o7-c5-crystal-tile",
+      "type": "collapsing",
+      "position": [0, -0.25, 97.9],
+      "size": [5.0, 0.5, 4.2],
+      "friction": 0.38,
+      "guardrails": "both",
+      "delaySec": 0.85,
+      "respawnSec": 3.2
+    },
+    {
+      "id": "o7-p6-vault-deck",
+      "type": "box",
+      "position": [0, -0.25, 111.2],
+      "size": [5.8, 0.5, 22],
+      "friction": 0.36,
+      "guardrails": "both"
+    },
+    {
+      "id": "o7-p7-aurora-terrace",
+      "type": "box",
+      "position": [0, 1.75, 143.0],
+      "size": [6.4, 0.5, 24],
+      "friction": 0.38,
+      "guardrails": "both"
+    },
+    {
+      "id": "o7-p8-bumper-basin",
+      "type": "box",
+      "position": [0, 1.75, 165.0],
+      "size": [9.6, 0.5, 20],
+      "friction": 0.34,
+      "guardrails": "both"
+    },
+    {
+      "id": "o7-c6-final-tile",
+      "type": "collapsing",
+      "position": [0, 1.75, 177.2],
+      "size": [5.2, 0.5, 4.2],
+      "friction": 0.38,
+      "guardrails": "both",
+      "delaySec": 0.85,
+      "respawnSec": 3.2
+    },
+    {
+      "id": "o7-c7-final-tile",
+      "type": "collapsing",
+      "position": [0, 1.75, 181.6],
+      "size": [5.2, 0.5, 4.2],
+      "friction": 0.38,
+      "guardrails": "both",
+      "delaySec": 0.85,
+      "respawnSec": 3.2
+    },
+    {
+      "id": "o7-p9-goal-sanctuary",
+      "type": "box",
+      "position": [0, 1.75, 190.0],
+      "size": [6.4, 0.5, 12.4],
+      "friction": 0.4,
+      "guardrails": "both"
+    }
+  ],
+  "pads": [
+    {
+      "id": "o7-pad-boost-1",
+      "type": "boost",
+      "position": [0, 0, 13.0],
+      "size": [3.0, 4.0],
+      "direction": [0, 1],
+      "boostSpeed": 12.0,
+      "durationSec": 0.75,
+      "cooldownMs": 320
+    },
+    {
+      "id": "o7-pad-boost-bridge",
+      "type": "boost",
+      "position": [0, 0, 75.5],
+      "size": [3.0, 3.6],
+      "direction": [0, 1],
+      "boostSpeed": 11.2,
+      "durationSec": 1.5,
+      "cooldownMs": 320
+    },
+    {
+      "id": "o7-pad-boost-2",
+      "type": "boost",
+      "position": [0, 0, 111.5],
+      "size": [3.2, 4.4],
+      "direction": [0, 1],
+      "boostSpeed": 13.5,
+      "durationSec": 1.2,
+      "cooldownMs": 320
+    },
+    {
+      "id": "o7-pad-jump-1",
+      "type": "jump",
+      "position": [0, 0, 120.0],
+      "radius": 1.55,
+      "launchVelocityY": 10.8,
+      "forwardBoost": [0, 4.5],
+      "cooldownMs": 380
+    },
+    {
+      "id": "o7-pad-jump-2",
+      "type": "jump",
+      "position": [3.0, 2.0, 172.0],
+      "radius": 1.3,
+      "launchVelocityY": 8.6,
+      "forwardBoost": [-1.5, 8.5],
+      "cooldownMs": 380
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "o7-b0-curve-in",
+      "type": "bumper",
+      "position": [0.8, 0, 36.2],
+      "radius": 0.85,
+      "bounceSpeed": 8.5,
+      "scoreValue": 80,
+      "cooldownMs": 260
+    },
+    {
+      "id": "o7-b0-curve-out",
+      "type": "bumper",
+      "position": [-5.4, 0, 62.6],
+      "radius": 0.85,
+      "bounceSpeed": 8.5,
+      "scoreValue": 80,
+      "cooldownMs": 260
+    },
+    {
+      "id": "o7-b1-left",
+      "type": "bumper",
+      "position": [-2.3, 2.0, 162.5],
+      "radius": 0.9,
+      "bounceSpeed": 10.0,
+      "scoreValue": 120,
+      "cooldownMs": 260
+    },
+    {
+      "id": "o7-b2-right",
+      "type": "bumper",
+      "position": [2.3, 2.0, 162.5],
+      "radius": 0.9,
+      "bounceSpeed": 10.0,
+      "scoreValue": 120,
+      "cooldownMs": 260
+    },
+    {
+      "id": "o7-b3-apex",
+      "type": "bumper",
+      "position": [0, 2.0, 169.0],
+      "radius": 0.95,
+      "bounceSpeed": 10.5,
+      "scoreValue": 150,
+      "cooldownMs": 260
+    }
+  ],
+  "coins": [
+    { "id": "o7-c1", "position": [0, 0.75, 6.5], "value": 100 },
+    { "id": "o7-c2", "position": [0, 0.75, 18.0], "value": 100 },
+    { "id": "o7-c3", "position": [-1.2, 0.75, 29.5], "value": 100 },
+    { "id": "o7-c4", "position": [-3.6, 0.75, 34.5], "value": 100 },
+    { "id": "o7-c5", "position": [-4.8, 0.75, 43.0], "value": 100 },
+    { "id": "o7-c6", "position": [-4.8, 0.75, 49.0], "value": 100 },
+    { "id": "o7-c7", "position": [-3.2, 0.75, 57.5], "value": 100 },
+    { "id": "o7-c8", "position": [-0.8, 0.75, 62.5], "value": 100 },
+    { "id": "o7-c9", "position": [0, 0.75, 72.5], "value": 100 },
+    { "id": "o7-c10", "position": [0, 0.75, 80.3], "value": 120 },
+    { "id": "o7-c11", "position": [0, 0.75, 84.7], "value": 120 },
+    { "id": "o7-c12", "position": [0, 0.75, 89.1], "value": 120 },
+    { "id": "o7-c13", "position": [0, 0.75, 93.5], "value": 120 },
+    { "id": "o7-c14", "position": [0, 0.75, 97.9], "value": 120 },
+    { "id": "o7-c15", "position": [0, 0.75, 105.5], "value": 100 },
+    { "id": "o7-c16", "position": [0, 0.75, 115.5], "value": 100 },
+    { "id": "o7-c17", "position": [0, 3.8, 125.0], "value": 150 },
+    { "id": "o7-c18", "position": [0, 4.9, 129.0], "value": 150 },
+    { "id": "o7-c19", "position": [0, 3.8, 133.5], "value": 150 },
+    { "id": "o7-c20", "position": [0, 2.75, 143.0], "value": 100 },
+    { "id": "o7-c21", "position": [-3.6, 2.75, 162.5], "value": 120 },
+    { "id": "o7-c22", "position": [3.6, 2.75, 162.5], "value": 120 },
+    { "id": "o7-c23", "position": [0, 2.75, 165.5], "value": 120 },
+    { "id": "o7-c24", "position": [3.0, 2.75, 168.5], "value": 150 },
+    { "id": "o7-c25", "position": [0, 2.75, 177.2], "value": 150 },
+    { "id": "o7-c26", "position": [0, 2.75, 181.6], "value": 150 },
+    { "id": "o7-c27", "position": [0, 2.75, 187.0], "value": 150 }
+  ],
+  "checkpoints": [
+    {
+      "id": "o7-cp1-glacier-gate",
+      "position": [0, 0.5, 70.0],
+      "radius": 1.8,
+      "respawnOffset": [0, 1.0, 0]
+    },
+    {
+      "id": "o7-cp2-aurora",
+      "position": [0, 2.5, 149.5],
+      "radius": 1.8,
+      "respawnOffset": [0, 1.0, 0]
+    }
+  ],
+  "portals": [],
+  "decorations": [
+    {
+      "id": "o7-d-arch-1",
+      "assetId": "decor-star-arch",
+      "position": [0, 0, 20.0],
+      "scale": 1.06
+    },
+    {
+      "id": "o7-d-arch-2",
+      "assetId": "decor-star-arch",
+      "position": [0, 0, 106.0],
+      "scale": 1.14
+    },
+    {
+      "id": "o7-d-arch-3",
+      "assetId": "decor-star-arch",
+      "position": [0, 2.0, 141.0],
+      "scale": 1.2
+    },
+    {
+      "id": "o7-d-island-1",
+      "assetId": "decor-floating-island",
+      "position": [-14.0, 0.5, 18.0],
+      "rotation": [0, 0.5, 0],
+      "scale": 1.22
+    },
+    {
+      "id": "o7-d-island-2",
+      "assetId": "decor-floating-island",
+      "position": [11.8, 1.1, 42.0],
+      "rotation": [0, -0.75, 0],
+      "scale": 1.25
+    },
+    {
+      "id": "o7-d-island-3",
+      "assetId": "decor-floating-island",
+      "position": [-16.2, 0.6, 54.0],
+      "rotation": [0, 0.9, 0],
+      "scale": 1.3
+    },
+    {
+      "id": "o7-d-island-4",
+      "assetId": "decor-floating-island",
+      "position": [13.2, 0.9, 89.0],
+      "rotation": [0, -0.5, 0],
+      "scale": 1.35
+    },
+    {
+      "id": "o7-d-island-5",
+      "assetId": "decor-floating-island",
+      "position": [-13.5, 1.4, 96.0],
+      "rotation": [0, 0.65, 0],
+      "scale": 1.28
+    },
+    {
+      "id": "o7-d-island-6",
+      "assetId": "decor-floating-island",
+      "position": [14.2, 2.8, 132.0],
+      "rotation": [0, -0.6, 0],
+      "scale": 1.32
+    },
+    {
+      "id": "o7-d-island-7",
+      "assetId": "decor-floating-island",
+      "position": [-15.2, 3.0, 165.0],
+      "rotation": [0, 0.75, 0],
+      "scale": 1.34
+    },
+    {
+      "id": "o7-d-island-8",
+      "assetId": "decor-floating-island",
+      "position": [13.5, 2.8, 194.0],
+      "rotation": [0, -0.45, 0],
+      "scale": 1.25
+    },
+    {
+      "id": "o7-d-crystal-1",
+      "assetId": "decor-crystal-cluster",
+      "position": [-6.2, -0.7, 9.0],
+      "rotation": [0, 0.3, 0],
+      "scale": 1.05
+    },
+    {
+      "id": "o7-d-crystal-2",
+      "assetId": "decor-crystal-cluster",
+      "position": [6.2, -0.7, 16.0],
+      "rotation": [0, -0.4, 0],
+      "scale": 1.08
+    },
+    {
+      "id": "o7-d-crystal-3",
+      "assetId": "decor-crystal-cluster",
+      "position": [-10.8, -0.7, 36.0],
+      "rotation": [0, 0.8, 0],
+      "scale": 1.15
+    },
+    {
+      "id": "o7-d-crystal-4",
+      "assetId": "decor-crystal-cluster",
+      "position": [5.8, -0.7, 46.0],
+      "rotation": [0, -0.7, 0],
+      "scale": 1.1
+    },
+    {
+      "id": "o7-d-crystal-5",
+      "assetId": "decor-crystal-cluster",
+      "position": [-10.6, -0.7, 58.0],
+      "rotation": [0, 0.5, 0],
+      "scale": 1.12
+    },
+    {
+      "id": "o7-d-crystal-6",
+      "assetId": "decor-crystal-cluster",
+      "position": [-6.4, -0.8, 84.0],
+      "rotation": [0, 0.45, 0],
+      "scale": 1.18
+    },
+    {
+      "id": "o7-d-crystal-7",
+      "assetId": "decor-crystal-cluster",
+      "position": [6.4, -0.8, 92.0],
+      "rotation": [0, -0.65, 0],
+      "scale": 1.18
+    },
+    {
+      "id": "o7-d-crystal-8",
+      "assetId": "decor-crystal-cluster",
+      "position": [-6.8, -0.7, 114.0],
+      "rotation": [0, 0.7, 0],
+      "scale": 1.1
+    },
+    {
+      "id": "o7-d-crystal-9",
+      "assetId": "decor-crystal-cluster",
+      "position": [7.2, 1.3, 146.0],
+      "rotation": [0, -0.5, 0],
+      "scale": 1.14
+    },
+    {
+      "id": "o7-d-crystal-10",
+      "assetId": "decor-crystal-cluster",
+      "position": [-8.4, 1.3, 166.0],
+      "rotation": [0, 0.6, 0],
+      "scale": 1.15
+    },
+    {
+      "id": "o7-d-crystal-goal-l",
+      "assetId": "decor-crystal-cluster",
+      "position": [-6.8, 1.4, 192.0],
+      "rotation": [0, 0.35, 0],
+      "scale": 1.2
+    },
+    {
+      "id": "o7-d-crystal-goal-r",
+      "assetId": "decor-crystal-cluster",
+      "position": [6.8, 1.4, 192.0],
+      "rotation": [0, -0.35, 0],
+      "scale": 1.2
+    }
+  ],
+  "goal": {
+    "position": [0, 3.1, 191.0],
+    "radius": 1.5
+  }
+}

@@ -1,6 +1,7 @@
 import { BUILTIN_LEVEL_CATALOG } from '@/content/levels';
 import { LocalStorageAdapter } from '@/game/adapters';
 import {
+  DEFAULT_GUARDRAIL_ASSIST,
   DEFAULT_TOUCH_LAYOUT,
   DEFAULT_TOUCH_SENSITIVITY,
   type LevelCatalogItem,
@@ -59,6 +60,7 @@ export interface ProgressionService {
     settlement: LevelSettlement,
     ghost?: LevelGhostRecord | null,
   ): GrowthEvaluationResult;
+  updateGuardrailAssist(save: SaveDataV2, enabled: boolean): SaveDataV2;
 }
 
 export interface CreateProgressionServiceOptions {
@@ -66,6 +68,35 @@ export interface CreateProgressionServiceOptions {
   catalog?: readonly LevelCatalogItem[];
   nowMs?: () => number;
   storageKey?: string;
+}
+
+export function resolveGuardrailAssist(settings?: PersistedSettings | null): boolean {
+  return settings?.guardrailAssist !== undefined
+    ? Boolean(settings.guardrailAssist)
+    : DEFAULT_GUARDRAIL_ASSIST;
+}
+
+/**
+ * 更新边缘能量护轨辅助开关（默认 false，不影响原有关卡物理与落边判定）
+ */
+export function updateGuardrailAssist(
+  save: SaveDataV2,
+  enabled: boolean,
+  nowMs: number = Date.now(),
+): SaveDataV2 {
+  const nextEnabled = Boolean(enabled);
+  if (save.settings.guardrailAssist === nextEnabled) {
+    return save;
+  }
+
+  return {
+    ...save,
+    updatedAt: Math.max(0, Math.round(nowMs)),
+    settings: {
+      ...save.settings,
+      guardrailAssist: nextEnabled,
+    },
+  };
 }
 
 export function resolveTouchSettings(
@@ -247,5 +278,6 @@ export function createProgressionService(
     evaluateProgress,
     recordLevelCompletion: (save, settlement, ghost) =>
       evaluateProgress(save, { settlement, ghost }),
+    updateGuardrailAssist: (save, enabled) => updateGuardrailAssist(save, enabled, nowMs()),
   };
 }

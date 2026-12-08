@@ -348,29 +348,33 @@ describe('P7 Individual Mechanisms: Ramp, Moving Platform, Laser Gate & Warp Por
     ).toThrow(/出入口过近/);
   });
 
-  it('validates all 5 builtin levels with progressive difficulty, par time, and complete mechanism coverage', () => {
-    expect(BUILTIN_LEVEL_CONFIGS).toHaveLength(5);
-    expect(BUILTIN_LEVEL_PARSED).toHaveLength(5);
+  it('validates all 8 builtin levels with chapter-progressive difficulty, par time, and complete mechanism coverage', () => {
+    expect(BUILTIN_LEVEL_CONFIGS).toHaveLength(8);
+    expect(BUILTIN_LEVEL_PARSED).toHaveLength(8);
     expect(BUILTIN_LEVEL_CATALOG.map((c) => c.id)).toEqual([
       'orbit-01',
       'orbit-02',
       'orbit-03',
       'orbit-04',
       'orbit-05',
+      'orbit-06',
+      'orbit-07',
+      'orbit-08',
     ]);
 
-    // 校验难度与目标时间逐级递进
-    for (let i = 1; i < BUILTIN_LEVEL_CATALOG.length; i += 1) {
-      expect(BUILTIN_LEVEL_CATALOG[i]!.difficulty).toBeGreaterThanOrEqual(
-        BUILTIN_LEVEL_CATALOG[i - 1]!.difficulty,
-      );
-      expect(BUILTIN_LEVEL_CATALOG[i]!.parSeconds).toBeGreaterThanOrEqual(
-        BUILTIN_LEVEL_CATALOG[i - 1]!.parSeconds,
-      );
+    // 校验第一章（1..5）与第二章（6..8）各自难度与目标时间逐级递进
+    const chapter1 = BUILTIN_LEVEL_CATALOG.slice(0, 5);
+    const chapter2 = BUILTIN_LEVEL_CATALOG.slice(5, 8);
+    for (const chapter of [chapter1, chapter2]) {
+      for (let i = 1; i < chapter.length; i += 1) {
+        expect(chapter[i]!.difficulty).toBeGreaterThanOrEqual(chapter[i - 1]!.difficulty);
+        expect(chapter[i]!.parSeconds).toBeGreaterThanOrEqual(chapter[i - 1]!.parSeconds);
+      }
     }
+    expect(chapter2.map((c) => c.difficulty)).toEqual([3, 4, 5]);
 
-    // 校验五关覆盖全部核心机关：orbit-02 含 ramp、orbit-03 含 laser+spinner、orbit-04 含竖直+水平 moving、orbit-05 含 portal+全机关组合
-    const [l1, l2, l3, l4, l5] = BUILTIN_LEVEL_PARSED;
+    // 校验八关覆盖全部核心机关（含 Route C 护轨、加速/弹跳垫、弹射柱、碎裂踏板与低重力）
+    const [l1, l2, l3, l4, l5, l6, l7, l8] = BUILTIN_LEVEL_PARSED;
     expect(l1!.obstacles.some((o) => o.type === 'spinner')).toBe(true);
     expect(l2!.platforms.some((p) => p.type === 'ramp')).toBe(true);
     expect(l3!.obstacles.some((o) => o.type === 'laser')).toBe(true);
@@ -386,5 +390,30 @@ describe('P7 Individual Mechanisms: Ramp, Moving Platform, Laser Gate & Warp Por
     expect(l5!.platforms.some((p) => p.type === 'moving')).toBe(true);
     expect(l5!.obstacles.some((o) => o.type === 'laser')).toBe(true);
     expect(l5!.obstacles.some((o) => o.type === 'spinner')).toBe(true);
+
+    // Chapter 2 (orbit-06..08): 170m-215m 扩展机关关卡校验
+    expect(l6!.goal.position[2]).toBeGreaterThanOrEqual(170);
+    expect(l6!.platforms.some((p) => p.guardrails === 'both')).toBe(true);
+    expect(l6!.pads.some((p) => p.type === 'boost')).toBe(true);
+    expect(l6!.pads.some((p) => p.type === 'jump')).toBe(true);
+    expect(l6!.obstacles.some((o) => o.type === 'bumper')).toBe(true);
+
+    expect(l7!.goal.position[2]).toBeGreaterThanOrEqual(185);
+    expect(l7!.platforms.some((p) => p.type === 'collapsing')).toBe(true);
+    expect(l7!.platforms.some((p) => (p.friction ?? 1) <= 0.4)).toBe(true);
+    expect(l7!.pads.some((p) => p.type === 'boost')).toBe(true);
+    expect(l7!.pads.some((p) => p.type === 'jump')).toBe(true);
+    expect(l7!.obstacles.some((o) => o.type === 'bumper')).toBe(true);
+
+    expect(l8!.goal.position[2]).toBeGreaterThanOrEqual(210);
+    expect(l8!.gravity[1]).toBeCloseTo(-6.8, 2);
+    expect(l8!.platforms.some((p) => p.type === 'ramp')).toBe(true);
+    expect(l8!.platforms.some((p) => p.type === 'moving')).toBe(true);
+    expect(l8!.platforms.some((p) => p.type === 'collapsing')).toBe(true);
+    expect(l8!.pads.some((p) => p.type === 'boost')).toBe(true);
+    expect(l8!.pads.some((p) => p.type === 'jump')).toBe(true);
+    expect(l8!.obstacles.some((o) => o.type === 'bumper')).toBe(true);
+    expect(l8!.obstacles.some((o) => o.type === 'laser')).toBe(true);
+    expect(l8!.portals.length).toBeGreaterThanOrEqual(1);
   });
 });

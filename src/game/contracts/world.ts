@@ -1,4 +1,4 @@
-import type { LevelConfig, LevelEntityCounts } from './level';
+import type { CollapsingPlatformPhase, LevelConfig, LevelEntityCounts } from './level';
 import type { CameraPose, GroundContact } from './physics';
 import type { QualityPreset, Vec3 } from './types';
 import type { AssetLoadSummary, VisualRuntimeOptions } from './visual';
@@ -33,6 +33,14 @@ export interface WorldAdapter {
   triggerCheckpointEffect?(position: Vec3): void;
   triggerComboVisual?(count: number, multiplier: number): void;
   triggerGoalCelebration?(position: Vec3): void;
+  triggerBoostPadEffect?(padId: string, position: Vec3, direction: [number, number]): void;
+  triggerJumpPadEffect?(padId: string, position: Vec3): void;
+  triggerBumperEffect?(bumperId: string, position: Vec3): void;
+  syncCollapsingPlatform?(
+    platformId: string,
+    phase: CollapsingPlatformPhase,
+    phaseProgress: number,
+  ): void;
   updateCameraSpeedFov?(horizontalSpeed: number): void;
   getAssetLoadSummary?(): AssetLoadSummary;
   resetEntities(): void;
@@ -52,6 +60,7 @@ export interface WorldAdapter {
   setQualityPreset?(preset: QualityPreset): void;
   setReducedMotion?(reduced: boolean): void;
   setBallSkin?(skinId: string): void;
+  setGuardrailAssist?(enabled: boolean): void;
   setTitleOrbitMode?(active: boolean): void;
   setGhostPose?(position: Vec3 | null): void;
   dispose(): void;

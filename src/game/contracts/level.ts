@@ -14,8 +14,16 @@ const entityIdSchema = z
   .min(1, '实体 ID 不能为空')
   .max(64, '实体 ID 过长');
 
+const vec2Schema = z.tuple([finiteNumber, finiteNumber]);
+const positiveVec2Schema = z.tuple([positiveFinite, positiveFinite]);
 const vec3Schema = z.tuple([finiteNumber, finiteNumber, finiteNumber]);
 const positiveVec3Schema = z.tuple([positiveFinite, positiveFinite, positiveFinite]);
+
+export const GUARDRAIL_SIDE_MODES = ['none', 'both', 'left', 'right'] as const;
+export const GuardrailSideModeSchema = z.enum(GUARDRAIL_SIDE_MODES);
+export type GuardrailSideMode = z.infer<typeof GuardrailSideModeSchema>;
+
+export type CollapsingPlatformPhase = 'solid' | 'shaking' | 'collapsed';
 
 export const BoxPlatformSchema = z.strictObject({
   id: entityIdSchema,
@@ -25,6 +33,7 @@ export const BoxPlatformSchema = z.strictObject({
   rotation: vec3Schema.optional(),
   friction: positiveFinite.optional(),
   restitution: nonNegativeFinite.optional(),
+  guardrails: GuardrailSideModeSchema.default('none'),
 });
 
 export const RampPlatformSchema = z.strictObject({
@@ -38,6 +47,7 @@ export const RampPlatformSchema = z.strictObject({
   yaw: finiteNumber.default(0),
   friction: positiveFinite.optional(),
   restitution: nonNegativeFinite.optional(),
+  guardrails: GuardrailSideModeSchema.default('none'),
 });
 
 export const MovingPlatformSchema = z.strictObject({
@@ -56,12 +66,28 @@ export const MovingPlatformSchema = z.strictObject({
   dwellSharpness: nonNegativeFinite.max(4).default(1.4),
   friction: positiveFinite.optional(),
   restitution: nonNegativeFinite.optional(),
+  guardrails: GuardrailSideModeSchema.default('none'),
+});
+
+export const CollapsingPlatformSchema = z.strictObject({
+  id: entityIdSchema,
+  type: z.literal('collapsing'),
+  position: vec3Schema,
+  size: positiveVec3Schema,
+  friction: positiveFinite.optional(),
+  restitution: nonNegativeFinite.optional(),
+  guardrails: GuardrailSideModeSchema.default('none'),
+  /** 球体踏上后持续震动预警的延迟秒数（0.25..3，默认 0.65） */
+  delaySec: finiteNumber.min(0.25).max(3).default(0.65),
+  /** 坍塌消失后重新凝聚恢复的秒数（1..15，默认 3.5） */
+  respawnSec: finiteNumber.min(1).max(15).default(3.5),
 });
 
 const RawPlatformUnionSchema = z.discriminatedUnion('type', [
   BoxPlatformSchema,
   RampPlatformSchema,
   MovingPlatformSchema,
+  CollapsingPlatformSchema,
 ]);
 
 export const PlatformConfigSchema = z.preprocess((raw) => {
@@ -111,9 +137,51 @@ export const LaserObstacleSchema = z.strictObject({
   phaseOffsetSec: nonNegativeFinite.default(0),
 });
 
+export const BumperObstacleSchema = z.strictObject({
+  id: entityIdSchema,
+  type: z.literal('bumper'),
+  /** 弹射柱底面中心坐标（Y 为所在平台甲板顶面高度） */
+  position: vec3Schema,
+  radius: finiteNumber.min(0.4).max(1.8).default(0.85),
+  bounceSpeed: finiteNumber.min(5).max(18).default(10.5),
+  scoreValue: finiteNumber.min(0).max(500).default(50),
+  cooldownMs: finiteNumber.min(100).max(2000).default(260),
+});
+
 export const ObstacleConfigSchema = z.discriminatedUnion('type', [
   SpinnerObstacleSchema,
   LaserObstacleSchema,
+  BumperObstacleSchema,
+]);
+
+export const BoostPadSchema = z.strictObject({
+  id: entityIdSchema,
+  type: z.literal('boost'),
+  /** 加速带中心坐标（Y 为所在平台甲板顶面高度） */
+  position: vec3Schema,
+  /** [宽度, 长度 depth] */
+  size: positiveVec2Schema,
+  /** 水平加速方向 [dx, dz]（非零向量，运行时归一化） */
+  direction: vec2Schema,
+  boostSpeed: finiteNumber.min(8).max(20).default(14.5),
+  durationSec: finiteNumber.min(0.2).max(2.5).default(0.85),
+  cooldownMs: finiteNumber.min(100).max(2000).default(320),
+});
+
+export const JumpPadSchema = z.strictObject({
+  id: entityIdSchema,
+  type: z.literal('jump'),
+  /** 弹跳垫中心坐标（Y 为所在平台甲板顶面高度） */
+  position: vec3Schema,
+  radius: finiteNumber.min(0.6).max(2.5).default(1.25),
+  launchVelocityY: finiteNumber.min(6).max(16).default(10.2),
+  forwardBoost: vec2Schema.default([0, 0]),
+  cooldownMs: finiteNumber.min(100).max(2000).default(380),
+});
+
+export const PadConfigSchema = z.discriminatedUnion('type', [
+  BoostPadSchema,
+  JumpPadSchema,
 ]);
 
 export const PortalConfigSchema = z.strictObject({
@@ -173,6 +241,7 @@ export const LevelConfigSchema = z
     platforms: z.array(PlatformConfigSchema).min(1, '关卡至少需要包含 1 个平台'),
     coins: z.array(CoinConfigSchema).default([]),
     obstacles: z.array(ObstacleConfigSchema).default([]),
+    pads: z.array(PadConfigSchema).default([]),
     checkpoints: z.array(CheckpointConfigSchema).default([]),
     portals: z.array(PortalConfigSchema).default([]),
     decorations: z.array(DecorationConfigSchema).default([]),
@@ -262,6 +331,33 @@ export const LevelConfigSchema = z
           message: `激光机关 "${obstacle.id}" 的 warningSec (${obstacle.warningSec}) 必须小于 inactiveSec (${obstacle.inactiveSec})`,
         });
       }
+      if (obstacle.type === 'bumper' && obstacle.position[1] <= level.fallY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['obstacles', idx, 'position', 1],
+          message: `弹射柱 "${obstacle.id}" 高度必须高于 fallY (${level.fallY})`,
+        });
+      }
+    });
+
+    level.pads.forEach((pad, idx) => {
+      if (pad.position[1] <= level.fallY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['pads', idx, 'position', 1],
+          message: `交互踏板 "${pad.id}" 高度必须高于 fallY (${level.fallY})`,
+        });
+      }
+      if (pad.type === 'boost') {
+        const dirLen = Math.hypot(pad.direction[0], pad.direction[1]);
+        if (dirLen <= 1e-3) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['pads', idx, 'direction'],
+            message: `加速带 "${pad.id}" 的 direction 必须为非零水平方向向量`,
+          });
+        }
+      }
     });
 
     // 6. 全局实体 ID 唯一性校验
@@ -281,6 +377,7 @@ export const LevelConfigSchema = z
     level.platforms.forEach((p, idx) => checkUnique(p.id, ['platforms', idx, 'id']));
     level.coins.forEach((c, idx) => checkUnique(c.id, ['coins', idx, 'id']));
     level.obstacles.forEach((o, idx) => checkUnique(o.id, ['obstacles', idx, 'id']));
+    level.pads.forEach((pad, idx) => checkUnique(pad.id, ['pads', idx, 'id']));
     level.checkpoints.forEach((cp, idx) => {
       checkUnique(cp.id, ['checkpoints', idx, 'id']);
       if (cp.position[1] <= level.fallY) {
@@ -325,19 +422,39 @@ export const LevelConfigSchema = z
     });
   });
 
-export type BoxPlatformConfig = z.infer<typeof BoxPlatformSchema>;
-export type RampPlatformConfig = z.infer<typeof RampPlatformSchema>;
-export type MovingPlatformConfig = z.infer<typeof MovingPlatformSchema>;
-export type PlatformConfig = z.infer<typeof PlatformConfigSchema>;
+type WithOptionalGuardrails<T extends { guardrails: GuardrailSideMode }> = Omit<
+  T,
+  'guardrails'
+> & {
+  guardrails?: GuardrailSideMode;
+};
+
+export type BoxPlatformConfig = WithOptionalGuardrails<z.infer<typeof BoxPlatformSchema>>;
+export type RampPlatformConfig = WithOptionalGuardrails<z.infer<typeof RampPlatformSchema>>;
+export type MovingPlatformConfig = WithOptionalGuardrails<z.infer<typeof MovingPlatformSchema>>;
+export type CollapsingPlatformConfig = WithOptionalGuardrails<
+  z.infer<typeof CollapsingPlatformSchema>
+>;
+export type PlatformConfig =
+  | BoxPlatformConfig
+  | RampPlatformConfig
+  | MovingPlatformConfig
+  | CollapsingPlatformConfig;
 export type CoinConfig = z.infer<typeof CoinConfigSchema>;
 export type SpinnerObstacleConfig = z.infer<typeof SpinnerObstacleSchema>;
 export type LaserObstacleConfig = z.infer<typeof LaserObstacleSchema>;
+export type BumperObstacleConfig = z.infer<typeof BumperObstacleSchema>;
 export type ObstacleConfig = z.infer<typeof ObstacleConfigSchema>;
+export type BoostPadConfig = z.infer<typeof BoostPadSchema>;
+export type JumpPadConfig = z.infer<typeof JumpPadSchema>;
+export type PadConfig = z.infer<typeof PadConfigSchema>;
 export type CheckpointConfig = z.infer<typeof CheckpointConfigSchema>;
 export type PortalConfig = z.infer<typeof PortalConfigSchema>;
 export type GoalConfig = z.infer<typeof GoalConfigSchema>;
 export type DecorationConfig = z.infer<typeof DecorationConfigSchema>;
-export type LevelConfig = z.infer<typeof LevelConfigSchema>;
+export type LevelConfig = Omit<z.infer<typeof LevelConfigSchema>, 'platforms'> & {
+  platforms: PlatformConfig[];
+};
 
 export interface LevelCatalogItem {
   id: string;

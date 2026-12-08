@@ -4,6 +4,9 @@ import orbit02Raw from './orbit-02.json';
 import orbit03Raw from './orbit-03.json';
 import orbit04Raw from './orbit-04.json';
 import orbit05Raw from './orbit-05.json';
+import orbit06Raw from './orbit-06.json';
+import orbit07Raw from './orbit-07.json';
+import orbit08Raw from './orbit-08.json';
 
 export const DEFAULT_LEVEL_ID = 'orbit-01' as const;
 
@@ -13,6 +16,9 @@ export const BUILTIN_LEVEL_CONFIGS: readonly unknown[] = [
   orbit03Raw,
   orbit04Raw,
   orbit05Raw,
+  orbit06Raw,
+  orbit07Raw,
+  orbit08Raw,
 ];
 
 export const BUILTIN_LEVEL_PARSED: readonly LevelConfig[] = BUILTIN_LEVEL_CONFIGS.map((raw) =>
@@ -22,6 +28,11 @@ export const BUILTIN_LEVEL_PARSED: readonly LevelConfig[] = BUILTIN_LEVEL_CONFIG
 export const BUILTIN_LEVEL_CATALOG: readonly LevelCatalogItem[] = BUILTIN_LEVEL_PARSED.map(
   (level, index) => {
     const mechanicSet = new Set<string>();
+    if (Math.abs(level.gravity[1]) < 8.5) {
+      mechanicSet.add('低重力');
+    }
+    let hasLowFriction = false;
+    let hasGuardrails = false;
     for (const platform of level.platforms) {
       if (platform.type === 'ramp') {
         mechanicSet.add('斜坡');
@@ -31,6 +42,27 @@ export const BUILTIN_LEVEL_CATALOG: readonly LevelCatalogItem[] = BUILTIN_LEVEL_
         } else {
           mechanicSet.add('移动平台');
         }
+      } else if (platform.type === 'collapsing') {
+        mechanicSet.add('碎裂踏板');
+      }
+      if (platform.guardrails && platform.guardrails !== 'none') {
+        hasGuardrails = true;
+      }
+      if (typeof platform.friction === 'number' && platform.friction <= 0.42) {
+        hasLowFriction = true;
+      }
+    }
+    if (hasLowFriction) {
+      mechanicSet.add('冰面低阻');
+    }
+    if (hasGuardrails) {
+      mechanicSet.add('能量护轨');
+    }
+    for (const pad of level.pads) {
+      if (pad.type === 'boost') {
+        mechanicSet.add('加速带');
+      } else if (pad.type === 'jump') {
+        mechanicSet.add('弹跳垫');
       }
     }
     for (const obstacle of level.obstacles) {
@@ -38,6 +70,8 @@ export const BUILTIN_LEVEL_CATALOG: readonly LevelCatalogItem[] = BUILTIN_LEVEL_
         mechanicSet.add('旋转扫杆');
       } else if (obstacle.type === 'laser') {
         mechanicSet.add('周期激光');
+      } else if (obstacle.type === 'bumper') {
+        mechanicSet.add('弹射柱');
       }
     }
     if (level.portals.length > 0) {

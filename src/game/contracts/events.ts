@@ -1,3 +1,4 @@
+import type { CollapsingPlatformPhase } from './level';
 import type { FailReason, Phase, Vec3 } from './types';
 
 export interface CheckpointSplitSnapshot {
@@ -15,6 +16,30 @@ export interface GameEvents {
   'player:land': { impact: number };
   'player:collision': { impact: number; position: Vec3 };
   'player:teleported': { id: string; from: Vec3; to: Vec3 };
+  'pad:boost': {
+    id: string;
+    position: Vec3;
+    direction: [number, number];
+    boostSpeed: number;
+    durationSec: number;
+  };
+  'pad:jump': {
+    id: string;
+    position: Vec3;
+    launchVelocityY: number;
+    forwardBoost: [number, number];
+  };
+  'bumper:hit': {
+    id: string;
+    position: Vec3;
+    bounceSpeed: number;
+    scoreValue: number;
+  };
+  'platform:collapsing': {
+    id: string;
+    phase: CollapsingPlatformPhase;
+    position: Vec3;
+  };
   'player:failed': { reason: FailReason; progress: number };
   'player:respawned': { position: [number, number, number]; respawnCount: number };
   'checkpoint:reached': { id: string };

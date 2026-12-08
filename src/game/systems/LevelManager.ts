@@ -1,12 +1,25 @@
 import {
   parseLevelConfig,
   type CheckpointProgressTick,
+  type CollapsingPlatformPhase,
   type LevelCatalogItem,
   type LevelConfig,
   type LevelProgressSnapshot,
   type Vec3,
 } from '@/game/contracts';
-import { isBallTouchingActiveLaser } from './mechanismMath';
+import {
+  computeBoostPadVelocity,
+  computeBumperBounceVelocity,
+  computeJumpPadVelocity,
+  createCollapsingPlatformState,
+  isBallOnBoostPad,
+  isBallOnCollapsingPlatform,
+  isBallOnJumpPad,
+  isBallTouchingActiveLaser,
+  isBallTouchingBumper,
+  stepCollapsingPlatformState,
+  type CollapsingPlatformState,
+} from './mechanismMath';
 
 export interface CollectedCoinFact {
   id: string;
@@ -33,11 +46,49 @@ export interface LevelPortalTriggerFact {
   to: Vec3;
 }
 
+export interface LevelBoostPadTriggerFact {
+  id: string;
+  position: Vec3;
+  direction: [number, number];
+  boostSpeed: number;
+  durationSec: number;
+  targetVelocityXZ: [number, number];
+}
+
+export interface LevelJumpPadTriggerFact {
+  id: string;
+  position: Vec3;
+  launchVelocityY: number;
+  forwardBoost: [number, number];
+  targetVelocity: Vec3;
+}
+
+export interface LevelBumperHitFact {
+  id: string;
+  position: Vec3;
+  bounceSpeed: number;
+  scoreValue: number;
+  targetVelocity: Vec3;
+  normalXZ: [number, number];
+}
+
+export interface CollapsingPlatformSyncFact {
+  id: string;
+  position: Vec3;
+  phase: CollapsingPlatformPhase;
+  phaseProgress: number;
+  transitionedTo: CollapsingPlatformPhase | null;
+}
+
 export interface LevelEvaluationResult {
   collectedCoins: CollectedCoinFact[];
   reachedCheckpoints: string[];
   hazardHit: LevelHazardHitFact | null;
   portalTrigger: LevelPortalTriggerFact | null;
+  boostPadTrigger: LevelBoostPadTriggerFact | null;
+  jumpPadTrigger: LevelJumpPadTriggerFact | null;
+  bumperHit: LevelBumperHitFact | null;
+  collapsingUpdates: CollapsingPlatformSyncFact[];
   completion: LevelCompletionFact | null;
 }
 
@@ -53,6 +104,11 @@ export class LevelManager {
   private readonly collectedCoinIds = new Set<string>();
   private readonly reachedCheckpointIds = new Set<string>();
   private readonly portalCooldownUntilMs = new Map<string, number>();
+  private readonly boostPadCooldownUntilMs = new Map<string, number>();
+  private readonly jumpPadCooldownUntilMs = new Map<string, number>();
+  private readonly bumperCooldownUntilMs = new Map<string, number>();
+  private readonly collapsingStates = new Map<string, CollapsingPlatformState>();
+  private lastEvaluateElapsedMs: number | null = null;
   private activeCheckpointId: string | null = null;
   private activeRespawnPosition: Vec3 = [0, 1.5, 0];
   private deaths = 0;
@@ -94,6 +150,9 @@ export class LevelManager {
     const entries = Array.from(this.levels.values()).map((level, index) => {
       const mechanicSet = new Set<string>();
       for (const platform of level.platforms) {
+        if (platform.guardrails && platform.guardrails !== 'none') {
+          mechanicSet.add('能量护轨');
+        }
         if (platform.type === 'ramp') {
           mechanicSet.add('斜坡');
         } else if (platform.type === 'moving') {
@@ -102,6 +161,8 @@ export class LevelManager {
           } else {
             mechanicSet.add('移动平台');
           }
+        } else if (platform.type === 'collapsing') {
+          mechanicSet.add('碎裂踏板');
         }
       }
       for (const obstacle of level.obstacles) {
@@ -109,7 +170,19 @@ export class LevelManager {
           mechanicSet.add('旋转扫杆');
         } else if (obstacle.type === 'laser') {
           mechanicSet.add('周期激光');
+        } else if (obstacle.type === 'bumper') {
+          mechanicSet.add('弹射柱');
         }
+      }
+      for (const pad of level.pads) {
+        if (pad.type === 'boost') {
+          mechanicSet.add('加速带');
+        } else if (pad.type === 'jump') {
+          mechanicSet.add('弹跳垫');
+        }
+      }
+      if (Math.abs(level.gravity[1]) < 8.5) {
+        mechanicSet.add('低重力');
       }
       if (level.portals.length > 0) {
         mechanicSet.add('传送门');
@@ -198,10 +271,39 @@ export class LevelManager {
     this.resetRunState();
   }
 
+  /**
+   * 仅重置所有碎裂踏板回 solid 状态（例如重生后避免玩家出生在已坍塌的桥面上），
+   * 返回需要同步回 solid 态的平台 ID 列表。
+   */
+  public resetCollapsingPlatforms(): string[] {
+    const resetIds: string[] = [];
+    const level = this.activeLevel;
+    if (!level) {
+      return resetIds;
+    }
+    for (const platform of level.platforms) {
+      if (platform.type === 'collapsing') {
+        const prev = this.collapsingStates.get(platform.id);
+        if (!prev || prev.phase !== 'solid') {
+          resetIds.push(platform.id);
+        }
+        this.collapsingStates.set(platform.id, createCollapsingPlatformState());
+      }
+    }
+    return resetIds;
+  }
+
+  public getCollapsingPlatformState(platformId: string): CollapsingPlatformState | null {
+    const state = this.collapsingStates.get(platformId);
+    return state ? { ...state } : null;
+  }
+
   public evaluateStep(
     ballPosition: Vec3,
     ballRadius: number,
     elapsedMs: number,
+    ballVelocity: Vec3 = [0, 0, 0],
+    dtSec?: number,
   ): LevelEvaluationResult {
     const level = this.activeLevel;
     if (!level || this.completed) {
@@ -210,12 +312,25 @@ export class LevelManager {
         reachedCheckpoints: [],
         hazardHit: null,
         portalTrigger: null,
+        boostPadTrigger: null,
+        jumpPadTrigger: null,
+        bumperHit: null,
+        collapsingUpdates: [],
         completion: null,
       };
     }
 
+    const stepDtSec =
+      dtSec !== undefined && Number.isFinite(dtSec) && dtSec >= 0
+        ? dtSec
+        : this.lastEvaluateElapsedMs === null
+          ? 0
+          : Math.max(0, (elapsedMs - this.lastEvaluateElapsedMs) / 1000);
+    this.lastEvaluateElapsedMs = elapsedMs;
+
     const collectedCoins: CollectedCoinFact[] = [];
     const reachedCheckpoints: string[] = [];
+    const collapsingUpdates: CollapsingPlatformSyncFact[] = [];
     const roundedTimeMs = Math.round(elapsedMs);
     const elapsedSec = elapsedMs / 1000;
     this.currentProgress = this.computeProgress(ballPosition);
@@ -235,8 +350,92 @@ export class LevelManager {
             position: [...ballPosition],
           },
           portalTrigger: null,
+          boostPadTrigger: null,
+          jumpPadTrigger: null,
+          bumperHit: null,
+          collapsingUpdates,
           completion: null,
         };
+      }
+    }
+
+    // 0.5 碎裂踏板状态机更新（solid -> shaking -> collapsed -> solid）
+    for (const platform of level.platforms) {
+      if (platform.type !== 'collapsing') {
+        continue;
+      }
+      const prevState = this.collapsingStates.get(platform.id) ?? createCollapsingPlatformState();
+      const ballOn =
+        prevState.phase === 'solid' && isBallOnCollapsingPlatform(ballPosition, ballRadius, platform);
+      const stepRes = stepCollapsingPlatformState(prevState, platform, ballOn, stepDtSec);
+      this.collapsingStates.set(platform.id, stepRes.state);
+      if (stepRes.state.phase !== 'solid' || stepRes.transitionedTo !== null) {
+        collapsingUpdates.push({
+          id: platform.id,
+          position: [...platform.position],
+          phase: stepRes.state.phase,
+          phaseProgress: stepRes.state.phaseProgress,
+          transitionedTo: stepRes.transitionedTo,
+        });
+      }
+    }
+
+    // 0.6 加速带与弹跳垫判定（独立防抖冷却）
+    let boostPadTrigger: LevelBoostPadTriggerFact | null = null;
+    let jumpPadTrigger: LevelJumpPadTriggerFact | null = null;
+    for (const pad of level.pads) {
+      if (pad.type === 'boost' && !boostPadTrigger) {
+        const cooldownUntil = this.boostPadCooldownUntilMs.get(pad.id) ?? -Infinity;
+        if (elapsedMs >= cooldownUntil && isBallOnBoostPad(ballPosition, ballRadius, pad)) {
+          this.boostPadCooldownUntilMs.set(pad.id, elapsedMs + pad.cooldownMs);
+          const velResult = computeBoostPadVelocity(ballVelocity, pad);
+          boostPadTrigger = {
+            id: pad.id,
+            position: [...pad.position],
+            direction: velResult.direction,
+            boostSpeed: pad.boostSpeed,
+            durationSec: pad.durationSec,
+            targetVelocityXZ: velResult.targetVelocityXZ,
+          };
+        }
+      } else if (pad.type === 'jump' && !jumpPadTrigger) {
+        const cooldownUntil = this.jumpPadCooldownUntilMs.get(pad.id) ?? -Infinity;
+        if (elapsedMs >= cooldownUntil && isBallOnJumpPad(ballPosition, ballRadius, pad)) {
+          this.jumpPadCooldownUntilMs.set(pad.id, elapsedMs + pad.cooldownMs);
+          jumpPadTrigger = {
+            id: pad.id,
+            position: [...pad.position],
+            launchVelocityY: pad.launchVelocityY,
+            forwardBoost: [...pad.forwardBoost],
+            targetVelocity: computeJumpPadVelocity(ballVelocity, pad),
+          };
+        }
+      }
+    }
+
+    // 0.7 霓虹弹射柱判定（非致死径向反弹 + 奖励加分 + 独立冷却）
+    let bumperHit: LevelBumperHitFact | null = null;
+    for (const obstacle of level.obstacles) {
+      if (obstacle.type !== 'bumper') {
+        continue;
+      }
+      const cooldownUntil = this.bumperCooldownUntilMs.get(obstacle.id) ?? -Infinity;
+      if (elapsedMs < cooldownUntil) {
+        continue;
+      }
+      if (isBallTouchingBumper(ballPosition, ballRadius, obstacle)) {
+        this.bumperCooldownUntilMs.set(obstacle.id, elapsedMs + obstacle.cooldownMs);
+        this.rawScore += obstacle.scoreValue;
+        const bounce = computeBumperBounceVelocity(ballPosition, ballVelocity, obstacle);
+        bumperHit = {
+          id: obstacle.id,
+          position: [...obstacle.position],
+          bounceSpeed: obstacle.bounceSpeed,
+          scoreValue: obstacle.scoreValue,
+          targetVelocity: bounce.velocity,
+          normalXZ: bounce.normalXZ,
+        };
+        break;
       }
     }
 
@@ -348,6 +547,10 @@ export class LevelManager {
       reachedCheckpoints,
       hazardHit: null,
       portalTrigger,
+      boostPadTrigger,
+      jumpPadTrigger,
+      bumperHit,
+      collapsingUpdates,
       completion,
     };
   }
@@ -382,6 +585,18 @@ export class LevelManager {
     this.collectedCoinIds.clear();
     this.reachedCheckpointIds.clear();
     this.portalCooldownUntilMs.clear();
+    this.boostPadCooldownUntilMs.clear();
+    this.jumpPadCooldownUntilMs.clear();
+    this.bumperCooldownUntilMs.clear();
+    this.collapsingStates.clear();
+    this.lastEvaluateElapsedMs = null;
+    if (this.activeLevel) {
+      for (const platform of this.activeLevel.platforms) {
+        if (platform.type === 'collapsing') {
+          this.collapsingStates.set(platform.id, createCollapsingPlatformState());
+        }
+      }
+    }
     this.activeCheckpointId = null;
     this.activeRespawnPosition = this.activeLevel ? [...this.activeLevel.spawn] : [0, 1.5, 0];
     this.deaths = 0;

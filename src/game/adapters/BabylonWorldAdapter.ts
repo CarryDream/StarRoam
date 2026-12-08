@@ -33,10 +33,12 @@ import {
   type AssetLoadSummary,
   type BallTelemetry,
   type CameraPose,
+  type CollapsingPlatformPhase,
   type CoreAssetId,
   type GroundContact,
   type LevelConfig,
   type LevelEntityCounts,
+  type PlatformConfig,
   type QualityPreset,
   type Vec3,
   type WorldAdapter,
@@ -66,6 +68,13 @@ import {
   type LevelEntityHandle,
   type LevelSharedMaterials,
 } from '@/game/entities';
+import {
+  createAssistGuardrailEntity,
+  createDefaultPadRegistry,
+  type BumperEntityHandle,
+  type CollapsingPlatformEntityHandle,
+  type PadEntityHandle,
+} from '@/game/entities/babylonFactories';
 import { applyUnifiedSceneEnvironment, type UnifiedEnvironmentHandle } from '@/game/themes';
 import { loadHavokRuntime } from './havokLoader';
 
@@ -166,6 +175,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private readonly maxDevicePixelRatio: number;
   private readonly platformRegistry = createDefaultPlatformRegistry();
   private readonly obstacleRegistry = createDefaultObstacleRegistry();
+  private readonly padRegistry = createDefaultPadRegistry();
 
   private engine: Engine | null = null;
   private scene: Scene | null = null;
@@ -184,10 +194,16 @@ export class BabylonWorldAdapter implements WorldAdapter {
 
   private levelSharedMaterials: LevelSharedMaterials | null = null;
   private levelEntityHandles: LevelEntityHandle[] = [];
+  private assistGuardrailHandles: LevelEntityHandle[] = [];
+  private currentLevelPlatforms: PlatformConfig[] = [];
   private goalPortalHandle: LevelEntityHandle | null = null;
   private coinHandles = new Map<string, CoinEntityHandle>();
   private checkpointHandles = new Map<string, CheckpointEntityHandle>();
+  private collapsingHandles = new Map<string, CollapsingPlatformEntityHandle>();
+  private bumperHandles = new Map<string, BumperEntityHandle>();
+  private padHandles = new Map<string, PadEntityHandle>();
   private movingPlatformVelocities = new Map<PhysicsBody, Vec3>();
+  private guardrailAssistEnabled = false;
 
   private currentSpawn: Vec3 = [...DEFAULT_SPAWN];
   private currentGoalCenter: Vec3 = [0, 1.82, 10];
@@ -357,6 +373,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
       ],
       coins: [],
       obstacles: [],
+      pads: [],
       checkpoints: [],
       portals: [],
       decorations: [],
@@ -429,14 +446,28 @@ export class BabylonWorldAdapter implements WorldAdapter {
       movingPlatformVelocities: this.movingPlatformVelocities,
     };
 
+    this.currentLevelPlatforms = [...level.platforms];
+
     for (const platformCfg of level.platforms) {
       const handle = this.platformRegistry.create(platformCfg.type, platformCfg, entityContext);
+      if (platformCfg.type === 'collapsing') {
+        this.collapsingHandles.set(platformCfg.id, handle as CollapsingPlatformEntityHandle);
+      }
       this.levelEntityHandles.push(handle);
     }
 
     for (const obstacleCfg of level.obstacles) {
       const handle = this.obstacleRegistry.create(obstacleCfg.type, obstacleCfg, entityContext);
+      if (obstacleCfg.type === 'bumper') {
+        this.bumperHandles.set(obstacleCfg.id, handle as BumperEntityHandle);
+      }
       this.levelEntityHandles.push(handle);
+    }
+
+    for (const padCfg of level.pads) {
+      const padHandle = this.padRegistry.create(padCfg.type, padCfg, entityContext);
+      this.padHandles.set(padCfg.id, padHandle);
+      this.levelEntityHandles.push(padHandle);
     }
 
     for (const coinCfg of level.coins) {
@@ -464,6 +495,10 @@ export class BabylonWorldAdapter implements WorldAdapter {
     const goalHandle = createGoalPortalEntity(level.goal, entityContext);
     this.goalPortalHandle = goalHandle;
     this.levelEntityHandles.push(goalHandle);
+
+    if (this.guardrailAssistEnabled) {
+      this.syncAssistGuardrails();
+    }
 
     this.buildPlayerBall(this.scene, level.spawn);
 
@@ -565,6 +600,68 @@ export class BabylonWorldAdapter implements WorldAdapter {
       return;
     }
     this.effectsRig?.spawnPortalFlash(from, to);
+  }
+
+  public triggerBoostPadEffect(
+    padId: string,
+    position: Vec3,
+    direction: [number, number],
+  ): void {
+    if (this.disposed) {
+      return;
+    }
+    this.padHandles.get(padId)?.triggerFeedback();
+    if (!this.reducedMotion) {
+      this.ballSquashAmount = -0.1;
+    }
+    this.effectsRig?.spawnBoostBurst(position, direction);
+  }
+
+  public triggerJumpPadEffect(padId: string, position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.padHandles.get(padId)?.triggerFeedback();
+    if (!this.reducedMotion) {
+      this.ballSquashAmount = 0.2;
+    }
+    this.effectsRig?.spawnJumpPadBurst(position);
+  }
+
+  public triggerBumperEffect(bumperId: string, position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.bumperHandles.get(bumperId)?.triggerPulse();
+    if (!this.reducedMotion) {
+      this.ballSquashAmount = -0.15;
+    }
+    this.effectsRig?.spawnBumperShockwave(position);
+  }
+
+  public syncCollapsingPlatform(
+    platformId: string,
+    phase: CollapsingPlatformPhase,
+    phaseProgress: number,
+  ): void {
+    if (this.disposed) {
+      return;
+    }
+    this.collapsingHandles
+      .get(platformId)
+      ?.syncPhase(phase, phaseProgress, this.reducedMotion);
+  }
+
+  public setGuardrailAssist(enabled: boolean): void {
+    if (this.disposed) {
+      return;
+    }
+    const next = Boolean(enabled);
+    if (this.guardrailAssistEnabled === next) {
+      return;
+    }
+    this.guardrailAssistEnabled = next;
+    this.syncAssistGuardrails();
   }
 
   public updateCameraSpeedFov(horizontalSpeed: number): void {
@@ -743,6 +840,10 @@ export class BabylonWorldAdapter implements WorldAdapter {
     let bodies = this.ballAggregate ? 1 : 0;
 
     for (const handle of this.levelEntityHandles) {
+      meshes += handle.meshes.filter((m) => !m.isDisposed()).length;
+      bodies += handle.aggregates.length;
+    }
+    for (const handle of this.assistGuardrailHandles) {
       meshes += handle.meshes.filter((m) => !m.isDisposed()).length;
       bodies += handle.aggregates.length;
     }
@@ -1528,6 +1629,49 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.effectsRig?.setReducedMotion(this.reducedMotion);
   }
 
+  private syncAssistGuardrails(): void {
+    this.disposeAssistGuardrails();
+    for (const collapsing of this.collapsingHandles.values()) {
+      collapsing.setAssistGuardrails(this.guardrailAssistEnabled);
+    }
+
+    if (
+      !this.guardrailAssistEnabled ||
+      !this.scene ||
+      !this.havokPlugin ||
+      !this.assetLibrary ||
+      !this.levelSharedMaterials ||
+      this.disposed
+    ) {
+      return;
+    }
+
+    const entityContext: BabylonEntityContext = {
+      scene: this.scene,
+      havokPlugin: this.havokPlugin,
+      assets: this.assetLibrary,
+      materials: this.levelSharedMaterials,
+      movingPlatformVelocities: this.movingPlatformVelocities,
+    };
+
+    for (const platformCfg of this.currentLevelPlatforms) {
+      if (platformCfg.type !== 'box' && platformCfg.type !== 'ramp') {
+        continue;
+      }
+      const handle = createAssistGuardrailEntity(platformCfg, entityContext);
+      if (handle) {
+        this.assistGuardrailHandles.push(handle);
+      }
+    }
+  }
+
+  private disposeAssistGuardrails(): void {
+    for (const handle of this.assistGuardrailHandles) {
+      handle.dispose();
+    }
+    this.assistGuardrailHandles = [];
+  }
+
   private clearLevelEntities(): void {
     this.goalWarpState = null;
     this.goalPortalHandle = null;
@@ -1535,6 +1679,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.hasBaseCameraPose = false;
     this.titleOrbitExitBlend = null;
     this.disposeGhostRig();
+    this.disposeAssistGuardrails();
     this.effectsRig?.clearLevelEffects();
 
     if (this.ballAggregate) {
@@ -1563,8 +1708,12 @@ export class BabylonWorldAdapter implements WorldAdapter {
       handle.dispose();
     }
     this.levelEntityHandles = [];
+    this.currentLevelPlatforms = [];
     this.coinHandles.clear();
     this.checkpointHandles.clear();
+    this.collapsingHandles.clear();
+    this.bumperHandles.clear();
+    this.padHandles.clear();
     this.movingPlatformVelocities.clear();
 
     if (this.levelSharedMaterials) {

@@ -534,6 +534,112 @@ export class UnifiedEffectsRig {
     }
   }
 
+  public spawnBoostBurst(position: Vec3, direction: readonly [number, number]): void {
+    if (this.disposed) {
+      return;
+    }
+    const burstPos: Vec3 = [position[0], position[1] + 0.18, position[2]];
+    this.triggerRing(
+      burstPos,
+      ART_PALETTE.edge,
+      0.62,
+      2.85,
+      this.reducedMotion ? 0.2 : 0.34,
+      0.92,
+    );
+    if (!this.reducedMotion) {
+      this.triggerRing(
+        [position[0], position[1] + 0.32, position[2]],
+        ART_PALETTE.reward,
+        0.44,
+        2.15,
+        0.26,
+        0.82,
+      );
+    }
+    if (this.coinBurstEmitter && this.coinBurstSystem) {
+      this.coinBurstEmitter.position.set(
+        position[0] - direction[0] * 0.2,
+        position[1] + 0.35,
+        position[2] - direction[1] * 0.2,
+      );
+      this.coinBurstSystem.color1 = Color4.FromHexString(`${ART_PALETTE.edge}FF`);
+      this.coinBurstSystem.color2 = Color4.FromHexString(`${ART_PALETTE.reward}FF`);
+      const budget = QUALITY_PROFILES[this.qualityPreset].particleBudget;
+      this.coinBurstSystem.manualEmitCount = this.reducedMotion
+        ? Math.min(8, budget)
+        : Math.min(budget, 22);
+      this.coinBurstSystem.start();
+    }
+  }
+
+  public spawnJumpPadBurst(position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.triggerRing(
+      [position[0], position[1] + 0.12, position[2]],
+      ART_PALETTE.safe,
+      0.7,
+      3.05,
+      this.reducedMotion ? 0.22 : 0.42,
+      0.94,
+    );
+    if (!this.reducedMotion) {
+      this.triggerRing(
+        [position[0], position[1] + 0.46, position[2]],
+        ART_PALETTE.edge,
+        0.48,
+        2.35,
+        0.34,
+        0.84,
+      );
+    }
+    if (this.coinBurstEmitter && this.coinBurstSystem) {
+      this.coinBurstEmitter.position.set(position[0], position[1] + 0.25, position[2]);
+      this.coinBurstSystem.color1 = Color4.FromHexString(`${ART_PALETTE.safe}FF`);
+      this.coinBurstSystem.color2 = Color4.FromHexString(`${ART_PALETTE.edge}FF`);
+      const budget = QUALITY_PROFILES[this.qualityPreset].particleBudget;
+      this.coinBurstSystem.manualEmitCount = this.reducedMotion
+        ? Math.min(8, budget)
+        : Math.min(budget, 20);
+      this.coinBurstSystem.start();
+    }
+  }
+
+  public spawnBumperShockwave(position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    const shockPos: Vec3 = [position[0], position[1] + 0.62, position[2]];
+    this.triggerRing(
+      shockPos,
+      '#FF4FD8',
+      0.78,
+      3.35,
+      this.reducedMotion ? 0.22 : 0.36,
+      0.95,
+    );
+    if (!this.reducedMotion) {
+      this.triggerRing(
+        [position[0], position[1] + 0.45, position[2]],
+        ART_PALETTE.reward,
+        0.62,
+        2.55,
+        0.28,
+        0.86,
+      );
+    }
+    if (this.collisionEmitter && this.collisionSystem) {
+      this.collisionEmitter.position.set(shockPos[0], shockPos[1], shockPos[2]);
+      const budget = QUALITY_PROFILES[this.qualityPreset].particleBudget;
+      this.collisionSystem.manualEmitCount = this.reducedMotion
+        ? Math.min(6, budget)
+        : Math.min(budget, 18);
+      this.collisionSystem.start();
+    }
+  }
+
   public spawnCoinBurst(position: Vec3, comboCount = this.comboCount): void {
     if (this.disposed) {
       return;

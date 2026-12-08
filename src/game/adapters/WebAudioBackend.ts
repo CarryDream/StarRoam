@@ -251,6 +251,117 @@ export class WebAudioBackend implements AudioBackend {
         );
         return 130;
       }
+      case 'boost': {
+        this.scheduleTone(
+          this.sfxGain,
+          'sawtooth',
+          210 * pitch,
+          920 * pitch,
+          t0,
+          0.26,
+          0.16 * vol,
+          1650,
+        );
+        this.scheduleTone(
+          this.sfxGain,
+          'triangle',
+          440 * pitch,
+          1420 * pitch,
+          t0 + 0.02,
+          0.24,
+          0.15 * vol,
+        );
+        this.scheduleTone(
+          this.sfxGain,
+          'sine',
+          880 * pitch,
+          1760 * pitch,
+          t0 + 0.06,
+          0.2,
+          0.09 * vol,
+        );
+        return 320;
+      }
+      case 'jump-pad': {
+        this.scheduleTone(this.sfxGain, 'sine', 260 * pitch, 1080 * pitch, t0, 0.2, 0.24 * vol);
+        this.scheduleTone(
+          this.sfxGain,
+          'triangle',
+          587.33 * pitch,
+          1174.66 * pitch,
+          t0 + 0.03,
+          0.19,
+          0.15 * vol,
+        );
+        this.scheduleTone(
+          this.sfxGain,
+          'sine',
+          1567.98 * pitch,
+          1760 * pitch,
+          t0 + 0.06,
+          0.14,
+          0.08 * vol,
+        );
+        return 260;
+      }
+      case 'bumper': {
+        this.scheduleTone(this.sfxGain, 'sine', 540 * pitch, 175 * pitch, t0, 0.11, 0.25 * vol);
+        this.scheduleTone(
+          this.sfxGain,
+          'triangle',
+          1046.5 * pitch,
+          1567.98 * pitch,
+          t0 + 0.015,
+          0.13,
+          0.18 * vol,
+        );
+        this.scheduleTone(
+          this.sfxGain,
+          'sine',
+          1318.51 * pitch,
+          1975.53 * pitch,
+          t0 + 0.045,
+          0.12,
+          0.11 * vol,
+        );
+        return 210;
+      }
+      case 'collapse-warn': {
+        this.scheduleTone(
+          this.sfxGain,
+          'triangle',
+          720 * pitch,
+          520 * pitch,
+          t0,
+          0.065,
+          0.13 * vol,
+          1500,
+        );
+        this.scheduleTone(
+          this.sfxGain,
+          'triangle',
+          610 * pitch,
+          410 * pitch,
+          t0 + 0.075,
+          0.075,
+          0.12 * vol,
+          1350,
+        );
+        return 190;
+      }
+      case 'rail-graze': {
+        this.scheduleTone(
+          this.sfxGain,
+          'triangle',
+          420 * pitch,
+          680 * pitch,
+          t0,
+          0.085,
+          0.11 * vol,
+          1800,
+        );
+        return 110;
+      }
       case 'button': {
         this.scheduleTone(this.sfxGain, 'sine', 740, 920, t0, 0.055, 0.15 * vol);
         return 70;

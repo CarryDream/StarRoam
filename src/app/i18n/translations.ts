@@ -75,6 +75,9 @@ export interface UiTranslationDictionary {
     readonly touchOff: string;
     readonly reducedMotionOn: string;
     readonly reducedMotionOff: string;
+    readonly guardrailAssistOn: string;
+    readonly guardrailAssistOff: string;
+    readonly guardrailAssistTitle: string;
     readonly showcaseBtn: string;
     readonly showcaseTitle: string;
     readonly telemetryBtn: string;
@@ -139,6 +142,11 @@ export interface UiTranslationDictionary {
     readonly skinLockedFallback: string;
     readonly qualitySubtitle: string;
     readonly qualityOptions: Record<QualityPreset, string>;
+    readonly guardrailSubtitle: string;
+    readonly guardrailLabel: string;
+    readonly guardrailDesc: string;
+    readonly guardrailStatusOn: string;
+    readonly guardrailStatusOff: string;
     readonly sliderMaster: string;
     readonly sliderMusic: string;
     readonly sliderSfx: string;
@@ -164,9 +172,14 @@ export interface UiTranslationDictionary {
   };
   readonly levelSelect: {
     readonly ariaLabel: string;
-    readonly eyebrow: string;
+    readonly eyebrow: (total: number) => string;
     readonly title: string;
     readonly unlockedSummary: (unlocked: number, total: number) => string;
+    readonly chapter1Title: string;
+    readonly chapter1Subtitle: string;
+    readonly chapter2Title: string;
+    readonly chapter2Subtitle: string;
+    readonly chapterSummary: (unlocked: number, total: number) => string;
     readonly starsAria: (stars: number) => string;
     readonly parTime: (seconds: number) => string;
     readonly coinsCount: (count: number) => string;
@@ -334,7 +347,7 @@ const ZH_CN: UiTranslationDictionary = {
       5: '传奇时刻!',
     },
     levelSelectBtn: '选关',
-    levelSelectTitle: '打开 5 关星际航图与进度解锁',
+    levelSelectTitle: '打开星际航图与进度解锁',
     growthBtn: '成就',
     growthTitle: '打开成长档案：查看 10 项成就与 6 款能量球皮肤',
     metricsAria: '实时战况',
@@ -373,6 +386,9 @@ const ZH_CN: UiTranslationDictionary = {
     touchOff: '触控：关',
     reducedMotionOn: '动态效果：已减弱',
     reducedMotionOff: '动态效果：标准',
+    guardrailAssistOn: '护轨：开',
+    guardrailAssistOff: '护轨：关',
+    guardrailAssistTitle: '开启或关闭赛道边缘全息能量护轨，防止球体从左右边缘滑落',
     showcaseBtn: '资产展台',
     showcaseTitle: '打开固定相机核心资产验收展台',
     telemetryBtn: '遥测',
@@ -441,6 +457,11 @@ const ZH_CN: UiTranslationDictionary = {
       medium: '中画质',
       high: '高画质',
     },
+    guardrailSubtitle: '防掉落辅助',
+    guardrailLabel: '边缘护轨辅助',
+    guardrailDesc: '开启后在赛道两侧部署全息能量护轨，有效防止球体从左右边缘滚动掉落。',
+    guardrailStatusOn: '已开启',
+    guardrailStatusOff: '已关闭',
     sliderMaster: '主音量',
     sliderMusic: '音乐',
     sliderSfx: '音效',
@@ -467,9 +488,14 @@ const ZH_CN: UiTranslationDictionary = {
   },
   levelSelect: {
     ariaLabel: '星际航图关卡选择',
-    eyebrow: 'ORBIT CAMPAIGN · 5 STAGES',
+    eyebrow: (total) => `ORBIT CAMPAIGN · ${total} STAGES`,
     title: '星际航图 · 选择关卡',
     unlockedSummary: (unlocked, total) => `已解锁 ${unlocked} / ${total}`,
+    chapter1Title: '第一章 · 星际启航 (1–5)',
+    chapter1Subtitle: '经典星际轨道 · 基础跳跃与核心机关',
+    chapter2Title: '第二章 · 深空进阶 (6–8)',
+    chapter2Subtitle: '长距赛道 · 能量护轨 · 加速带 · 弹跳垫 · 弹射柱',
+    chapterSummary: (unlocked, total) => `${unlocked}/${total} 已解锁`,
     starsAria: (stars) => `最佳星级 ${stars} / 3`,
     parTime: (seconds) => `目标 ${seconds}s`,
     coinsCount: (count) => `金币 ${count}`,
@@ -553,7 +579,7 @@ const ZH_CN: UiTranslationDictionary = {
     eyebrow: 'PORTAL REACHED · LEVEL COMPLETE',
     newRecordBadge: '★ 新纪录！',
     title: (levelName) => `关卡通关 · ${levelName}`,
-    campaignClearNote: '★ 恭喜完成星际启航全部 5 关挑战！可随时重玩刷新三星与纪录。',
+    campaignClearNote: '★ 恭喜完成星际启航全部 8 关挑战！可随时重玩刷新三星与纪录。',
     starsAria: (stars) => `获得 ${stars} 颗星（满分 3 星）`,
     statScore: '最终得分',
     statTime: '通关用时',
@@ -633,6 +659,18 @@ const ZH_CN: UiTranslationDictionary = {
       name: '星际穿越',
       subtitle: '传送门 · 组合机关 · 风险奖励捷径分支',
     },
+    'orbit-06': {
+      name: '霓虹高速',
+      subtitle: '能量护轨 · 加速带 · 弹跳垫 · 弹射柱',
+    },
+    'orbit-07': {
+      name: '水晶冰原',
+      subtitle: '冰面低阻 · 护轨弯道 · 碎裂踏板 · 弹跳连环',
+    },
+    'orbit-08': {
+      name: '失重星环',
+      subtitle: '低重力飞跃 · 能量护轨 · 弹射阵 · 全机关终章',
+    },
   },
   mechanics: {
     基础跳跃: '基础跳跃',
@@ -642,6 +680,21 @@ const ZH_CN: UiTranslationDictionary = {
     旋转扫杆: '旋转扫杆',
     周期激光: '周期激光',
     传送门: '传送门',
+    能量护轨: '能量护轨',
+    护轨: '能量护轨',
+    边缘护轨: '边缘护轨',
+    护轨弯道: '护轨弯道',
+    加速带: '加速带',
+    弹跳垫: '弹跳垫',
+    弹跳连环: '弹跳连环',
+    弹射柱: '弹射柱',
+    弹射阵: '弹射阵',
+    碎裂踏板: '碎裂踏板',
+    碎裂平台: '碎裂平台',
+    冰面低阻: '冰面低阻',
+    低重力: '低重力',
+    低重力飞跃: '低重力飞跃',
+    全机关终章: '全机关终章',
   },
   skins: {
     'classic-blue': { label: '经典蓝', requirement: '默认解锁' },
@@ -649,7 +702,7 @@ const ZH_CN: UiTranslationDictionary = {
     'energy-gold': { label: '能量金', requirement: '通关第 1 关「星际起点」解锁' },
     'aurora-green': { label: '极光绿', requirement: '累计获得 6 颗星解锁' },
     'flame-red': { label: '火焰红', requirement: '单局达成 5 连击解锁' },
-    'ice-white': { label: '冰晶白', requirement: '通关全部 5 关解锁' },
+    'ice-white': { label: '冰晶白', requirement: '通关全部 8 关解锁' },
   },
   achievements: {
     'first-clear': { title: '初入星海', description: '首次通关任意星际关卡' },
@@ -661,7 +714,7 @@ const ZH_CN: UiTranslationDictionary = {
     'combo-legend-10': { title: '势不可挡', description: '单局达成 10 连击以上' },
     'portal-voyager': { title: '星门旅者', description: '成功穿越一次星际跃迁传送门' },
     'star-hunter-9': { title: '星辰收集者', description: '在星际航图中累计获得 9 颗星' },
-    'campaign-conqueror': { title: '银河征服者', description: '通关全部 5 座星际关卡' },
+    'campaign-conqueror': { title: '银河征服者', description: '通关全部 8 座星际关卡' },
   },
 };
 
@@ -697,7 +750,7 @@ const EN_US: UiTranslationDictionary = {
       5: 'Legendary!',
     },
     levelSelectBtn: 'Stages',
-    levelSelectTitle: 'Open 5-stage Star Chart & unlock progress',
+    levelSelectTitle: 'Open Star Chart & stage unlock progress',
     growthBtn: 'Archive',
     growthTitle: 'Open Archive: 10 achievements & 6 energy ball skins',
     metricsAria: 'Live telemetry',
@@ -736,6 +789,10 @@ const EN_US: UiTranslationDictionary = {
     touchOff: 'Touch: Off',
     reducedMotionOn: 'Motion: Reduced',
     reducedMotionOff: 'Motion: Standard',
+    guardrailAssistOn: 'Rails: On',
+    guardrailAssistOff: 'Rails: Off',
+    guardrailAssistTitle:
+      'Toggle holographic side energy guardrails along tracks to prevent rolling off left or right edges',
     showcaseBtn: 'Showcase',
     showcaseTitle: 'Open fixed-camera core asset showcase',
     telemetryBtn: 'Telemetry',
@@ -805,6 +862,12 @@ const EN_US: UiTranslationDictionary = {
       medium: 'Medium',
       high: 'High',
     },
+    guardrailSubtitle: 'Edge Protection Assist',
+    guardrailLabel: 'Side Guardrail Assist',
+    guardrailDesc:
+      'Deploys holographic energy side guardrails along tracks to prevent rolling off left or right edges.',
+    guardrailStatusOn: 'ON',
+    guardrailStatusOff: 'OFF',
     sliderMaster: 'Master',
     sliderMusic: 'Music',
     sliderSfx: 'SFX',
@@ -831,9 +894,14 @@ const EN_US: UiTranslationDictionary = {
   },
   levelSelect: {
     ariaLabel: 'Star Chart Level Select',
-    eyebrow: 'ORBIT CAMPAIGN · 5 STAGES',
+    eyebrow: (total) => `ORBIT CAMPAIGN · ${total} STAGES`,
     title: 'Star Chart · Select Stage',
     unlockedSummary: (unlocked, total) => `Unlocked ${unlocked} / ${total}`,
+    chapter1Title: 'Chapter 1 · Starlight Launch',
+    chapter1Subtitle: 'Stages 1–5 · Classic Orbital Courses & Core Hazards',
+    chapter2Title: 'Chapter 2 · Deep Space Frontier',
+    chapter2Subtitle: 'Stages 6–8 · Extended Courses · Guardrails · Boosts & Bumpers',
+    chapterSummary: (unlocked, total) => `${unlocked}/${total} Unlocked`,
     starsAria: (stars) => `Best stars ${stars} / 3`,
     parTime: (seconds) => `Par ${seconds}s`,
     coinsCount: (count) => `Coins ${count}`,
@@ -919,7 +987,7 @@ const EN_US: UiTranslationDictionary = {
     newRecordBadge: '★ NEW RECORD!',
     title: (levelName) => `Stage Cleared · ${levelName}`,
     campaignClearNote:
-      '★ Congratulations on clearing all 5 orbital stages! Replay anytime to chase 3 stars and new records.',
+      '★ Congratulations on clearing all 8 orbital stages! Replay anytime to chase 3 stars and new records.',
     starsAria: (stars) => `Earned ${stars} of 3 stars`,
     statScore: 'Final Score',
     statTime: 'Clear Time',
@@ -999,6 +1067,18 @@ const EN_US: UiTranslationDictionary = {
       name: 'Interstellar Warp',
       subtitle: 'Warp Portals · Combined Hazards · Risk-Reward Shortcuts',
     },
+    'orbit-06': {
+      name: 'Neon Hyperway',
+      subtitle: 'Guardrails · Boost Pads · Jump Pads · Bumpers',
+    },
+    'orbit-07': {
+      name: 'Crystal Glaciers',
+      subtitle: 'Ice Glide · Guarded Curves · Collapsing Tiles · Vaults',
+    },
+    'orbit-08': {
+      name: 'Zero-G Ringway',
+      subtitle: 'Low Gravity · Guardrails · Pinball Arena · Grand Finale',
+    },
   },
   mechanics: {
     基础跳跃: 'Basic Jump',
@@ -1008,6 +1088,21 @@ const EN_US: UiTranslationDictionary = {
     旋转扫杆: 'Spinners',
     周期激光: 'Lasers',
     传送门: 'Portals',
+    能量护轨: 'Guardrails',
+    护轨: 'Guardrails',
+    边缘护轨: 'Guardrails',
+    护轨弯道: 'Guarded Curves',
+    加速带: 'Boost Pads',
+    弹跳垫: 'Jump Pads',
+    弹跳连环: 'Vaults',
+    弹射柱: 'Bumpers',
+    弹射阵: 'Pinball Arena',
+    碎裂踏板: 'Collapsing Tiles',
+    碎裂平台: 'Collapsing Platforms',
+    冰面低阻: 'Ice Glide',
+    低重力: 'Low Gravity',
+    低重力飞跃: 'Low Gravity',
+    全机关终章: 'Grand Finale',
   },
   skins: {
     'classic-blue': { label: 'Classic Blue', requirement: 'Unlocked by default' },
@@ -1015,7 +1110,7 @@ const EN_US: UiTranslationDictionary = {
     'energy-gold': { label: 'Energy Gold', requirement: 'Clear Stage 1 "Starlight Launch"' },
     'aurora-green': { label: 'Aurora Green', requirement: 'Earn 6 total stars' },
     'flame-red': { label: 'Flame Red', requirement: 'Reach a 5x combo in one run' },
-    'ice-white': { label: 'Ice Crystal', requirement: 'Clear all 5 stages' },
+    'ice-white': { label: 'Ice Crystal', requirement: 'Clear all 8 stages' },
   },
   achievements: {
     'first-clear': {
@@ -1056,7 +1151,7 @@ const EN_US: UiTranslationDictionary = {
     },
     'campaign-conqueror': {
       title: 'Galaxy Conqueror',
-      description: 'Clear all 5 orbital campaign stages',
+      description: 'Clear all 8 orbital campaign stages',
     },
   },
 };

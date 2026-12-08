@@ -29,12 +29,14 @@ export interface AudioSettingsPanelProps {
   hapticsEnabled: boolean;
   hapticsSupported: boolean;
   locale: Locale;
+  guardrailAssist?: boolean;
   touchLayout?: TouchLayoutMode;
   touchSensitivity?: number;
   telemetry?: SessionTelemetrySummary;
   onUpdateAudio: (partial: Partial<AudioSettings>) => void;
   onSelectQuality: (preset: QualityPreset) => void;
   onSelectBallSkin: (skinId: string) => void;
+  onToggleGuardrailAssist?: () => void;
   onSelectTouchLayout?: (layout: TouchLayoutMode) => void;
   onChangeTouchSensitivity?: (sensitivity: number) => void;
   onToggleScreenShake: () => void;
@@ -90,12 +92,14 @@ export function AudioSettingsPanel({
   hapticsEnabled,
   hapticsSupported,
   locale,
+  guardrailAssist = false,
   touchLayout = 'right-jump',
   touchSensitivity = 1.0,
   telemetry,
   onUpdateAudio,
   onSelectQuality,
   onSelectBallSkin,
+  onToggleGuardrailAssist,
   onSelectTouchLayout,
   onChangeTouchSensitivity,
   onToggleScreenShake,
@@ -209,6 +213,45 @@ export function AudioSettingsPanel({
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="sr-settings-section sr-assist-section">
+        <span className="sr-settings-subtitle">{t.settings.guardrailSubtitle}</span>
+        <button
+          type="button"
+          className={`sr-assist-card ${guardrailAssist ? 'sr-assist-card-active' : ''}`}
+          data-testid="toggle-guardrail-assist-settings-btn"
+          aria-pressed={guardrailAssist}
+          onClick={() => {
+            onInteraction();
+            onToggleGuardrailAssist?.();
+          }}
+        >
+          <div className="sr-assist-card-head">
+            <span className="sr-assist-card-label">
+              <svg
+                className="sr-assist-icon"
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3 4 7v5c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V7l-8-4Z" />
+                <path d="M9 12h6" />
+              </svg>
+              <span>{t.settings.guardrailLabel}</span>
+            </span>
+            <span className={`sr-assist-pill ${guardrailAssist ? 'sr-assist-pill-on' : ''}`}>
+              {guardrailAssist ? t.settings.guardrailStatusOn : t.settings.guardrailStatusOff}
+            </span>
+          </div>
+          <p className="sr-assist-card-desc">{t.settings.guardrailDesc}</p>
+        </button>
       </div>
 
       <div className="sr-settings-sliders">

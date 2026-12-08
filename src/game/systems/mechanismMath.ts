@@ -1,9 +1,40 @@
 import type {
+  BoostPadConfig,
+  BumperObstacleConfig,
+  CollapsingPlatformConfig,
+  CollapsingPlatformPhase,
+  GuardrailSideMode,
+  JumpPadConfig,
   LaserObstacleConfig,
   MovingPlatformConfig,
+  PlatformConfig,
   RampPlatformConfig,
   Vec3,
 } from '@/game/contracts';
+
+export interface CollapsingPlatformState {
+  phase: CollapsingPlatformPhase;
+  /** 当前阶段已流逝秒数 */
+  phaseElapsedSec: number;
+  /** 当前阶段归一化进度 [0, 1]（solid 态为 0） */
+  phaseProgress: number;
+}
+
+export interface CollapsingPlatformStepResult {
+  state: CollapsingPlatformState;
+  /** 若发生阶段跃迁则返回新阶段，否则 null */
+  transitionedTo: CollapsingPlatformPhase | null;
+}
+
+export interface BoostPadVelocityResult {
+  direction: [number, number];
+  targetVelocityXZ: [number, number];
+}
+
+export interface BumperBounceResult {
+  velocity: Vec3;
+  normalXZ: [number, number];
+}
 
 export interface MovingPlatformKinematics {
   position: Vec3;
@@ -184,5 +215,296 @@ export function computeRampColliderSpec(
     ],
     entryTopY: config.position[1],
     exitTopY: config.position[1] + rise,
+  };
+}
+
+/**
+ * 解析平台实际应启用的边缘护轨模式：
+ * - 辅助模式关闭时严格遵循关卡 JSON 配置（缺省为 'none'）
+ * - 辅助模式开启时自动将 'box' / 'ramp' / 'collapsing' 的 'none' 升级为 'both'，
+ *   保留关卡显式指定的单侧开口（'left' / 'right'）与移动平台开放上车面
+ */
+export function resolveEffectiveGuardrails(
+  platform: PlatformConfig,
+  guardrailAssist: boolean,
+): GuardrailSideMode {
+  const configured: GuardrailSideMode = platform.guardrails ?? 'none';
+  if (!guardrailAssist) {
+    return configured;
+  }
+  if (configured !== 'none') {
+    return configured;
+  }
+  if (
+    platform.type === 'box' ||
+    platform.type === 'ramp' ||
+    platform.type === 'collapsing'
+  ) {
+    return 'both';
+  }
+  return 'none';
+}
+
+export function createCollapsingPlatformState(): CollapsingPlatformState {
+  return {
+    phase: 'solid',
+    phaseElapsedSec: 0,
+    phaseProgress: 0,
+  };
+}
+
+/**
+ * 判定球体是否踏上碎裂踏板顶部接触包络
+ */
+export function isBallOnCollapsingPlatform(
+  ballPosition: Vec3,
+  ballRadius: number,
+  config: CollapsingPlatformConfig,
+): boolean {
+  const topY = config.position[1] + config.size[1] * 0.5;
+  const ballBottomY = ballPosition[1] - ballRadius;
+  const halfX = config.size[0] * 0.5 + ballRadius * 0.35;
+  const halfZ = config.size[2] * 0.5 + ballRadius * 0.35;
+
+  return (
+    Math.abs(ballPosition[0] - config.position[0]) <= halfX &&
+    Math.abs(ballPosition[2] - config.position[2]) <= halfZ &&
+    ballBottomY >= topY - 0.35 &&
+    ballBottomY <= topY + 0.32
+  );
+}
+
+/**
+ * 碎裂踏板纯状态机（solid -> shaking -> collapsed -> solid）
+ */
+export function stepCollapsingPlatformState(
+  current: CollapsingPlatformState,
+  config: CollapsingPlatformConfig,
+  ballOnPlatform: boolean,
+  dtSec: number,
+): CollapsingPlatformStepResult {
+  const safeDt = Number.isFinite(dtSec) && dtSec > 0 ? dtSec : 0;
+
+  if (current.phase === 'solid') {
+    if (ballOnPlatform) {
+      return {
+        state: {
+          phase: 'shaking',
+          phaseElapsedSec: 0,
+          phaseProgress: 0,
+        },
+        transitionedTo: 'shaking',
+      };
+    }
+    return {
+      state: current,
+      transitionedTo: null,
+    };
+  }
+
+  if (current.phase === 'shaking') {
+    const nextElapsed = current.phaseElapsedSec + safeDt;
+    if (nextElapsed >= config.delaySec) {
+      return {
+        state: {
+          phase: 'collapsed',
+          phaseElapsedSec: 0,
+          phaseProgress: 0,
+        },
+        transitionedTo: 'collapsed',
+      };
+    }
+    return {
+      state: {
+        phase: 'shaking',
+        phaseElapsedSec: nextElapsed,
+        phaseProgress: Math.min(1, nextElapsed / config.delaySec),
+      },
+      transitionedTo: null,
+    };
+  }
+
+  // phase === 'collapsed'
+  const nextElapsed = current.phaseElapsedSec + safeDt;
+  if (nextElapsed >= config.respawnSec) {
+    return {
+      state: {
+        phase: 'solid',
+        phaseElapsedSec: 0,
+        phaseProgress: 0,
+      },
+      transitionedTo: 'solid',
+    };
+  }
+  return {
+    state: {
+      phase: 'collapsed',
+      phaseElapsedSec: nextElapsed,
+      phaseProgress: Math.min(1, nextElapsed / config.respawnSec),
+    },
+    transitionedTo: null,
+  };
+}
+
+export function normalizeDirection2D(direction: readonly [number, number]): [number, number] {
+  const len = Math.hypot(direction[0], direction[1]);
+  if (!Number.isFinite(len) || len <= 1e-6) {
+    return [0, 1];
+  }
+  return [direction[0] / len, direction[1] / len];
+}
+
+/**
+ * 判定能量球是否触碰到方向性加速带（支持任意水平朝向 direction）
+ */
+export function isBallOnBoostPad(
+  ballPosition: Vec3,
+  ballRadius: number,
+  config: BoostPadConfig,
+): boolean {
+  const [dirX, dirZ] = normalizeDirection2D(config.direction);
+  const dx = ballPosition[0] - config.position[0];
+  const dz = ballPosition[2] - config.position[2];
+  // 投影到加速带本地坐标系（localZ 沿 direction，localX 垂直于 direction）
+  const localZ = dx * dirX + dz * dirZ;
+  const localX = dx * dirZ - dz * dirX;
+
+  const halfW = config.size[0] * 0.5 + ballRadius * 0.45;
+  const halfD = config.size[1] * 0.5 + ballRadius * 0.45;
+  const ballBottomY = ballPosition[1] - ballRadius;
+
+  return (
+    Math.abs(localX) <= halfW &&
+    Math.abs(localZ) <= halfD &&
+    ballBottomY >= config.position[1] - 0.45 &&
+    ballBottomY <= config.position[1] + 0.65
+  );
+}
+
+/**
+ * 计算加速带注入后的目标水平速度：沿 direction 提升至 boostSpeed，并温和收敛横向漂移
+ */
+export function computeBoostPadVelocity(
+  currentVelocity: Vec3,
+  config: BoostPadConfig,
+): BoostPadVelocityResult {
+  const direction = normalizeDirection2D(config.direction);
+  const [dirX, dirZ] = direction;
+  const forward = currentVelocity[0] * dirX + currentVelocity[2] * dirZ;
+  const lateral = currentVelocity[0] * dirZ - currentVelocity[2] * dirX;
+
+  const nextForward = Math.max(forward, config.boostSpeed);
+  const nextLateral = lateral * 0.45;
+
+  let vx = dirX * nextForward + dirZ * nextLateral;
+  let vz = dirZ * nextForward - dirX * nextLateral;
+  const speedCap = Math.max(config.boostSpeed, Math.hypot(currentVelocity[0], currentVelocity[2]));
+  const mag = Math.hypot(vx, vz);
+  if (mag > speedCap && mag > 1e-6) {
+    const scale = speedCap / mag;
+    vx *= scale;
+    vz *= scale;
+  }
+
+  return {
+    direction,
+    targetVelocityXZ: [vx, vz],
+  };
+}
+
+/**
+ * 判定能量球是否触碰到圆形弹跳垫
+ */
+export function isBallOnJumpPad(
+  ballPosition: Vec3,
+  ballRadius: number,
+  config: JumpPadConfig,
+): boolean {
+  const horizDist = Math.hypot(
+    ballPosition[0] - config.position[0],
+    ballPosition[2] - config.position[2],
+  );
+  const ballBottomY = ballPosition[1] - ballRadius;
+  return (
+    horizDist <= config.radius + ballRadius * 0.4 &&
+    ballBottomY >= config.position[1] - 0.45 &&
+    ballBottomY <= config.position[1] + 0.72
+  );
+}
+
+/**
+ * 计算弹跳垫起跳速度（应用竖直 launchVelocityY 并叠加可选 forwardBoost）
+ */
+export function computeJumpPadVelocity(
+  currentVelocity: Vec3,
+  config: JumpPadConfig,
+): Vec3 {
+  let vx = currentVelocity[0] + config.forwardBoost[0];
+  let vz = currentVelocity[2] + config.forwardBoost[1];
+  const horizSpeed = Math.hypot(vx, vz);
+  if (horizSpeed > 20) {
+    const scale = 20 / horizSpeed;
+    vx *= scale;
+    vz *= scale;
+  }
+  const vy = Math.max(currentVelocity[1], config.launchVelocityY);
+  return [vx, vy, vz];
+}
+
+/**
+ * 判定能量球是否撞击霓虹弹射柱（略大于静态圆柱半径 0.14m 保证高速碰触零漏检）
+ */
+export function isBallTouchingBumper(
+  ballPosition: Vec3,
+  ballRadius: number,
+  config: BumperObstacleConfig,
+): boolean {
+  const horizDist = Math.hypot(
+    ballPosition[0] - config.position[0],
+    ballPosition[2] - config.position[2],
+  );
+  const triggerRadius = config.radius + ballRadius + 0.14;
+  return (
+    horizDist <= triggerRadius &&
+    ballPosition[1] >= config.position[1] - 0.1 &&
+    ballPosition[1] <= config.position[1] + 1.45 + ballRadius * 0.5
+  );
+}
+
+/**
+ * 计算弹射柱径向反弹速度（纯非致死弹球反弹 + 轻微上抬弹性）
+ */
+export function computeBumperBounceVelocity(
+  ballPosition: Vec3,
+  currentVelocity: Vec3,
+  config: BumperObstacleConfig,
+): BumperBounceResult {
+  const dx = ballPosition[0] - config.position[0];
+  const dz = ballPosition[2] - config.position[2];
+  const dist = Math.hypot(dx, dz);
+
+  let nx: number;
+  let nz: number;
+  if (dist > 1e-4) {
+    nx = dx / dist;
+    nz = dz / dist;
+  } else {
+    const vLen = Math.hypot(currentVelocity[0], currentVelocity[2]);
+    if (vLen > 1e-4) {
+      nx = -currentVelocity[0] / vLen;
+      nz = -currentVelocity[2] / vLen;
+    } else {
+      nx = 0;
+      nz = -1;
+    }
+  }
+
+  return {
+    normalXZ: [nx, nz],
+    velocity: [
+      nx * config.bounceSpeed,
+      Math.max(currentVelocity[1], 1.8),
+      nz * config.bounceSpeed,
+    ],
   };
 }

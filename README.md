@@ -1,8 +1,8 @@
 # StarRoam · 星球漫游
 
-浏览器端第三人称 3D 太空滚球闯关游戏。玩家控制能量球在悬浮模块化轨道上收集金币、避开机关、跨越平台并抵达传送门。
+浏览器端第三人称 3D 太空滚球闯关游戏。玩家控制能量球在悬浮模块化霓虹轨道上收集金币、飞跃加速带与弹跳垫、穿越旋转扫杆与跃迁星门、追逐个人最佳全息幽灵并冲刺三星纪录。
 
-> 当前进度：**MVP 阶段（P0–P9）全部完成并已验收**（涵盖 3D 物理核心引擎、5 套递进关卡与四大机关、12 项统一核心 GLB 美术资产与 6 款可解锁皮肤、原创四路合成音频与 36 条双语机器人情绪反馈、版本化 `LocalStorage` 存档与 10 项非重复成就、以及 P9 零分配性能遥测、WebGL2/WASM 友好降级与子路径静态部署校验）。详见 [docs/PROGRESS.md](docs/PROGRESS.md)、[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) 与 [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md)。
+> 当前进度：**P0–P9 MVP 与 Routes A–C 全面升级已完成并验收**——涵盖 **8 套分章递进关卡**（第一章·星际启航 1–5 + 第二章·深空进阶 6–8：霓虹高速、水晶冰原、失重星环，最长 `215.5m` 多主题深空赛道）、**赛道边缘全息能量护轨 + 一键「边缘护轨辅助」防掉落开关**、**九大特色物理机关**（斜坡、升降/移动平台、旋转扫杆、周期激光、传送门、加速带、弹跳垫、霓虹弹射柱、碎裂踏板）、**3D 实时环绕主启动界面**、**全界面中英双语（中文 / English）**、**个人最佳全息幽灵与检查点分段差值**、**原生 Gamepad 手柄与左右手镜像触控**、12 项统一核心 GLB 美术资产与 6 款皮肤、原创 Web Audio 合成音频与 36 条双语机器人情绪反馈、版本化 `LocalStorage` 存档与 10 项成就，以及按需 glTF 瘦身（加载器 `-96.1%`）、WebGL2/WASM 友好降级与子路径静态部署校验。详见 [docs/PROGRESS.md](docs/PROGRESS.md)、[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) 与 [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md)。
 
 ## 核心规范与设计入口
 
@@ -20,7 +20,7 @@
 - **前端与构建**：React 19 + TypeScript 6 + Vite 8
 - **3D 渲染与物理**：Babylon.js 9 (`@babylonjs/core`, `@babylonjs/loaders`) + `@babylonjs/havok` (Physics V2)
 - **状态与动效**：Zustand 5（仅管理低频 UI 状态）、Motion 15
-- **音频与校验**：Howler.js + Web Audio API、Zod 4
+- **音频与校验**：原生 Web Audio API 合成音频、Zod 4
 - **测试与质量门禁**：Vitest 5 + Testing Library、Playwright、ESLint 10（含架构依赖方向检查）
 
 ## 目录结构
@@ -37,7 +37,7 @@ src/
     themes/            # 星球主题与材质工厂 (P5)
     adapters/          # Babylon/Havok、存储、音频适配层 (P1/P6/P8)
   content/
-    levels/            # JSON 关卡配置 (P3/P7)
+    levels/            # 8 套分章 JSON 关卡配置 (orbit-01..08)
     themes/            # 主题配置（首版：星际启航 orbit.theme.json）
     feedback/          # 文案与音效映射 (P6)
   store/               # Zustand 低频 UI 状态
@@ -73,7 +73,7 @@ npm run build
 # 自动化静态子路径部署验收（验证 /starroam/ 路径重写、WASM/GLB MIME、缓存头与文件魔数）
 npm run verify:deploy
 
-# 运行 Playwright 端到端测试（真实 Chromium WebGL2 + Havok WASM 全套 P1-P9 验收）
+# 运行 Playwright 端到端测试（真实 Chromium WebGL2 + Havok WASM 全套回归与 Route B/C 验收）
 npm run test:e2e
 
 # 固定相机核心资产验收展台（运行 npm run dev 后浏览器访问）

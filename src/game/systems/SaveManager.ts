@@ -102,6 +102,7 @@ const PersistedSettingsV2Schema = z.object({
   respawnMode: RespawnModeSchema,
   touchLayout: TouchLayoutModeSchema.optional(),
   touchSensitivity: TouchSensitivitySchema.optional(),
+  guardrailAssist: z.boolean().optional(),
 });
 
 const LevelRecordSummaryV2Schema = z.object({
@@ -156,6 +157,7 @@ const PersistedSettingsV1Schema = z.object({
   respawnMode: RespawnModeSchema.optional(),
   touchLayout: TouchLayoutModeSchema.optional(),
   touchSensitivity: TouchSensitivitySchema.optional(),
+  guardrailAssist: z.boolean().optional(),
 });
 
 const LevelRecordSummaryV1Schema = z.object({
@@ -413,6 +415,9 @@ export function normalizeSaveData(
     ...(data.settings.touchSensitivity !== undefined
       ? { touchSensitivity: clampTouchSensitivity(data.settings.touchSensitivity) }
       : {}),
+    ...(data.settings.guardrailAssist !== undefined
+      ? { guardrailAssist: Boolean(data.settings.guardrailAssist) }
+      : {}),
   };
 
   const normalizedStats: GrowthStatsSnapshot = {
@@ -493,6 +498,9 @@ function migrateV1ToV2(
     ...(v1.settings?.touchLayout ? { touchLayout: v1.settings.touchLayout } : {}),
     ...(v1.settings?.touchSensitivity !== undefined
       ? { touchSensitivity: clampTouchSensitivity(v1.settings.touchSensitivity) }
+      : {}),
+    ...(v1.settings?.guardrailAssist !== undefined
+      ? { guardrailAssist: Boolean(v1.settings.guardrailAssist) }
       : {}),
   };
 

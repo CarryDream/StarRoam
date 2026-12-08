@@ -50,7 +50,7 @@ describe('P7 Level Progression & Unlock UI', () => {
     expect(getUnlockedLevelCount(records, BUILTIN_LEVEL_CATALOG)).toBe(1);
     expect(records['orbit-01']?.unlocked).toBe(true);
     expect(records['orbit-02']?.unlocked).toBe(false);
-    expect(records['orbit-05']?.unlocked).toBe(false);
+    expect(records['orbit-08']?.unlocked).toBe(false);
 
     // 通关第 1 关 -> 解锁第 2 关，第 3–5 关保持锁定
     const r1 = applySettlementToRecords(
@@ -88,21 +88,20 @@ describe('P7 Level Progression & Unlock UI', () => {
     expect(records['orbit-01']?.bestTimeMs).toBe(31_000);
     expect(getTotalEarnedStars(records, BUILTIN_LEVEL_CATALOG)).toBe(3);
 
-    // 依次通关第 2–5 关直至全解锁
-    for (const [id, name] of [
-      ['orbit-02', '悬空之路'],
-      ['orbit-03', '旋转危机'],
-      ['orbit-04', '极限跳跃'],
-      ['orbit-05', '星际穿越'],
-    ] as const) {
+    // 依次通关其余全部内置关卡直至全解锁
+    for (const item of BUILTIN_LEVEL_CATALOG.slice(1)) {
       records = applySettlementToRecords(
         records,
         BUILTIN_LEVEL_CATALOG,
-        makeSettlement(id, name, 3, 2500, 50_000),
+        makeSettlement(item.id, item.name, 3, 2500, 50_000),
       ).records;
     }
-    expect(getUnlockedLevelCount(records, BUILTIN_LEVEL_CATALOG)).toBe(5);
-    expect(getTotalEarnedStars(records, BUILTIN_LEVEL_CATALOG)).toBe(15);
+    expect(getUnlockedLevelCount(records, BUILTIN_LEVEL_CATALOG)).toBe(
+      BUILTIN_LEVEL_CATALOG.length,
+    );
+    expect(getTotalEarnedStars(records, BUILTIN_LEVEL_CATALOG)).toBe(
+      BUILTIN_LEVEL_CATALOG.length * 3,
+    );
   });
 
   it('renders LevelSelectModal with locked/unlocked cards and dispatches selection only for unlocked levels', () => {
@@ -127,8 +126,12 @@ describe('P7 Level Progression & Unlock UI', () => {
       />,
     );
 
-    expect(screen.getByTestId('level-unlocked-summary')).toHaveTextContent('已解锁 2 / 5');
-    expect(screen.getByTestId('level-stars-summary')).toHaveTextContent('★ 3 / 15');
+    expect(screen.getByTestId('level-unlocked-summary')).toHaveTextContent(
+      `已解锁 2 / ${BUILTIN_LEVEL_CATALOG.length}`,
+    );
+    expect(screen.getByTestId('level-stars-summary')).toHaveTextContent(
+      `★ 3 / ${BUILTIN_LEVEL_CATALOG.length * 3}`,
+    );
 
     // 第 2 关已解锁可点击
     const level2Btn = screen.getByTestId('select-level-orbit-02');
@@ -142,7 +145,7 @@ describe('P7 Level Progression & Unlock UI', () => {
     expect(level3Btn).toHaveTextContent('通关上一关解锁');
   });
 
-  it('shows next-level button on stages 1-4 and campaign clear badge on final stage 5', () => {
+  it('shows next-level button on non-final stages and campaign clear badge on final stage 8', () => {
     const onNextLevel = vi.fn();
     const onRestart = vi.fn();
     const onOpenLevelSelect = vi.fn();
@@ -164,7 +167,7 @@ describe('P7 Level Progression & Unlock UI', () => {
 
     rerender(
       <SettlementOverlay
-        settlement={makeSettlement('orbit-05', '星际穿越', 3, 3200, 88_000)}
+        settlement={makeSettlement('orbit-08', '失重星环', 3, 3200, 88_000)}
         reducedMotion
         nextLevel={null}
         isFinalCampaignLevel
@@ -174,6 +177,6 @@ describe('P7 Level Progression & Unlock UI', () => {
     );
 
     expect(screen.queryByTestId('next-level-btn')).toBeNull();
-    expect(screen.getByTestId('campaign-clear-badge')).toHaveTextContent('全部 5 关挑战');
+    expect(screen.getByTestId('campaign-clear-badge')).toHaveTextContent(/全部 \d+ 关挑战/);
   });
 });

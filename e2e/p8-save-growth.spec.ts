@@ -195,7 +195,7 @@ test.describe('P8 Versioned Save Persistence, Skins & Achievements', () => {
     expect(afterReload.session?.emotion.locale).toBe('en-US');
 
     await page.getByTestId('open-level-select-btn').click();
-    await expect(page.getByTestId('level-unlocked-summary')).toHaveText('Unlocked 2 / 5');
+    await expect(page.getByTestId('level-unlocked-summary')).toHaveText('Unlocked 2 / 8');
     await expect(page.getByTestId('select-level-orbit-02')).not.toBeDisabled();
     await page.getByTestId('close-level-select-btn').click();
 

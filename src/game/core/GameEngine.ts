@@ -108,11 +108,16 @@ export class GameEngine {
   private respawnCount = 0;
   private lastHorizontalSpeed = 0;
   private lastCollisionEventMs = -1000;
+  private lastRailGrazeEventMs = -1000;
   private lastLaserWarnEventMs = -LASER_WARN_COOLDOWN_MS;
+  private bumperBonusScore = 0;
+  private lastBumperBonusGain = 0;
+  private lastGainWasBonus = false;
   private respawnMode: RespawnMode = 'auto';
   private qualityPreset: QualityPreset = 'high';
   private reducedMotion = false;
   private skinId: string = DEFAULT_BALL_SKIN_ID;
+  private guardrailAssist = false;
   private activeLevelId: string | null = null;
   private titleOrbitMode = false;
   private lastReportedGamepadConnected = false;
@@ -231,7 +236,31 @@ export class GameEngine {
   }
 
   public getScoreHudSnapshot(): ScoreHudSnapshot {
-    return this.scoreManager.getHudSnapshot();
+    const base = this.scoreManager.getHudSnapshot();
+    if (this.bumperBonusScore <= 0) {
+      return base;
+    }
+    const totalScore = base.score + this.bumperBonusScore;
+    return {
+      ...base,
+      score: totalScore,
+      lastGain: this.lastGainWasBonus ? this.lastBumperBonusGain : base.lastGain,
+      settlement: base.settlement
+        ? {
+            ...base.settlement,
+            score: base.settlement.score + this.bumperBonusScore,
+            isNewRecord:
+              base.settlement.previousRecord !== null &&
+              base.settlement.score + this.bumperBonusScore > base.settlement.previousRecord,
+          }
+        : null,
+      failureSummary: base.failureSummary
+        ? {
+            ...base.failureSummary,
+            score: base.failureSummary.score + this.bumperBonusScore,
+          }
+        : null,
+    };
   }
 
   public getLevelEntityCounts(): LevelEntityCounts {
@@ -412,6 +441,22 @@ export class GameEngine {
     return this.skinId;
   }
 
+  public setGuardrailAssist(enabled: boolean): void {
+    if (this.disposed) {
+      return;
+    }
+    const next = Boolean(enabled);
+    if (this.guardrailAssist === next) {
+      return;
+    }
+    this.guardrailAssist = next;
+    this.world.setGuardrailAssist?.(next);
+  }
+
+  public getGuardrailAssist(): boolean {
+    return this.guardrailAssist;
+  }
+
   public getAssetLoadSummary(): AssetLoadSummary {
     if (!this.initialized || this.disposed || !this.world.getAssetLoadSummary) {
       return { loadedIds: [], fallbackIds: [], missingCount: 0 };
@@ -449,6 +494,7 @@ export class GameEngine {
       this.world.setQualityPreset?.(this.qualityPreset);
       this.world.setReducedMotion?.(this.reducedMotion);
       this.world.setBallSkin?.(this.skinId);
+      this.world.setGuardrailAssist?.(this.guardrailAssist);
       this.bindDomListeners();
       this.inputSystem.attach();
       this.audioManager.attachUserUnlockListeners();
@@ -495,6 +541,10 @@ export class GameEngine {
     this.respawnCount = 0;
     this.lastHorizontalSpeed = 0;
     this.lastCollisionEventMs = -1000;
+    this.lastRailGrazeEventMs = -1000;
+    this.bumperBonusScore = 0;
+    this.lastBumperBonusGain = 0;
+    this.lastGainWasBonus = false;
     this.resetLaserPhaseTracker();
     this.playerController.reset();
     this.inputSystem.clear();
@@ -528,6 +578,10 @@ export class GameEngine {
     this.respawnCount = 0;
     this.lastHorizontalSpeed = 0;
     this.lastCollisionEventMs = -1000;
+    this.lastRailGrazeEventMs = -1000;
+    this.bumperBonusScore = 0;
+    this.lastBumperBonusGain = 0;
+    this.lastGainWasBonus = false;
     this.resetLaserPhaseTracker();
     this.playerController.reset();
     this.inputSystem.clear();
@@ -623,6 +677,9 @@ export class GameEngine {
     this.lastHorizontalSpeed = 0;
     this.playerController.reset();
     this.inputSystem.clear();
+    for (const platformId of this.levelManager.resetCollapsingPlatforms()) {
+      this.world.syncCollapsingPlatform?.(platformId, 'solid', 0);
+    }
     this.resetLandingTracker();
     this.snapCameraToBall();
 
@@ -801,7 +858,7 @@ export class GameEngine {
       ballAfter.linearVelocity[2],
     );
 
-    // 真实旋转障碍/硬碰壁速度突变检测 -> 触发撞击火花、碰撞金属声与轻震屏
+    // 真实旋转障碍/硬碰壁速度突变检测（在 evaluateStep 后排除弹射柱本身触发，避免重复撞击音）
     const shockDelta = Math.hypot(
       ballAfter.linearVelocity[0] - expectedVx,
       ballAfter.linearVelocity[2] - expectedVz,
@@ -809,20 +866,13 @@ export class GameEngine {
     const nowElapsedMs = this.clock.getElapsedMs();
     this.ghostRecorder.recordSample(nowElapsedMs, ballAfter.position);
     this.world.setGhostPose?.(this.ghostRecorder.samplePlaybackPosition(nowElapsedMs));
-    if (shockDelta >= 2.8 && nowElapsedMs - this.lastCollisionEventMs >= 280) {
-      this.lastCollisionEventMs = nowElapsedMs;
-      const impact = Number(shockDelta.toFixed(3));
-      this.world.triggerCollisionSparks?.(ballAfter.position, impact);
-      this.events.emit('player:collision', {
-        impact,
-        position: [...ballAfter.position],
-      });
-    }
 
     const evalResult = this.levelManager.evaluateStep(
       ballAfter.position,
       this.playerController.config.ballRadius,
-      this.clock.getElapsedMs(),
+      nowElapsedMs,
+      ballAfter.linearVelocity,
+      fixedStepSec,
     );
 
     if (evalResult.hazardHit) {
@@ -832,8 +882,111 @@ export class GameEngine {
     }
 
     let progressDirty = false;
+
+    for (const upd of evalResult.collapsingUpdates) {
+      this.world.syncCollapsingPlatform?.(upd.id, upd.phase, upd.phaseProgress);
+      if (upd.transitionedTo) {
+        this.events.emit('platform:collapsing', {
+          id: upd.id,
+          phase: upd.transitionedTo,
+          position: upd.position,
+        });
+      }
+    }
+
+    if (evalResult.boostPadTrigger) {
+      const boost = evalResult.boostPadTrigger;
+      const mass = this.playerController.config.mass;
+      const dvx = boost.targetVelocityXZ[0] - ballAfter.linearVelocity[0];
+      const dvz = boost.targetVelocityXZ[1] - ballAfter.linearVelocity[2];
+      this.world.applyBallImpulse?.([dvx * mass, 0, dvz * mass]);
+      const boostedSpeed = Math.max(
+        boost.boostSpeed,
+        Math.hypot(boost.targetVelocityXZ[0], boost.targetVelocityXZ[1]),
+      );
+      this.playerController.activateSpeedBoost(boostedSpeed, boost.durationSec);
+      this.lastHorizontalSpeed = boostedSpeed;
+      this.world.triggerBoostPadEffect?.(boost.id, boost.position, boost.direction);
+      this.events.emit('pad:boost', {
+        id: boost.id,
+        position: boost.position,
+        direction: boost.direction,
+        boostSpeed: boost.boostSpeed,
+        durationSec: boost.durationSec,
+      });
+    }
+
+    if (evalResult.jumpPadTrigger) {
+      const jump = evalResult.jumpPadTrigger;
+      const mass = this.playerController.config.mass;
+      const dvx = jump.targetVelocity[0] - ballAfter.linearVelocity[0];
+      const dvy = jump.targetVelocity[1] - ballAfter.linearVelocity[1];
+      const dvz = jump.targetVelocity[2] - ballAfter.linearVelocity[2];
+      this.world.applyBallImpulse?.([dvx * mass, dvy * mass, dvz * mass]);
+      const launchHorizSpeed = Math.hypot(jump.targetVelocity[0], jump.targetVelocity[2]);
+      if (launchHorizSpeed > this.playerController.config.maxGroundSpeed) {
+        this.playerController.activateSpeedBoost(launchHorizSpeed, 0.95);
+      }
+      this.lastHorizontalSpeed = launchHorizSpeed;
+      this.world.triggerJumpPadEffect?.(jump.id, jump.position);
+      this.events.emit('pad:jump', {
+        id: jump.id,
+        position: jump.position,
+        launchVelocityY: jump.launchVelocityY,
+        forwardBoost: jump.forwardBoost,
+      });
+    }
+
+    if (evalResult.bumperHit) {
+      const bumper = evalResult.bumperHit;
+      const mass = this.playerController.config.mass;
+      const dvx = bumper.targetVelocity[0] - ballAfter.linearVelocity[0];
+      const dvy = bumper.targetVelocity[1] - ballAfter.linearVelocity[1];
+      const dvz = bumper.targetVelocity[2] - ballAfter.linearVelocity[2];
+      this.world.applyBallImpulse?.([dvx * mass, dvy * mass, dvz * mass]);
+      const bounceHorizSpeed = Math.hypot(bumper.targetVelocity[0], bumper.targetVelocity[2]);
+      if (bounceHorizSpeed > this.playerController.config.maxGroundSpeed) {
+        this.playerController.activateSpeedBoost(bounceHorizSpeed, 0.45);
+      }
+      this.lastHorizontalSpeed = bounceHorizSpeed;
+      if (bumper.scoreValue > 0) {
+        this.bumperBonusScore += bumper.scoreValue;
+        this.lastBumperBonusGain = bumper.scoreValue;
+        this.lastGainWasBonus = true;
+        progressDirty = true;
+      }
+      this.lastCollisionEventMs = nowElapsedMs;
+      this.world.triggerBumperEffect?.(bumper.id, bumper.position);
+      this.events.emit('bumper:hit', {
+        id: bumper.id,
+        position: bumper.position,
+        bounceSpeed: bumper.bounceSpeed,
+        scoreValue: bumper.scoreValue,
+      });
+    } else if (shockDelta >= 2.8 && nowElapsedMs - this.lastCollisionEventMs >= 280) {
+      this.lastCollisionEventMs = nowElapsedMs;
+      const impact = Number(shockDelta.toFixed(3));
+      this.world.triggerCollisionSparks?.(ballAfter.position, impact);
+      this.events.emit('player:collision', {
+        impact,
+        position: [...ballAfter.position],
+      });
+    } else if (
+      Math.abs(ballAfter.linearVelocity[0] - expectedVx) >= 1.35 &&
+      nowElapsedMs - this.lastRailGrazeEventMs >= 320 &&
+      this.isNearActiveGuardrail(ballAfter.position)
+    ) {
+      this.lastRailGrazeEventMs = nowElapsedMs;
+      const volumeScale = Math.max(
+        0.35,
+        Math.min(0.9, Math.abs(ballAfter.linearVelocity[0] - expectedVx) / 4.5),
+      );
+      this.audioManager.playSfx('rail-graze', { volumeScale });
+    }
+
     for (const coin of evalResult.collectedCoins) {
       progressDirty = true;
+      this.lastGainWasBonus = false;
       this.world.markCoinCollected?.(coin.id);
       this.scoreManager.recordCoinCollected(coin.id, coin.value, coin.timeMs);
       this.events.emit('coin:collected', coin);
@@ -867,15 +1020,27 @@ export class GameEngine {
       this.world.setGhostPose?.(null);
       this.world.triggerGoalCelebration?.(ballAfter.position);
       const settlement = this.scoreManager.finalizeCompletion(evalResult.completion.timeMs);
+      const totalScore = settlement.score + this.bumperBonusScore;
+      if (
+        this.bumperBonusScore > 0 &&
+        settlement.previousRecord !== null &&
+        settlement.score <= settlement.previousRecord &&
+        totalScore > settlement.previousRecord
+      ) {
+        this.events.emit('record:broken', {
+          previous: settlement.previousRecord,
+          current: totalScore,
+        });
+      }
       const prevBest = this.sessionBestScores.get(settlement.levelId);
-      if (prevBest === undefined || settlement.score > prevBest) {
-        this.sessionBestScores.set(settlement.levelId, settlement.score);
+      if (prevBest === undefined || totalScore > prevBest) {
+        this.sessionBestScores.set(settlement.levelId, totalScore);
       }
       this.callbacks.onLevelCompleted?.({
         timeMs: settlement.timeMs,
         coins: settlement.collectedCoins,
         deaths: settlement.deaths,
-        score: settlement.score,
+        score: totalScore,
       });
     } else {
       this.updateLaserWarningAudio(ballAfter.position, nowElapsedMs);
@@ -891,6 +1056,43 @@ export class GameEngine {
     this.world.setCameraPose?.(cameraPose);
     this.world.updateCameraSpeedFov?.(this.lastHorizontalSpeed);
     this.audioManager.setRollingState(this.lastHorizontalSpeed, ballAfter.grounded);
+  }
+
+  private isNearActiveGuardrail(ballPosition: Vec3): boolean {
+    const level = this.levelManager.getActiveLevel();
+    if (!level) {
+      return false;
+    }
+    const ballRadius = this.playerController.config.ballRadius;
+    for (const platform of level.platforms) {
+      const mode =
+        platform.guardrails && platform.guardrails !== 'none'
+          ? platform.guardrails
+          : this.guardrailAssist &&
+              (platform.type === 'box' ||
+                platform.type === 'ramp' ||
+                platform.type === 'collapsing')
+            ? 'both'
+            : 'none';
+      if (mode === 'none') {
+        continue;
+      }
+      const halfX = platform.size[0] * 0.5;
+      const halfZ = platform.size[2] * 0.5 + 0.5;
+      const dz = Math.abs(ballPosition[2] - platform.position[2]);
+      if (dz > halfZ) {
+        continue;
+      }
+      const relX = ballPosition[0] - platform.position[0];
+      const nearLeft =
+        (mode === 'both' || mode === 'left') && Math.abs(relX + halfX) <= ballRadius + 0.45;
+      const nearRight =
+        (mode === 'both' || mode === 'right') && Math.abs(relX - halfX) <= ballRadius + 0.45;
+      if (nearLeft || nearRight) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private checkLandingTransition(): void {

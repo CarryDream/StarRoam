@@ -259,12 +259,27 @@ describe('AchievementSystem & evaluateGrowthProgress', () => {
     expect(rStars9.newlyUnlockedAchievements.map((a) => a.id)).toEqual(['star-hunter-9']);
     save = rStars9.nextSave;
 
-    // 10. campaign-conqueror（4/5 关不解锁，全部 5 关通关后精确解锁）
+    // 10. campaign-conqueror（未通关全部目录关卡时不解锁，最后一关通关后精确解锁）
+    const remainingForCampaign = BUILTIN_LEVEL_CATALOG.filter(
+      (item) => !save.levelRecords[item.id]?.completed,
+    );
+    expect(remainingForCampaign.length).toBeGreaterThanOrEqual(1);
+    for (const item of remainingForCampaign.slice(0, -1)) {
+      const stepRes = evaluateGrowthProgress({
+        save,
+        catalog: BUILTIN_LEVEL_CATALOG,
+        settlement: makeSettlement({ levelId: item.id, stars: 1, deaths: 1 }),
+        nowMs: 10_500,
+      });
+      expect(stepRes.newlyUnlockedAchievements).toEqual([]);
+      save = stepRes.nextSave;
+    }
     expect(save.achievements['campaign-conqueror']).toBeUndefined();
+    const finalCampaignItem = remainingForCampaign[remainingForCampaign.length - 1]!;
     const rCampaign = evaluateGrowthProgress({
       save,
       catalog: BUILTIN_LEVEL_CATALOG,
-      settlement: makeSettlement({ levelId: 'orbit-05', stars: 1, deaths: 1 }),
+      settlement: makeSettlement({ levelId: finalCampaignItem.id, stars: 1, deaths: 1 }),
       nowMs: 11_000,
     });
     expect(rCampaign.newlyUnlockedAchievements.map((a) => a.id)).toEqual(['campaign-conqueror']);
@@ -380,21 +395,28 @@ describe('AchievementSystem & evaluateGrowthProgress', () => {
     expect(s4.newlyUnlockedSkinIds).toEqual(['flame-red']);
     save = s4.nextSave;
 
-    // 通关第 4 关（4/5 关）不解锁 ice-white
-    const s5 = evaluateGrowthProgress({
-      save,
-      catalog: BUILTIN_LEVEL_CATALOG,
-      settlement: makeSettlement({ levelId: 'orbit-04', stars: 1, deaths: 1 }),
-      nowMs: 6000,
-    });
-    expect(s5.newlyUnlockedSkinIds).toEqual([]);
-    save = s5.nextSave;
+    // 依次通关除最后一关外的所有剩余关卡均不解锁 ice-white
+    const remainingForIceWhite = BUILTIN_LEVEL_CATALOG.filter(
+      (item) => !save.levelRecords[item.id]?.completed,
+    );
+    expect(remainingForIceWhite.length).toBeGreaterThanOrEqual(2);
+    for (const item of remainingForIceWhite.slice(0, -1)) {
+      const stepRes = evaluateGrowthProgress({
+        save,
+        catalog: BUILTIN_LEVEL_CATALOG,
+        settlement: makeSettlement({ levelId: item.id, stars: 1, deaths: 1 }),
+        nowMs: 6000,
+      });
+      expect(stepRes.newlyUnlockedSkinIds).toEqual([]);
+      save = stepRes.nextSave;
+    }
 
-    // 通关第 5 关（全部 5/5 关）解锁 ice-white
+    // 通关最后一关（全部目录关卡通关）精确解锁 ice-white
+    const lastStage = remainingForIceWhite[remainingForIceWhite.length - 1]!;
     const s6 = evaluateGrowthProgress({
       save,
       catalog: BUILTIN_LEVEL_CATALOG,
-      settlement: makeSettlement({ levelId: 'orbit-05', stars: 1, deaths: 1 }),
+      settlement: makeSettlement({ levelId: lastStage.id, stars: 1, deaths: 1 }),
       nowMs: 7000,
     });
     expect(s6.newlyUnlockedSkinIds).toEqual(['ice-white']);

@@ -31,6 +31,7 @@ import {
 import {
   createProgressionService,
   recordLevelGhost as mergeLevelGhostIntoSave,
+  resolveGuardrailAssist,
   resolveTouchSettings,
   updateTouchSettings as mergeTouchSettingsIntoSave,
   type ProgressionService,
@@ -131,6 +132,7 @@ interface AppState {
   hapticsEnabled: boolean;
   touchLayout: TouchLayoutMode;
   touchSensitivity: number;
+  guardrailAssist: boolean;
   capabilities: RuntimeCapabilities;
   canvasSize: CanvasSize;
   applySessionSnapshot: (
@@ -160,6 +162,7 @@ interface AppState {
   setHapticsEnabled: (enabled: boolean) => void;
   setTouchLayout: (layout: TouchLayoutMode) => void;
   setTouchSensitivity: (sensitivity: number) => void;
+  setGuardrailAssist: (enabled: boolean) => void;
   setCapabilities: (capabilities: RuntimeCapabilities) => void;
   setCanvasSize: (size: CanvasSize) => void;
 }
@@ -189,6 +192,7 @@ function buildSaveDataFromState(state: AppState): SaveDataV2 {
       respawnMode: state.respawnMode,
       touchLayout: state.touchLayout,
       touchSensitivity: state.touchSensitivity,
+      guardrailAssist: state.guardrailAssist,
     },
     selectedSkinId: state.ballSkinId,
     unlockedSkinIds: state.unlockedSkinIds,
@@ -244,6 +248,7 @@ function hydrateInitialSaveState(service: ProgressionService) {
     hapticsEnabled: data.settings.hapticsEnabled,
     touchLayout: touchSettings.touchLayout,
     touchSensitivity: touchSettings.touchSensitivity,
+    guardrailAssist: resolveGuardrailAssist(data.settings),
     saveNotice: loaded.notice,
     saveNoticeTone,
   };
@@ -472,6 +477,7 @@ export const useAppStore = create<AppState>((set) => ({
         hapticsEnabled: fresh.settings.hapticsEnabled,
         touchLayout: touchSettings.touchLayout ?? DEFAULT_TOUCH_LAYOUT,
         touchSensitivity: touchSettings.touchSensitivity ?? DEFAULT_TOUCH_SENSITIVITY,
+        guardrailAssist: resolveGuardrailAssist(fresh.settings),
         latestSplit: null,
         achievementQueue: [],
         activeAchievementToast: null,
@@ -577,6 +583,18 @@ export const useAppStore = create<AppState>((set) => ({
       const resolved = resolveTouchSettings(nextSave.settings);
       return {
         touchSensitivity: resolved.touchSensitivity,
+        ...persistSaveAndCaptureNotice(nextSave),
+      };
+    }),
+  setGuardrailAssist: (enabled) =>
+    set((state) => {
+      const nextSave = activeProgressionService.updateGuardrailAssist(
+        buildSaveDataFromState(state),
+        enabled,
+      );
+      const resolved = resolveGuardrailAssist(nextSave.settings);
+      return {
+        guardrailAssist: resolved,
         ...persistSaveAndCaptureNotice(nextSave),
       };
     }),

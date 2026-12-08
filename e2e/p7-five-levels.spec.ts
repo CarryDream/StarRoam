@@ -310,10 +310,10 @@ test.describe('P7 Five-Level Campaign, New Mechanisms & Unlock Progression', () 
     await page.goto('/');
     await waitForLevelReady(page, 'orbit-01');
 
-    // 0. 校验初始仅第 1 关解锁，第 2–5 关锁定
+    // 0. 校验初始仅第 1 关解锁，其余关卡锁定
     await page.getByTestId('open-level-select-btn').click();
     await expect(page.getByTestId('level-select-modal')).toBeVisible();
-    await expect(page.getByTestId('level-unlocked-summary')).toHaveText('已解锁 1 / 5');
+    await expect(page.getByTestId('level-unlocked-summary')).toHaveText('已解锁 1 / 8');
     await expect(page.getByTestId('select-level-orbit-02')).toBeDisabled();
     await expect(page.getByTestId('select-level-orbit-05')).toBeDisabled();
     await page.getByTestId('close-level-select-btn').click();
@@ -558,15 +558,16 @@ test.describe('P7 Five-Level Campaign, New Mechanisms & Unlock Progression', () 
     await waitForLaserWindow(page, { activeSec: 1.5, inactiveSec: 2.6, warningSec: 0.7, phaseOffsetSec: 0.2 }, 1.0);
     await driveToPoint(page, 0, 135.5, { tolerance: 1.2 });
     await recordSettlement('orbit-05');
-    await expect(page.getByTestId('campaign-clear-badge')).toBeVisible();
+    await expect(page.getByTestId('next-level-btn')).toContainText('霓虹高速');
 
-    // 验证选关面板已全部解锁并记录 5 关战绩
+    // 验证选关面板已解锁至第 6 关并记录前 5 关通关战绩
     await page.getByTestId('settlement-level-select-btn').click();
     await expect(page.getByTestId('level-select-modal')).toBeVisible();
-    await expect(page.getByTestId('level-unlocked-summary')).toHaveText('已解锁 5 / 5');
+    await expect(page.getByTestId('level-unlocked-summary')).toHaveText('已解锁 6 / 8');
     for (const id of ['orbit-01', 'orbit-02', 'orbit-03', 'orbit-04', 'orbit-05']) {
       await expect(page.getByTestId(`level-card-${id}`)).toHaveAttribute('data-completed', 'true');
     }
+    await expect(page.getByTestId('select-level-orbit-06')).not.toBeDisabled();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'p7-level-select-cleared.png') });
 
     console.log('[P7 Playtest Report]', JSON.stringify(playtestReport));
