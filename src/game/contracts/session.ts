@@ -1,5 +1,5 @@
 import type { EventBusContract } from './events';
-import type { Phase } from './types';
+import type { InputFrame, Phase, Vec3 } from './types';
 import type { BallTelemetry, WorldLifecycleCounters } from './world';
 
 export interface GameSession {
@@ -24,6 +24,11 @@ export interface SessionDiagnostics {
   elapsedMs: number;
   eventListenerCount: number;
   domListenerCount: number;
+  inputListenerCount: number;
+  respawnCount: number;
+  horizontalSpeed: number;
+  input: InputFrame;
+  cameraPosition: Vec3;
   ball: BallTelemetry;
   lifecycle: WorldLifecycleCounters;
 }
@@ -34,6 +39,9 @@ export interface StarRoamSession extends GameSession {
   getSnapshot(): GameSessionSnapshot;
   subscribeSnapshot(listener: (snapshot: GameSessionSnapshot) => void): () => void;
   retry(): Promise<void>;
+  setTouchMove(x: number, z: number): void;
+  setTouchJump(pressed: boolean): void;
+  clearInput(): void;
   getDiagnostics(): SessionDiagnostics;
 }
 

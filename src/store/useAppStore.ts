@@ -18,6 +18,8 @@ interface AppState {
   errorMessage: string | null;
   landingCount: number;
   lastLandingImpact: number;
+  jumpCount: number;
+  respawnCount: number;
   locale: Locale;
   qualityPreset: QualityPreset;
   reducedMotion: boolean;
@@ -25,7 +27,9 @@ interface AppState {
   canvasSize: CanvasSize;
   applySessionSnapshot: (snapshot: GameSessionSnapshot) => void;
   recordLanding: (impact: number) => void;
-  resetLandingMetrics: () => void;
+  recordJump: () => void;
+  recordRespawn: (respawnCount: number) => void;
+  resetTelemetryMetrics: () => void;
   setPhase: (phase: Phase) => void;
   setLocale: (locale: Locale) => void;
   setQualityPreset: (preset: QualityPreset) => void;
@@ -48,6 +52,8 @@ export const useAppStore = create<AppState>((set) => ({
   errorMessage: null,
   landingCount: 0,
   lastLandingImpact: 0,
+  jumpCount: 0,
+  respawnCount: 0,
   locale: 'zh-CN',
   qualityPreset: 'medium',
   reducedMotion: detectInitialReducedMotion(),
@@ -81,7 +87,13 @@ export const useAppStore = create<AppState>((set) => ({
       landingCount: state.landingCount + 1,
       lastLandingImpact: impact,
     })),
-  resetLandingMetrics: () => set({ landingCount: 0, lastLandingImpact: 0 }),
+  recordJump: () =>
+    set((state) => ({
+      jumpCount: state.jumpCount + 1,
+    })),
+  recordRespawn: (respawnCount) => set({ respawnCount }),
+  resetTelemetryMetrics: () =>
+    set({ landingCount: 0, lastLandingImpact: 0, jumpCount: 0, respawnCount: 0 }),
   setPhase: (phase) => set({ phase }),
   setLocale: (locale) => set({ locale }),
   setQualityPreset: (qualityPreset) => set({ qualityPreset }),

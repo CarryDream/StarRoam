@@ -15,6 +15,7 @@ class SimulatedBallWorldAdapter implements WorldAdapter {
   public disposeCalls = 0;
   public failInitRemaining: number;
   public initGate: { promise: Promise<void>; resolve: () => void } | null = null;
+  public teleportBall?: (position: [number, number, number]) => void;
 
   private ballY = 3.2;
   private velY = 0;
@@ -233,6 +234,7 @@ describe('GameSessionImpl (P1 Lifecycle & State Machine)', () => {
       expect(runningDiag.lifecycle.activeRenderLoops).toBe(1);
       expect(runningDiag.lifecycle.activeSceneListeners).toBe(1);
       expect(runningDiag.domListenerCount).toBe(2);
+      expect(runningDiag.inputListenerCount).toBe(3);
 
       unsub();
       session.dispose();
@@ -241,11 +243,56 @@ describe('GameSessionImpl (P1 Lifecycle & State Machine)', () => {
       expect(disposedDiag.phase).toBe('disposed');
       expect(disposedDiag.eventListenerCount).toBe(0);
       expect(disposedDiag.domListenerCount).toBe(0);
+      expect(disposedDiag.inputListenerCount).toBe(0);
       expect(disposedDiag.lifecycle).toEqual({
         activeEngines: 0,
         activeRenderLoops: 0,
         activeSceneListeners: 0,
       });
     }
+  });
+
+  it('clears input on pause and triggers fall detection + automatic respawn', async () => {
+    const world = new SimulatedBallWorldAdapter();
+    let forcedY: number | null = null;
+    const origGetTelemetry = world.getBallTelemetry.bind(world);
+    world.getBallTelemetry = () => {
+      const base = origGetTelemetry();
+      if (forcedY !== null) {
+        return { ...base, position: [0, forcedY, 12], grounded: false };
+      }
+      return base;
+    };
+    world.teleportBall = () => {
+      forcedY = null;
+      world.resetEntities();
+    };
+
+    const session = new GameSessionImpl({ world });
+    const failedEvents: Array<{ reason: string }> = [];
+    const respawnEvents: Array<{ respawnCount: number }> = [];
+    session.events.on('player:failed', (e) => failedEvents.push(e));
+    session.events.on('player:respawned', (e) => respawnEvents.push(e));
+
+    await session.load('p2-sandbox');
+    session.start();
+
+    session.setTouchMove(0, 1);
+    expect(session.getDiagnostics().input.z).toBe(1);
+
+    session.pause();
+    expect(session.getDiagnostics().input).toEqual({ x: 0, z: 0, jumpPressed: false });
+
+    session.resume();
+    forcedY = -13;
+    world.tickHostFrame(17);
+
+    expect(failedEvents).toHaveLength(1);
+    expect(failedEvents[0]?.reason).toBe('fall');
+    expect(respawnEvents).toHaveLength(1);
+    expect(respawnEvents[0]?.respawnCount).toBe(1);
+    expect(session.getDiagnostics().respawnCount).toBe(1);
+
+    session.dispose();
   });
 });

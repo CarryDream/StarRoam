@@ -8,6 +8,7 @@ import {
 } from '@/game/contracts';
 import { createGameSession, getWorldLifecycleCounters } from '@/game/core';
 import { CanvasHost } from '@/app/components/CanvasHost';
+import { TouchControls } from '@/app/components/TouchControls';
 import { detectRuntimeCapabilities } from '@/app/utils/runtimeCapabilities';
 import { useAppStore } from '@/store/useAppStore';
 
@@ -37,6 +38,16 @@ const PHASE_LABELS: Record<Phase, string> = {
   disposed: '引擎已销毁',
 };
 
+function detectTouchDevice(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  const coarsePointer =
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const touchPoints = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+  return coarsePointer || touchPoints || 'ontouchstart' in window;
+}
+
 function formatElapsedTime(elapsedMs: number): string {
   const safeMs = Math.max(0, elapsedMs);
   const totalTenths = Math.floor(safeMs / 100);
@@ -49,22 +60,27 @@ function formatElapsedTime(elapsedMs: number): string {
 
 export function GamePage({
   sessionFactory = createGameSession,
-  defaultLevelId = 'p1-sandbox',
+  defaultLevelId = 'p2-sandbox',
   autoStart = true,
 }: GamePageProps) {
   const [canvasMounted, setCanvasMounted] = useState(true);
+  const [touchVisible, setTouchVisible] = useState<boolean>(() => detectTouchDevice());
   const sessionRef = useRef<StarRoamSession | null>(null);
 
   const phase = useAppStore((state) => state.phase);
   const elapsedMs = useAppStore((state) => state.elapsedMs);
   const errorMessage = useAppStore((state) => state.errorMessage);
   const landingCount = useAppStore((state) => state.landingCount);
+  const jumpCount = useAppStore((state) => state.jumpCount);
+  const respawnCount = useAppStore((state) => state.respawnCount);
   const reducedMotion = useAppStore((state) => state.reducedMotion);
   const setCapabilities = useAppStore((state) => state.setCapabilities);
   const setReducedMotion = useAppStore((state) => state.setReducedMotion);
   const applySessionSnapshot = useAppStore((state) => state.applySessionSnapshot);
   const recordLanding = useAppStore((state) => state.recordLanding);
-  const resetLandingMetrics = useAppStore((state) => state.resetLandingMetrics);
+  const recordJump = useAppStore((state) => state.recordJump);
+  const recordRespawn = useAppStore((state) => state.recordRespawn);
+  const resetTelemetryMetrics = useAppStore((state) => state.resetTelemetryMetrics);
 
   useEffect(() => {
     setCapabilities(detectRuntimeCapabilities());
@@ -86,13 +102,19 @@ export function GamePage({
     (canvas: HTMLCanvasElement) => {
       const session = sessionFactory(canvas);
       sessionRef.current = session;
-      resetLandingMetrics();
+      resetTelemetryMetrics();
 
       const unsubscribeSnapshot = session.subscribeSnapshot((snapshot) => {
         applySessionSnapshot(snapshot);
       });
       const unsubscribeLanding = session.events.on('player:land', ({ impact }) => {
         recordLanding(impact);
+      });
+      const unsubscribeJump = session.events.on('player:jump', () => {
+        recordJump();
+      });
+      const unsubscribeRespawn = session.events.on('player:respawned', ({ respawnCount: count }) => {
+        recordRespawn(count);
       });
 
       let cancelled = false;
@@ -104,6 +126,8 @@ export function GamePage({
 
       return () => {
         cancelled = true;
+        unsubscribeRespawn();
+        unsubscribeJump();
         unsubscribeLanding();
         session.dispose();
         unsubscribeSnapshot();
@@ -116,13 +140,24 @@ export function GamePage({
       applySessionSnapshot,
       autoStart,
       defaultLevelId,
+      recordJump,
       recordLanding,
-      resetLandingMetrics,
+      recordRespawn,
+      resetTelemetryMetrics,
       sessionFactory,
     ],
   );
 
-  const handleTogglePause = () => {
+  const handleTouchMove = useCallback((x: number, z: number) => {
+    sessionRef.current?.setTouchMove(x, z);
+  }, []);
+
+  const handleTouchJump = useCallback((pressed: boolean) => {
+    sessionRef.current?.setTouchJump(pressed);
+  }, []);
+
+  const handleTogglePause = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.blur();
     const session = sessionRef.current;
     if (!session) {
       return;
@@ -136,21 +171,23 @@ export function GamePage({
     }
   };
 
-  const handleRestart = () => {
+  const handleRestart = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.blur();
     const session = sessionRef.current;
     if (!session) {
       return;
     }
-    resetLandingMetrics();
+    resetTelemetryMetrics();
     void session.restart();
   };
 
-  const handleRetry = () => {
+  const handleRetry = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.blur();
     const session = sessionRef.current;
     if (!session) {
       return;
     }
-    resetLandingMetrics();
+    resetTelemetryMetrics();
     void session.retry().then(() => {
       if (autoStart && session.getPhase() === 'ready') {
         session.start();
@@ -158,11 +195,12 @@ export function GamePage({
     });
   };
 
-  const handleToggleEngineMount = () => {
+  const handleToggleEngineMount = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.blur();
     setCanvasMounted((prev) => {
       const next = !prev;
       if (!next) {
-        resetLandingMetrics();
+        resetTelemetryMetrics();
       }
       return next;
     });
@@ -174,6 +212,8 @@ export function GamePage({
       : phase === 'failed'
         ? 'sr-status-pill-danger'
         : 'sr-status-pill-neutral';
+
+  const touchDisabled = !canvasMounted || phase !== 'playing';
 
   return (
     <main
@@ -196,7 +236,7 @@ export function GamePage({
               <span className="sr-brand-sub">星球漫游 · 星际启航</span>
             </div>
             <span className={`sr-stage-pill ${statusToneClass}`} data-testid="session-phase-badge">
-              P1 · {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
+              P2 · {canvasMounted ? PHASE_LABELS[phase] : PHASE_LABELS.disposed}
             </span>
           </div>
 
@@ -207,14 +247,35 @@ export function GamePage({
             <span className="sr-meta-chip" data-testid="landing-counter" title="着陆碰撞事件计数">
               着陆 {landingCount}
             </span>
+            <span className="sr-meta-chip" data-testid="jump-counter" title="跳跃事件计数">
+              跳跃 {jumpCount}
+            </span>
+            <span className="sr-meta-chip" data-testid="respawn-counter" title="跌落重生计数">
+              重生 {respawnCount}
+            </span>
             <span className="sr-meta-chip" title="视觉风格基准版本">
               Style v{STYLE_VERSION}
             </span>
             <button
               type="button"
               className="sr-toggle-btn"
+              data-testid="toggle-touch-btn"
+              aria-pressed={touchVisible}
+              onClick={(event) => {
+                event.currentTarget.blur();
+                setTouchVisible((prev) => !prev);
+              }}
+            >
+              {touchVisible ? '触控：显示' : '触控：隐藏'}
+            </button>
+            <button
+              type="button"
+              className="sr-toggle-btn"
               aria-pressed={reducedMotion}
-              onClick={() => setReducedMotion(!reducedMotion)}
+              onClick={(event) => {
+                event.currentTarget.blur();
+                setReducedMotion(!reducedMotion);
+              }}
             >
               {reducedMotion ? '动态效果：已减弱' : '动态效果：标准'}
             </button>
@@ -229,7 +290,7 @@ export function GamePage({
             </div>
             <h1 className="sr-card-title">正在装载物理与轨道场景</h1>
             <p className="sr-card-desc">
-              正在初始化 WebGL 引擎与 Havok Physics V2 WASM 模块，完成后能量球将在轨道上方释放。
+              正在初始化 WebGL 引擎与 Havok Physics V2 WASM 模块，完成后可使用 WASD/方向键与空格或触屏操控能量球。
             </p>
           </section>
         )}
@@ -294,7 +355,7 @@ export function GamePage({
             </div>
             <h1 className="sr-card-title">引擎会话已完整销毁</h1>
             <p className="sr-card-desc">
-              Canvas 宿主、渲染循环、物理刚体及 DOM 事件监听器已全部释放。点击下方按钮重新进入 3D 轨道场景。
+              Canvas 宿主、渲染循环、物理刚体与输入监听器已全部释放。点击下方按钮重新进入 3D 轨道场景。
             </p>
             <div className="sr-error-actions">
               <button
@@ -308,7 +369,14 @@ export function GamePage({
           </section>
         )}
 
-        <footer className="sr-bottombar" aria-label="P1 生命周期控制栏">
+        <TouchControls
+          visible={touchVisible && canvasMounted && phase !== 'failed'}
+          disabled={touchDisabled}
+          onMove={handleTouchMove}
+          onJumpChange={handleTouchJump}
+        />
+
+        <footer className="sr-bottombar" aria-label="游戏控制栏">
           <div className="sr-control-bar">
             <button
               type="button"
@@ -334,6 +402,9 @@ export function GamePage({
             >
               {canvasMounted ? '退出引擎' : '进入引擎'}
             </button>
+            <span className="sr-control-hint" aria-label="键位提示">
+              WASD / 方向键移动 · Space 跳跃
+            </span>
           </div>
         </footer>
       </div>

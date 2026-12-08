@@ -1,3 +1,4 @@
+import type { CameraPose, GroundContact } from './physics';
 import type { Vec3 } from './types';
 
 export interface BallTelemetry {
@@ -22,6 +23,13 @@ export interface WorldAdapter {
   stopLoop(): void;
   resize(): void;
   getBallTelemetry(): BallTelemetry;
+  applyBallImpulse?(impulse: Vec3): void;
+  teleportBall?(position: Vec3): void;
+  getGroundContact?(): GroundContact;
+  getSpawnPosition?(): Vec3;
+  getFallY?(): number;
+  castCameraRay?(from: Vec3, to: Vec3): Vec3 | null;
+  setCameraPose?(pose: CameraPose): void;
   dispose(): void;
 }
 

@@ -135,6 +135,7 @@ export class GameSessionImpl implements StarRoamSession {
       return;
     }
     this.clock.pause();
+    this.engine.clearInput();
     this.transitionTo('paused');
   }
 
@@ -142,6 +143,7 @@ export class GameSessionImpl implements StarRoamSession {
     if (this.phase !== 'paused') {
       return;
     }
+    this.engine.clearInput();
     this.clock.resume();
     this.transitionTo('playing');
   }
@@ -204,6 +206,27 @@ export class GameSessionImpl implements StarRoamSession {
     this.events.clear();
   }
 
+  public setTouchMove(x: number, z: number): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setTouchMove(x, z);
+  }
+
+  public setTouchJump(pressed: boolean): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setTouchJump(pressed);
+  }
+
+  public clearInput(): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.clearInput();
+  }
+
   public getDiagnostics(): SessionDiagnostics {
     return {
       phase: this.phase,
@@ -211,6 +234,11 @@ export class GameSessionImpl implements StarRoamSession {
       elapsedMs: Math.round(this.clock.getElapsedMs()),
       eventListenerCount: this.events.getListenerCount(),
       domListenerCount: this.engine.getDomListenerCount(),
+      inputListenerCount: this.engine.getInputListenerCount(),
+      respawnCount: this.engine.getRespawnCount(),
+      horizontalSpeed: this.engine.getLastHorizontalSpeed(),
+      input: this.engine.getInputSnapshot(),
+      cameraPosition: this.engine.getCameraPosition(),
       ball: this.engine.getBallTelemetry(),
       lifecycle: getWorldLifecycleCounters(),
     };
