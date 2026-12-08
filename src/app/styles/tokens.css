@@ -1,0 +1,21 @@
+/* StarRoam 美术规范 v1.0 唯一视觉色板与布局变量 */
+:root {
+  --sr-bg-space: #080d20;
+  --sr-surface-track: #25334d;
+  --sr-surface-panel: rgba(16, 25, 48, 0.82);
+  --sr-surface-panel-solid: #101930;
+  --sr-edge-cyan: #39dfff;
+  --sr-accent-violet: #9165ff;
+  --sr-reward-gold: #ffd35a;
+  --sr-danger-crimson: #ff456c;
+  --sr-safe-emerald: #45e6a0;
+
+  --sr-text-primary: #eef6ff;
+  --sr-text-secondary: #a8bdd8;
+  --sr-text-muted: #768ead;
+  --sr-border-subtle: rgba(57, 223, 255, 0.24);
+  --sr-border-strong: rgba(57, 223, 255, 0.56);
+
+  --sr-font-sans: 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --sr-font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, monospace;
+}

@@ -1,0 +1,27 @@
+{
+  "id": "orbit",
+  "name": {
+    "zh-CN": "星际启航",
+    "en-US": "Orbital Launch"
+  },
+  "styleVersion": "1.0.0",
+  "masterReference": "docs/references/hero.png",
+  "whitelistOverrides": {
+    "skyColors": ["#080D20", "#131C3E", "#23194D"],
+    "nebulaTint": "#9165FF",
+    "fogColor": "#080D20",
+    "fogDensity": 0.008,
+    "decorAccents": ["#39DFFF", "#9165FF"],
+    "surfaceTint": "#25334D"
+  },
+  "lockedSemantics": {
+    "reward": "#FFD35A",
+    "danger": "#FF456C",
+    "safe": "#45E6A0"
+  },
+  "materialBounds": {
+    "metallicRoughness": [0.35, 0.65],
+    "nonMetallicRoughness": [0.6, 0.9]
+  },
+  "lightingPreset": "starroam-orbit-v1"
+}

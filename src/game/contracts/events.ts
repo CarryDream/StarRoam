@@ -1,0 +1,25 @@
+import type { FailReason, Phase } from './types';
+
+export interface GameEvents {
+  'coin:collected': { id: string; value: number; timeMs: number };
+  'combo:changed': { count: number; multiplier: number };
+  'player:jump': { timeMs: number };
+  'player:land': { impact: number };
+  'player:failed': { reason: FailReason; progress: number };
+  'checkpoint:reached': { id: string };
+  'level:completed': { timeMs: number; coins: number; deaths: number; score: number };
+  'record:broken': { previous: number; current: number };
+  'session:phase-changed': { previous: Phase; current: Phase; error?: string };
+}
+
+export type GameEventKey = keyof GameEvents;
+
+export type GameEventHandler<K extends GameEventKey> = (payload: GameEvents[K]) => void;
+
+export interface EventBusContract {
+  on<K extends GameEventKey>(event: K, handler: GameEventHandler<K>): () => void;
+  once<K extends GameEventKey>(event: K, handler: GameEventHandler<K>): () => void;
+  off<K extends GameEventKey>(event: K, handler: GameEventHandler<K>): void;
+  emit<K extends GameEventKey>(event: K, payload: GameEvents[K]): void;
+  clear(): void;
+}
