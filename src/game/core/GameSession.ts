@@ -2,6 +2,7 @@ import { DEFAULT_LEVEL_ID } from '@/content/levels';
 import type {
   AudioBackend,
   AudioSettings,
+  CameraPresetId,
   FeedbackSettings,
   GameSessionSnapshot,
   LevelCatalogItem,
@@ -112,6 +113,7 @@ export class GameSessionImpl implements StarRoamSession {
       errorMessage: this.errorMessage,
       levelProgress: this.engine.getLevelProgressSnapshot(),
       scoreHud: this.engine.getScoreHudSnapshot(),
+      abilityHud: this.engine.getAbilityHudSnapshot(),
       robotMessage: this.engine.getRobotMessage(),
       latestSplit: this.engine.getLatestSplit(),
       gamepadConnected: this.engine.isGamepadConnected(),
@@ -311,6 +313,20 @@ export class GameSessionImpl implements StarRoamSession {
     this.engine.setTouchJump(pressed);
   }
 
+  public setTouchDash(pressed: boolean): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setTouchDash(pressed);
+  }
+
+  public setCameraPreset(preset: CameraPresetId): void {
+    if (this.isDisposed()) {
+      return;
+    }
+    this.engine.setCameraPreset(preset);
+  }
+
   public setTouchSensitivity(sensitivity: number): void {
     if (this.isDisposed()) {
       return;
@@ -426,6 +442,11 @@ export class GameSessionImpl implements StarRoamSession {
       gamepadConnected: this.engine.isGamepadConnected(),
       ghostActive: this.engine.isGhostActive(),
       guardrailAssist: this.engine.getGuardrailAssist(),
+      cameraPreset: this.engine.getCameraPreset(),
+      musicTheme: this.engine.getMusicTheme(),
+      dashReady: this.engine.isDashReady(),
+      shieldActive: this.engine.isShieldActive(),
+      magnetRemainingMs: this.engine.getMagnetRemainingMs(),
     };
   }
 

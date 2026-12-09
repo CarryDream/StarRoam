@@ -3097,3 +3097,766 @@ body,
     transition: none;
   }
 }
+
+/* ============================================================================
+ * Wave 1 UI Polish: Speed Lines, Arcade Ability HUD, Two-Tier Dock Declutter,
+ * Camera Preset Selector, Touch Dash Cluster, Chapter 2 Free-Play Entry
+ * ============================================================================ */
+
+/* 1. 底部街机坞站双层视觉层次（主玩法控制组 + 低视觉权重工具区，悬停/聚焦自动提亮） */
+.sr-arcade-dock {
+  gap: 6px;
+  padding: 5px 10px;
+}
+
+.sr-dock-primary-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sr-dock-utility-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-left: 2px;
+  opacity: 0.56;
+  transition: opacity 180ms ease;
+}
+
+.sr-arcade-dock:hover .sr-dock-utility-group,
+.sr-arcade-dock:focus-within .sr-dock-utility-group,
+.sr-dock-utility-group:hover,
+.sr-dock-utility-group:focus-within {
+  opacity: 1;
+}
+
+.sr-dock-utility-chip {
+  padding: 2px 7px;
+  font-size: 10.5px;
+  color: var(--sr-text-muted);
+  background: rgba(16, 25, 48, 0.34);
+  border-color: rgba(118, 142, 173, 0.18);
+}
+
+.sr-dock-utility-chip:hover,
+.sr-dock-utility-chip:focus-visible {
+  color: var(--sr-text-primary);
+  border-color: rgba(57, 223, 255, 0.52);
+  background: rgba(37, 51, 77, 0.72);
+}
+
+.sr-dock-camera-chip {
+  color: #bceeff;
+  border-color: rgba(57, 223, 255, 0.36);
+  background: rgba(57, 223, 255, 0.1);
+}
+
+.sr-dock-camera-chip:hover,
+.sr-dock-camera-chip:focus-visible {
+  color: #ffffff;
+  border-color: var(--sr-edge-cyan);
+  background: rgba(57, 223, 255, 0.2);
+}
+
+.sr-camera-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+/* 2. 全屏边缘氮气速度线（严格 pointer-events: none 且在 reducedMotion 下完全隐藏） */
+.sr-speed-lines-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  overflow: hidden;
+  transition: opacity 140ms ease-out;
+}
+
+.sr-speed-lines-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: sr-speed-lines-pulse 0.36s ease-in-out infinite alternate;
+}
+
+.sr-speed-lines-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 64% 58% at 50% 50%,
+    transparent 52%,
+    rgba(57, 223, 255, 0.1) 82%,
+    rgba(145, 101, 255, 0.22) 100%
+  );
+}
+
+@keyframes sr-speed-lines-pulse {
+  from {
+    transform: scale(1);
+    filter: drop-shadow(0 0 4px rgba(57, 223, 255, 0.45));
+  }
+  to {
+    transform: scale(1.035);
+    filter: drop-shadow(0 0 10px rgba(145, 101, 255, 0.65));
+  }
+}
+
+[data-reduced-motion='true'] .sr-speed-lines-layer,
+[data-reduced-motion='true'] .sr-speed-lines-svg {
+  display: none;
+  animation: none;
+  transition: none;
+}
+
+/* 3. 右下极简街机速度与技能浮标（位于底栏上方，触控模式下自动上移避让跳跃键） */
+.sr-ability-hud {
+  position: fixed;
+  right: clamp(14px, 2vw, 24px);
+  bottom: clamp(60px, 8.2vh, 76px);
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sr-ability-hud-touch-offset {
+  bottom: clamp(182px, 25vh, 212px);
+}
+
+.sr-ability-powerups-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.sr-ability-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--sr-font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  backdrop-filter: blur(10px);
+  white-space: nowrap;
+}
+
+.sr-ability-magnet {
+  color: #ffe89e;
+  background: rgba(42, 31, 10, 0.84);
+  border: 1.5px solid rgba(255, 211, 90, 0.82);
+  box-shadow:
+    0 6px 18px rgba(4, 8, 22, 0.48),
+    0 0 14px rgba(255, 211, 90, 0.34);
+}
+
+.sr-ability-shield {
+  color: #c2f8ff;
+  background: rgba(10, 30, 48, 0.84);
+  border: 1.5px solid rgba(57, 223, 255, 0.82);
+  box-shadow:
+    0 6px 18px rgba(4, 8, 22, 0.48),
+    0 0 14px rgba(57, 223, 255, 0.34);
+}
+
+.sr-ability-main-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(9, 16, 36, 0.78);
+  border: 1px solid rgba(57, 223, 255, 0.32);
+  border-radius: 999px;
+  box-shadow:
+    0 8px 24px rgba(4, 8, 22, 0.48),
+    inset 0 1px 0 rgba(168, 226, 255, 0.12);
+  backdrop-filter: blur(10px);
+}
+
+.sr-ability-speed {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding-right: 8px;
+  border-right: 1px solid rgba(118, 142, 173, 0.28);
+  font-family: var(--sr-font-mono);
+  color: var(--sr-text-primary);
+}
+
+.sr-ability-speed-value {
+  font-size: 14px;
+  font-weight: 800;
+  min-width: 34px;
+  text-align: right;
+  color: var(--sr-edge-cyan);
+}
+
+.sr-ability-speed-unit {
+  font-size: 10px;
+  color: var(--sr-text-muted);
+}
+
+.sr-ability-speed-boosted .sr-ability-speed-value {
+  color: var(--sr-reward-gold);
+  text-shadow: 0 0 12px rgba(255, 211, 90, 0.75);
+}
+
+.sr-ability-dash {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 108px;
+}
+
+.sr-ability-dash-top {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.sr-ability-dash-ready .sr-ability-dash-label {
+  color: #9bf3ff;
+  text-shadow: 0 0 10px rgba(57, 223, 255, 0.55);
+}
+
+.sr-ability-dash-recharging .sr-ability-dash-label {
+  color: var(--sr-text-secondary);
+}
+
+.sr-ability-dash-kbd {
+  padding: 0 4px;
+  font-family: var(--sr-font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #cbb5ff;
+  background: rgba(145, 101, 255, 0.16);
+  border: 1px solid rgba(145, 101, 255, 0.42);
+  border-radius: 3px;
+}
+
+.sr-ability-dash-bar-track {
+  width: 100%;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(37, 51, 77, 0.85);
+  overflow: hidden;
+}
+
+.sr-ability-dash-bar-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--sr-edge-cyan), var(--sr-accent-violet));
+  transition: transform 90ms linear;
+}
+
+.sr-ability-dash-ready .sr-ability-dash-bar-fill {
+  background: linear-gradient(90deg, #39dfff, #ffd35a);
+  box-shadow: 0 0 8px rgba(57, 223, 255, 0.72);
+}
+
+/* 4. 触屏动作键组（次级 ⚡ DASH 按钮 + 主 JUMP 按钮，完美支持左手镜像） */
+.sr-touch-action-cluster {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.sr-touch-layer-left-jump .sr-touch-action-cluster {
+  flex-direction: row-reverse;
+}
+
+.sr-dash-pad {
+  position: relative;
+  overflow: hidden;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  color: var(--sr-text-primary);
+  background: radial-gradient(circle at 35% 30%, rgba(57, 223, 255, 0.34), rgba(18, 28, 56, 0.92));
+  border: 1.5px solid rgba(145, 101, 255, 0.72);
+  box-shadow: 0 0 16px rgba(145, 101, 255, 0.24);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+
+.sr-dash-pad-ready {
+  border-color: var(--sr-edge-cyan);
+  box-shadow: 0 0 20px rgba(57, 223, 255, 0.34);
+}
+
+.sr-dash-pad-recharging {
+  opacity: 0.72;
+  border-color: rgba(118, 142, 173, 0.45);
+}
+
+.sr-dash-pad[data-dashing='true']:not(:disabled),
+.sr-dash-pad:active:not(:disabled) {
+  transform: scale(0.94);
+  border-color: var(--sr-reward-gold);
+  box-shadow: 0 0 24px rgba(255, 211, 90, 0.5);
+}
+
+.sr-dash-pad:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sr-dash-pad-charge {
+  position: absolute;
+  inset: 0;
+  transform-origin: bottom center;
+  background: linear-gradient(180deg, rgba(57, 223, 255, 0.26), rgba(145, 101, 255, 0.32));
+  pointer-events: none;
+  transition: transform 90ms linear;
+}
+
+.sr-dash-pad-icon {
+  position: relative;
+  z-index: 1;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--sr-reward-gold);
+}
+
+.sr-dash-pad-label {
+  position: relative;
+  z-index: 1;
+  font-family: var(--sr-font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+/* 5. 第二章自由试玩快捷入口（航图第二章标题栏 + 主启动屏轻按钮） */
+.sr-freeplay-ch2-btn {
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #080d20;
+  background: linear-gradient(95deg, #ffd35a 0%, #7eeeff 100%);
+  border: 1px solid #ffe496;
+  border-radius: 999px;
+  box-shadow: 0 4px 16px rgba(255, 211, 90, 0.28);
+  white-space: nowrap;
+}
+
+.sr-freeplay-ch2-btn:hover,
+.sr-freeplay-ch2-btn:focus-visible {
+  filter: brightness(1.06);
+  box-shadow: 0 6px 20px rgba(57, 223, 255, 0.36);
+  outline: none;
+}
+
+.sr-title-freeplay-btn {
+  color: #ffe8a3;
+  border-color: rgba(255, 211, 90, 0.52);
+  background: linear-gradient(135deg, rgba(145, 101, 255, 0.24), rgba(255, 211, 90, 0.14));
+}
+
+.sr-title-freeplay-btn:hover,
+.sr-title-freeplay-btn:focus-visible {
+  color: #ffffff;
+  border-color: var(--sr-reward-gold);
+  background: linear-gradient(135deg, rgba(145, 101, 255, 0.36), rgba(255, 211, 90, 0.24));
+}
+
+@media (max-width: 640px) {
+  .sr-ability-hud {
+    right: 12px;
+    bottom: 66px;
+  }
+
+  .sr-ability-hud-touch-offset {
+    bottom: 186px;
+  }
+
+  .sr-touch-action-cluster {
+    gap: 8px;
+  }
+
+  .sr-dash-pad {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+[data-reduced-motion='true'] .sr-dock-utility-group,
+[data-reduced-motion='true'] .sr-ability-dash-bar-fill,
+[data-reduced-motion='true'] .sr-dash-pad,
+[data-reduced-motion='true'] .sr-dash-pad-charge {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sr-speed-lines-layer,
+  .sr-speed-lines-svg {
+    display: none;
+    animation: none;
+    transition: none;
+  }
+
+  .sr-dock-utility-group,
+  .sr-ability-dash-bar-fill,
+  .sr-dash-pad,
+  .sr-dash-pad-charge {
+    transition: none;
+  }
+}
+
+/* ==================== 交互式资产预览检视面板与视角控制栏 ==================== */
+.sr-showcase-hud {
+  gap: 12px;
+}
+
+.sr-showcase-middle {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.sr-showcase-catalog {
+  pointer-events: auto;
+  width: 248px;
+  max-height: min(62vh, 470px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 17, 40, 0.86);
+  border: 1px solid rgba(57, 223, 255, 0.34);
+  border-radius: 10px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(3, 6, 20, 0.55);
+  overflow: hidden;
+}
+
+.sr-showcase-catalog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--sr-edge-cyan);
+  border-bottom: 1px solid rgba(57, 223, 255, 0.18);
+}
+
+.sr-showcase-catalog-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sr-showcase-catalog-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--sr-text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.sr-showcase-catalog-item:hover,
+.sr-showcase-catalog-item:focus-visible {
+  background: rgba(57, 223, 255, 0.12);
+  border-color: rgba(57, 223, 255, 0.36);
+  outline: none;
+}
+
+.sr-showcase-catalog-item-active {
+  background: rgba(57, 223, 255, 0.18);
+  border-color: var(--sr-edge-cyan);
+}
+
+.sr-showcase-catalog-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sr-showcase-catalog-item-sub {
+  font-size: 11px;
+  color: var(--sr-text-secondary);
+}
+
+.sr-showcase-inspector {
+  pointer-events: auto;
+  margin-left: auto;
+  width: min(352px, 92vw);
+  max-height: min(68vh, 520px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 14px 16px;
+  background: rgba(10, 17, 40, 0.88);
+  border: 1px solid rgba(57, 223, 255, 0.42);
+  border-radius: 12px;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 36px rgba(2, 6, 20, 0.62), inset 0 1px 0 rgba(165, 236, 255, 0.14);
+}
+
+.sr-showcase-inspector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sr-showcase-inspector-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sr-showcase-cat-pill {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sr-edge-cyan);
+  background: rgba(57, 223, 255, 0.14);
+  border: 1px solid rgba(57, 223, 255, 0.36);
+  border-radius: 999px;
+}
+
+.sr-showcase-status-pill {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sr-safe-mint);
+  background: rgba(69, 230, 160, 0.14);
+  border: 1px solid rgba(69, 230, 160, 0.36);
+  border-radius: 999px;
+}
+
+.sr-showcase-icon-btn {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(154, 184, 230, 0.25);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--sr-text-secondary);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sr-showcase-icon-btn:hover,
+.sr-showcase-icon-btn:focus-visible {
+  color: var(--sr-text-primary);
+  border-color: var(--sr-edge-cyan);
+  background: rgba(57, 223, 255, 0.14);
+  outline: none;
+}
+
+.sr-showcase-inspector-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sr-showcase-swatch-lg {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 0 12px rgba(57, 223, 255, 0.45);
+  flex-shrink: 0;
+}
+
+.sr-showcase-inspector-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--sr-text-primary);
+  line-height: 1.25;
+}
+
+.sr-showcase-inspector-id-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+}
+
+.sr-showcase-asset-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: #a9d8ff;
+  background: rgba(57, 223, 255, 0.08);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.sr-showcase-index-chip {
+  font-size: 11px;
+  color: var(--sr-text-secondary);
+}
+
+.sr-showcase-variant-pill {
+  padding: 5px 9px;
+  font-size: 12px;
+  color: #e6d8ff;
+  background: rgba(145, 101, 255, 0.16);
+  border: 1px solid rgba(145, 101, 255, 0.38);
+  border-radius: 6px;
+}
+
+.sr-showcase-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.sr-showcase-spec-item {
+  padding: 7px 9px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(154, 184, 230, 0.14);
+  border-radius: 7px;
+}
+
+.sr-showcase-spec-item dt {
+  font-size: 10.5px;
+  color: var(--sr-text-secondary);
+  margin-bottom: 3px;
+}
+
+.sr-showcase-spec-item dd {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sr-text-primary);
+}
+
+.sr-showcase-uri-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  background: rgba(6, 11, 28, 0.65);
+  border: 1px solid rgba(154, 184, 230, 0.16);
+  border-radius: 6px;
+}
+
+.sr-showcase-uri-label {
+  font-size: 11px;
+  color: var(--sr-text-secondary);
+  flex-shrink: 0;
+}
+
+.sr-showcase-uri-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: #8eeeff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sr-showcase-notes {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #cfe0ff;
+}
+
+.sr-showcase-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.sr-showcase-footer {
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.sr-showcase-toolbar {
+  pointer-events: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 7px 14px;
+  background: rgba(10, 17, 40, 0.82);
+  border: 1px solid rgba(57, 223, 255, 0.32);
+  border-radius: 999px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(3, 6, 20, 0.45);
+}
+
+.sr-showcase-hint {
+  font-size: 12px;
+  color: #c5dcff;
+  letter-spacing: 0.02em;
+}
+
+.sr-showcase-toolbar-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 760px) {
+  .sr-showcase-catalog {
+    width: 196px;
+  }
+
+  .sr-showcase-toolbar {
+    border-radius: 12px;
+    padding: 8px 10px;
+  }
+
+  .sr-showcase-hint {
+    font-size: 11px;
+  }
+}

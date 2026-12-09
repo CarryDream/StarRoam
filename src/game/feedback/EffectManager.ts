@@ -152,6 +152,29 @@ export class EffectManager {
     );
 
     this.unsubscribers.push(
+      this.events.on('player:dash', () => {
+        this.audio.playSfx('dash');
+        this.triggerShake(0.055, 100);
+        this.haptics.pulse(16);
+      }),
+    );
+
+    this.unsubscribers.push(
+      this.events.on('powerup:collected', ({ type }) => {
+        this.audio.playSfx(type === 'magnet' ? 'pickup-magnet' : 'pickup-shield');
+        this.haptics.pulse(18);
+      }),
+    );
+
+    this.unsubscribers.push(
+      this.events.on('shield:absorbed', () => {
+        this.audio.playSfx('shield-break');
+        this.triggerShake(0.14, 170);
+        this.haptics.pulse(28);
+      }),
+    );
+
+    this.unsubscribers.push(
       this.events.on('player:land', ({ impact }) => {
         const volumeScale = Math.max(0.35, Math.min(1.0, impact / 6.0));
         this.audio.playSfx('land', { volumeScale });

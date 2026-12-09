@@ -2,13 +2,16 @@ import { BUILTIN_LEVEL_CONFIGS } from '@/content/levels';
 import { WebAudioBackend } from '@/game/adapters';
 import {
   DEFAULT_BALL_SKIN_ID,
+  DEFAULT_CAMERA_PRESET,
   DEFAULT_PLAYER_PHYSICS_CONFIG,
   resolveBallSkinPreset,
+  type AbilityHudSnapshot,
   type AssetLoadSummary,
   type AudioBackend,
   type AudioDiagnostics,
   type AudioSettings,
   type BallTelemetry,
+  type CameraPresetId,
   type CheckpointSplitSnapshot,
   type EmotionDiagnostics,
   type FailureSummary,
@@ -19,6 +22,7 @@ import {
   type LevelEntityCounts,
   type LevelGhostRecord,
   type LevelProgressSnapshot,
+  type MusicThemeId,
   type PerformanceTelemetrySnapshot,
   type QualityPreset,
   type RespawnMode,
@@ -33,6 +37,7 @@ import {
   EmotionManager,
   HapticsController,
 } from '@/game/feedback';
+import { resolveMusicThemeForLevel } from '@/game/feedback/AudioManager';
 import {
   CameraFollowController,
   GhostRecorder,
@@ -118,6 +123,8 @@ export class GameEngine {
   private reducedMotion = false;
   private skinId: string = DEFAULT_BALL_SKIN_ID;
   private guardrailAssist = false;
+  private cameraPreset: CameraPresetId = DEFAULT_CAMERA_PRESET;
+  private musicTheme: MusicThemeId = 'orbit';
   private activeLevelId: string | null = null;
   private titleOrbitMode = false;
   private lastReportedGamepadConnected = false;
@@ -282,6 +289,59 @@ export class GameEngine {
       return;
     }
     this.inputSystem.setTouchJump(pressed);
+  }
+
+  public setTouchDash(pressed: boolean): void {
+    if (this.disposed) {
+      return;
+    }
+    this.inputSystem.setTouchDash(pressed);
+  }
+
+  public setCameraPreset(preset: CameraPresetId): void {
+    if (this.disposed) {
+      return;
+    }
+    this.cameraPreset = preset;
+    this.cameraController.setPreset(preset);
+    if (this.initialized && !this.callbacks.isSimulationActive()) {
+      this.snapCameraToBall();
+      this.world.renderFrame();
+    }
+    this.callbacks.onProgressChanged?.();
+  }
+
+  public getCameraPreset(): CameraPresetId {
+    return this.cameraPreset;
+  }
+
+  public getMusicTheme(): MusicThemeId {
+    return this.musicTheme;
+  }
+
+  public isDashReady(): boolean {
+    return this.playerController.isDashReady();
+  }
+
+  public isShieldActive(): boolean {
+    return this.levelManager.isShieldActive();
+  }
+
+  public getMagnetRemainingMs(): number {
+    return this.levelManager.getMagnetRemainingMs();
+  }
+
+  public getAbilityHudSnapshot(): AbilityHudSnapshot {
+    return {
+      speedMps: Number(this.lastHorizontalSpeed.toFixed(1)),
+      boostActive:
+        this.playerController.getBoostRemainingMs() > 0 || this.playerController.isDashActive(),
+      dashCooldownRatio: this.playerController.getDashCooldownRatio(),
+      dashReady: this.playerController.isDashReady(),
+      magnetRemainingMs: this.levelManager.getMagnetRemainingMs(),
+      shieldActive: this.levelManager.isShieldActive(),
+      cameraPreset: this.cameraPreset,
+    };
   }
 
   public setTouchSensitivity(sensitivity: number): void {
@@ -502,6 +562,9 @@ export class GameEngine {
 
     const levelSwitched = this.activeLevelId !== null && this.activeLevelId !== levelId;
     this.activeLevelId = levelId;
+    this.musicTheme = resolveMusicThemeForLevel(levelId);
+    this.audioManager.setMusicTheme(this.musicTheme);
+    this.audioManager.setMusicIntensity(0);
     this.effectManager.resetComboState();
     this.emotionManager.resetForLevel(levelSwitched);
 
@@ -548,6 +611,7 @@ export class GameEngine {
     this.resetLaserPhaseTracker();
     this.playerController.reset();
     this.inputSystem.clear();
+    this.world.syncBallPowerupAuras?.(false, false);
     this.resetLandingTracker();
     this.snapCameraToBall();
     this.world.setTitleOrbitMode?.(this.titleOrbitMode);
@@ -570,8 +634,10 @@ export class GameEngine {
     this.effectManager.resetComboState();
     this.emotionManager.resetForLevel(false);
     this.audioManager.setRollingState(0, false);
+    this.audioManager.setMusicIntensity(0);
     this.cameraController.setShakeOffset([0, 0, 0]);
     this.world.resetEntities();
+    this.world.syncBallPowerupAuras?.(false, false);
     this.clock.reset();
     this.ghostRecorder.resetRun();
     this.world.setGhostPose?.(null);
@@ -585,6 +651,7 @@ export class GameEngine {
     this.resetLaserPhaseTracker();
     this.playerController.reset();
     this.inputSystem.clear();
+    this.world.syncBallPowerupAuras?.(false, false);
     this.resetLandingTracker();
     this.snapCameraToBall();
     this.world.renderFrame();
@@ -677,6 +744,13 @@ export class GameEngine {
     this.lastHorizontalSpeed = 0;
     this.playerController.reset();
     this.inputSystem.clear();
+    const restoredCoins = this.levelManager.resetPowerupsForRespawn();
+    for (const coin of restoredCoins) {
+      this.world.setCoinVisualPosition?.(coin.id, coin.position);
+    }
+    this.world.resetPowerups?.();
+    this.world.syncBallPowerupAuras?.(false, false);
+    this.audioManager.setMusicIntensity(0);
     for (const platformId of this.levelManager.resetCollapsingPlatforms()) {
       this.world.syncCollapsingPlatform?.(platformId, 'solid', 0);
     }
@@ -774,6 +848,7 @@ export class GameEngine {
       const gamepadNowConnected = this.inputSystem.pollGamepad({
         triggerActions: true,
         captureJump: simActiveBeforePoll,
+        captureDash: simActiveBeforePoll,
       });
       if (gamepadNowConnected !== this.lastReportedGamepadConnected) {
         this.lastReportedGamepadConnected = gamepadNowConnected;
@@ -836,10 +911,24 @@ export class GameEngine {
       this.world.applyBallImpulse(stepResult.impulse);
     }
 
+    let progressDirty = false;
+
     if (stepResult.jumped) {
       this.events.emit('player:jump', {
         timeMs: Math.round(this.clock.getElapsedMs()),
       });
+    }
+
+    if (stepResult.dashed) {
+      const dashDir = stepResult.dashDirection ?? [0, 1];
+      this.world.triggerDashEffect?.(ballBefore.position, dashDir);
+      this.events.emit('player:dash', {
+        position: [...ballBefore.position],
+        direction: [...dashDir],
+        speed: Number(stepResult.horizontalSpeed.toFixed(3)),
+        timeMs: Math.round(this.clock.getElapsedMs()),
+      });
+      progressDirty = true;
     }
 
     this.world.updateLevelEntities?.(this.clock.getElapsedMs() / 1000);
@@ -881,7 +970,32 @@ export class GameEngine {
       return;
     }
 
-    let progressDirty = false;
+    for (const powerup of evalResult.collectedPowerups) {
+      progressDirty = true;
+      this.world.markPowerupCollected?.(powerup.id);
+      this.world.triggerPowerupEffect?.(powerup.type, powerup.position);
+      this.events.emit('powerup:collected', powerup);
+    }
+
+    for (const pulled of evalResult.pulledCoins) {
+      this.world.setCoinVisualPosition?.(pulled.id, pulled.position);
+    }
+
+    if (evalResult.shieldAbsorbed) {
+      progressDirty = true;
+      this.world.triggerShieldBreakEffect?.(evalResult.shieldAbsorbed.position);
+      this.events.emit('shield:absorbed', {
+        obstacleId: evalResult.shieldAbsorbed.obstacleId,
+        position: evalResult.shieldAbsorbed.position,
+        graceSec: evalResult.shieldAbsorbed.graceSec,
+        timeMs: evalResult.shieldAbsorbed.timeMs,
+      });
+    }
+
+    this.world.syncBallPowerupAuras?.(
+      this.levelManager.getMagnetRemainingMs() > 0,
+      this.levelManager.isShieldActive(),
+    );
 
     for (const upd of evalResult.collapsingUpdates) {
       this.world.syncCollapsingPlatform?.(upd.id, upd.phase, upd.phaseProgress);
@@ -1054,8 +1168,21 @@ export class GameEngine {
       this.world.castCameraRay ? (from, to) => this.world.castCameraRay!(from, to) : undefined,
     );
     this.world.setCameraPose?.(cameraPose);
-    this.world.updateCameraSpeedFov?.(this.lastHorizontalSpeed);
+    this.world.updateCameraSpeedFov?.(
+      this.lastHorizontalSpeed,
+      this.playerController.isDashActive(),
+    );
     this.audioManager.setRollingState(this.lastHorizontalSpeed, ballAfter.grounded);
+    this.updateDynamicMusicIntensity();
+  }
+
+  private updateDynamicMusicIntensity(): void {
+    const comboCount = this.scoreManager.getHudSnapshot().combo.count;
+    const boostOrDash =
+      this.playerController.getBoostRemainingMs() > 0 || this.playerController.isDashActive();
+    const comboIntensity = comboCount >= 5 ? Math.min(0.65, 0.4 + (comboCount - 5) * 0.04) : 0;
+    const speedIntensity = boostOrDash ? 0.55 : this.lastHorizontalSpeed >= 9.5 ? 0.38 : 0;
+    this.audioManager.setMusicIntensity(Math.max(comboIntensity, speedIntensity));
   }
 
   private isNearActiveGuardrail(ballPosition: Vec3): boolean {

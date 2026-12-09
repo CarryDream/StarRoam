@@ -224,6 +224,25 @@
     }
   ],
   "portals": [],
+  "powerups": [
+    {
+      "id": "o6-pw-magnet-1",
+      "type": "magnet",
+      "position": [0, 0.95, 8.0],
+      "durationSec": 5.5
+    },
+    {
+      "id": "o6-pw-shield-1",
+      "type": "shield",
+      "position": [1.6, 2.45, 74.0]
+    },
+    {
+      "id": "o6-pw-magnet-2",
+      "type": "magnet",
+      "position": [0, 3.45, 151.0],
+      "durationSec": 5.5
+    }
+  ],
   "decorations": [
     {
       "id": "o6-d-arch-1",

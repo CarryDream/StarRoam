@@ -5,9 +5,23 @@ import {
   type AudioDiagnostics,
   type AudioPlayOptions,
   type AudioSettings,
+  type MusicThemeId,
   type RobotMood,
   type SoundEffectId,
 } from '@/game/contracts';
+
+export function resolveMusicThemeForLevel(levelId?: string | null): MusicThemeId {
+  switch (levelId) {
+    case 'orbit-06':
+      return 'hyperway';
+    case 'orbit-07':
+      return 'crystal';
+    case 'orbit-08':
+      return 'zerog';
+    default:
+      return 'orbit';
+  }
+}
 
 export interface AudioManagerOptions {
   backend: AudioBackend;
@@ -49,6 +63,8 @@ export class AudioManager {
   private settings: AudioSettings;
   private backgroundPaused = false;
   private gameplayActive = false;
+  private musicTheme: MusicThemeId = 'orbit';
+  private musicIntensity = 0;
   private duckUntilMs = 0;
   private voiceBusyUntilMs = 0;
   private duckRestoreTimer: ReturnType<typeof setTimeout> | null = null;
@@ -104,6 +120,8 @@ export class AudioManager {
     if (ok) {
       this.detachUserUnlockListeners();
       this.syncChannelGains();
+      this.backend.setMusicTheme?.(this.musicTheme);
+      this.backend.setMusicIntensity?.(this.musicIntensity);
       this.syncMusicState();
     }
     return ok;
@@ -168,6 +186,34 @@ export class AudioManager {
       this.backend.setRollingSpeed?.(0, false);
     }
     this.syncMusicState();
+  }
+
+  public setMusicTheme(theme: MusicThemeId): void {
+    if (this.disposed) {
+      return;
+    }
+    this.musicTheme = theme;
+    this.backend.setMusicTheme?.(theme);
+  }
+
+  public getMusicTheme(): MusicThemeId {
+    return this.musicTheme;
+  }
+
+  public setMusicIntensity(intensity: number): void {
+    if (this.disposed) {
+      return;
+    }
+    const clamped = clampUnit(intensity);
+    if (Math.abs(clamped - this.musicIntensity) < 1e-4) {
+      return;
+    }
+    this.musicIntensity = clamped;
+    this.backend.setMusicIntensity?.(clamped);
+  }
+
+  public getMusicIntensity(): number {
+    return this.musicIntensity;
   }
 
   public setRollingState(horizontalSpeed: number, grounded: boolean): void {

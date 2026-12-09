@@ -216,6 +216,23 @@ export const GoalConfigSchema = z.strictObject({
   radius: positiveFinite,
 });
 
+export const POWERUP_KINDS = ['magnet', 'shield'] as const;
+export type PowerupKind = (typeof POWERUP_KINDS)[number];
+
+export const PowerupConfigSchema = z
+  .strictObject({
+    id: entityIdSchema,
+    type: z.enum(POWERUP_KINDS),
+    position: vec3Schema,
+    durationSec: nonNegativeFinite.max(30).optional(),
+  })
+  .transform((raw) => ({
+    id: raw.id,
+    type: raw.type,
+    position: raw.position,
+    durationSec: raw.durationSec ?? (raw.type === 'magnet' ? 5.5 : 0),
+  }));
+
 export const DecorationConfigSchema = z.strictObject({
   id: entityIdSchema,
   assetId: z.enum(DECOR_ASSET_IDS),
@@ -244,6 +261,7 @@ export const LevelConfigSchema = z
     pads: z.array(PadConfigSchema).default([]),
     checkpoints: z.array(CheckpointConfigSchema).default([]),
     portals: z.array(PortalConfigSchema).default([]),
+    powerups: z.array(PowerupConfigSchema).default([]),
     decorations: z.array(DecorationConfigSchema).default([]),
     goal: GoalConfigSchema,
   })
@@ -417,6 +435,16 @@ export const LevelConfigSchema = z
         });
       }
     });
+    level.powerups.forEach((powerup, idx) => {
+      checkUnique(powerup.id, ['powerups', idx, 'id']);
+      if (powerup.position[1] <= level.fallY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['powerups', idx, 'position', 1],
+          message: `强化道具 "${powerup.id}" 高度必须高于 fallY (${level.fallY})`,
+        });
+      }
+    });
     level.decorations.forEach((decor, idx) => {
       checkUnique(decor.id, ['decorations', idx, 'id']);
     });
@@ -450,10 +478,14 @@ export type JumpPadConfig = z.infer<typeof JumpPadSchema>;
 export type PadConfig = z.infer<typeof PadConfigSchema>;
 export type CheckpointConfig = z.infer<typeof CheckpointConfigSchema>;
 export type PortalConfig = z.infer<typeof PortalConfigSchema>;
+export type PowerupConfig = Omit<z.infer<typeof PowerupConfigSchema>, 'durationSec'> & {
+  durationSec?: number;
+};
 export type GoalConfig = z.infer<typeof GoalConfigSchema>;
 export type DecorationConfig = z.infer<typeof DecorationConfigSchema>;
-export type LevelConfig = Omit<z.infer<typeof LevelConfigSchema>, 'platforms'> & {
+export type LevelConfig = Omit<z.infer<typeof LevelConfigSchema>, 'platforms' | 'powerups'> & {
   platforms: PlatformConfig[];
+  powerups: PowerupConfig[];
 };
 
 export interface LevelCatalogItem {

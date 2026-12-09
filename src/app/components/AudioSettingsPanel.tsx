@@ -1,8 +1,10 @@
 import {
   BALL_SKIN_PRESETS,
+  CAMERA_PRESET_IDS,
   SKIN_UNLOCK_RULES,
   STYLE_VERSION,
   type AudioSettings,
+  type CameraPresetId,
   type Locale,
   type QualityPreset,
   type TouchLayoutMode,
@@ -30,6 +32,7 @@ export interface AudioSettingsPanelProps {
   hapticsSupported: boolean;
   locale: Locale;
   guardrailAssist?: boolean;
+  cameraPreset?: CameraPresetId;
   touchLayout?: TouchLayoutMode;
   touchSensitivity?: number;
   telemetry?: SessionTelemetrySummary;
@@ -37,6 +40,7 @@ export interface AudioSettingsPanelProps {
   onSelectQuality: (preset: QualityPreset) => void;
   onSelectBallSkin: (skinId: string) => void;
   onToggleGuardrailAssist?: () => void;
+  onSelectCameraPreset?: (preset: CameraPresetId) => void;
   onSelectTouchLayout?: (layout: TouchLayoutMode) => void;
   onChangeTouchSensitivity?: (sensitivity: number) => void;
   onToggleScreenShake: () => void;
@@ -93,6 +97,7 @@ export function AudioSettingsPanel({
   hapticsSupported,
   locale,
   guardrailAssist = false,
+  cameraPreset = 'standard',
   touchLayout = 'right-jump',
   touchSensitivity = 1.0,
   telemetry,
@@ -100,6 +105,7 @@ export function AudioSettingsPanel({
   onSelectQuality,
   onSelectBallSkin,
   onToggleGuardrailAssist,
+  onSelectCameraPreset,
   onSelectTouchLayout,
   onChangeTouchSensitivity,
   onToggleScreenShake,
@@ -210,6 +216,27 @@ export function AudioSettingsPanel({
               }}
             >
               {t.settings.qualityOptions[presetId]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="sr-settings-section" data-testid="settings-camera-section">
+        <span className="sr-settings-subtitle">{t.camera.settingsSubtitle}</span>
+        <div className="sr-camera-segmented">
+          {CAMERA_PRESET_IDS.map((presetId) => (
+            <button
+              key={presetId}
+              type="button"
+              className={`sr-toggle-btn ${cameraPreset === presetId ? 'sr-toggle-btn-active' : ''}`}
+              data-testid={`camera-preset-${presetId}`}
+              aria-pressed={cameraPreset === presetId}
+              onClick={() => {
+                onInteraction();
+                onSelectCameraPreset?.(presetId);
+              }}
+            >
+              {t.camera.presets[presetId]}
             </button>
           ))}
         </div>

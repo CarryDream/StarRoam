@@ -1,6 +1,7 @@
 import type {
   AchievementDefinition,
   AchievementId,
+  CameraPresetId,
   ComboTier,
   FailReason,
   Locale,
@@ -114,6 +115,8 @@ export interface UiTranslationDictionary {
     readonly localeToggleAria: string;
     readonly controlsFooter: string;
     readonly showcaseBtn: string;
+    readonly tryChapter2Btn: string;
+    readonly tryChapter2Title: string;
   };
   readonly loading: {
     readonly eyebrow: string;
@@ -189,6 +192,8 @@ export interface UiTranslationDictionary {
     readonly currentBtn: string;
     readonly replayBtn: string;
     readonly playBtn: string;
+    readonly freePlayOrbit06Btn: string;
+    readonly freePlayOrbit06Title: string;
   };
   readonly growth: {
     readonly ariaLabel: string;
@@ -308,6 +313,23 @@ export interface UiTranslationDictionary {
     readonly joystickValueText: string;
     readonly jumpAria: string;
     readonly jumpLabel: string;
+    readonly dashAria: string;
+    readonly dashLabel: string;
+  };
+  readonly camera: {
+    readonly presets: Record<CameraPresetId, string>;
+    readonly dockBtn: (presetLabel: string) => string;
+    readonly dockTitle: string;
+    readonly settingsSubtitle: string;
+  };
+  readonly ability: {
+    readonly hudAria: string;
+    readonly speedUnit: string;
+    readonly dashReady: string;
+    readonly dashRecharging: string;
+    readonly dashKeyHint: string;
+    readonly magnetBadge: (secondsText: string) => string;
+    readonly shieldBadge: string;
   };
   readonly levels: Record<string, LocalizedLevelCopy>;
   readonly mechanics: Record<string, string>;
@@ -423,8 +445,10 @@ const ZH_CN: UiTranslationDictionary = {
     growthBtn: '成就与皮肤',
     settingsBtn: '音画设置',
     localeToggleAria: '切换界面语言（中文 / English）',
-    controlsFooter: 'WASD / 方向键 / 手柄 / 触控 · 空格跳跃 · R 速通重开',
+    controlsFooter: 'WASD / 方向键 / 手柄 / 触控 · 空格跳跃 · Shift 冲刺 · C 视角 · R 重开',
     showcaseBtn: '资产展台',
+    tryChapter2Btn: '⚡ 自由试玩：霓虹高速',
+    tryChapter2Title: '直接体验第二章「霓虹高速」与新道具，不改变主线关卡解锁进度',
   },
   loading: {
     eyebrow: 'INITIALIZING BABYLON + HAVOK',
@@ -505,6 +529,8 @@ const ZH_CN: UiTranslationDictionary = {
     currentBtn: '当前关卡 · 重开',
     replayBtn: '再次挑战',
     playBtn: '开始挑战',
+    freePlayOrbit06Btn: '⚡ 自由试玩：霓虹高速',
+    freePlayOrbit06Title: '直接试玩第二章「霓虹高速」（不改变主线关卡解锁进度）',
   },
   growth: {
     ariaLabel: '星际成长图鉴与能量球皮肤',
@@ -637,6 +663,27 @@ const ZH_CN: UiTranslationDictionary = {
     joystickValueText: '方向控制',
     jumpAria: '跳跃',
     jumpLabel: 'JUMP',
+    dashAria: '能量冲刺',
+    dashLabel: 'DASH',
+  },
+  camera: {
+    presets: {
+      standard: '标准',
+      wide: '广角',
+      racer: '竞速',
+    },
+    dockBtn: (presetLabel) => `视角：${presetLabel}`,
+    dockTitle: '切换相机视角预设（快捷键 C：标准 / 广角 / 竞速）',
+    settingsSubtitle: '相机视角预设（快捷键 C）',
+  },
+  ability: {
+    hudAria: '实时速度与技能状态',
+    speedUnit: 'm/s',
+    dashReady: '冲刺就绪',
+    dashRecharging: '充能中',
+    dashKeyHint: 'Shift',
+    magnetBadge: (secondsText) => `磁铁 ${secondsText}s`,
+    shieldBadge: '护盾就绪',
   },
   levels: {
     'orbit-01': {
@@ -828,8 +875,10 @@ const EN_US: UiTranslationDictionary = {
     growthBtn: 'Archive & Skins',
     settingsBtn: 'Settings',
     localeToggleAria: 'Switch language (Chinese / English)',
-    controlsFooter: 'WASD / Arrows / Gamepad / Touch · Space Jump · R Quick Restart',
+    controlsFooter: 'WASD / Arrows / Gamepad / Touch · Space Jump · Shift Dash · C Camera · R Restart',
     showcaseBtn: 'Showcase',
+    tryChapter2Btn: '⚡ Try Neon Hyperway',
+    tryChapter2Title: 'Jump into Chapter 2 "Neon Hyperway" in Free-Play without changing unlocks',
   },
   loading: {
     eyebrow: 'INITIALIZING BABYLON + HAVOK',
@@ -911,6 +960,8 @@ const EN_US: UiTranslationDictionary = {
     currentBtn: 'Current · Restart',
     replayBtn: 'Replay',
     playBtn: 'Start Stage',
+    freePlayOrbit06Btn: '⚡ Try Neon Hyperway',
+    freePlayOrbit06Title: 'Play Chapter 2 "Neon Hyperway" directly in Free-Play without changing campaign unlocks',
   },
   growth: {
     ariaLabel: 'Orbital Progression Archive and Ball Skins',
@@ -1045,6 +1096,27 @@ const EN_US: UiTranslationDictionary = {
     joystickValueText: 'Direction control',
     jumpAria: 'Jump',
     jumpLabel: 'JUMP',
+    dashAria: 'Energy dash',
+    dashLabel: 'DASH',
+  },
+  camera: {
+    presets: {
+      standard: 'Standard',
+      wide: 'Wide',
+      racer: 'Racer',
+    },
+    dockBtn: (presetLabel) => `Cam: ${presetLabel}`,
+    dockTitle: 'Cycle camera preset (Shortcut C: Standard / Wide / Racer)',
+    settingsSubtitle: 'Camera View Preset (Shortcut C)',
+  },
+  ability: {
+    hudAria: 'Live speed and ability status',
+    speedUnit: 'm/s',
+    dashReady: 'DASH READY',
+    dashRecharging: 'RECHARGING',
+    dashKeyHint: 'Shift',
+    magnetBadge: (secondsText) => `Magnet ${secondsText}s`,
+    shieldBadge: 'Shield Ready',
   },
   levels: {
     'orbit-01': {

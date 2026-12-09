@@ -10,6 +10,7 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -43,6 +44,8 @@ import {
   type PadConfig,
   type PlatformConfig,
   type PortalConfig,
+  type PowerupConfig,
+  type PowerupKind,
   type RampPlatformConfig,
   type SpinnerObstacleConfig,
   type Vec3,
@@ -70,6 +73,10 @@ export interface LevelSharedMaterials {
   bumperCore: PBRMetallicRoughnessMaterial;
   bumperRingGold: PBRMetallicRoughnessMaterial;
   collapsingFrame: PBRMetallicRoughnessMaterial;
+  powerupMagnetGold: PBRMetallicRoughnessMaterial;
+  powerupMagnetField: StandardMaterial;
+  powerupShieldCyan: PBRMetallicRoughnessMaterial;
+  powerupShieldCore: StandardMaterial;
   all: Material[];
 }
 
@@ -91,6 +98,14 @@ export interface LevelEntityHandle {
 }
 
 export interface CoinEntityHandle extends LevelEntityHandle {
+  readonly position: Vec3;
+  setCollected: (collected: boolean) => void;
+  setVisualPosition?: (position: Vec3) => void;
+  getVisualPosition?: () => Vec3;
+}
+
+export interface PowerupEntityHandle extends LevelEntityHandle {
+  readonly type: PowerupKind;
   readonly position: Vec3;
   setCollected: (collected: boolean) => void;
 }
@@ -199,6 +214,32 @@ export function createLevelSharedMaterials(scene: Scene): LevelSharedMaterials {
   collapsingFrame.metallic = 0.3;
   collapsingFrame.roughness = 0.32;
 
+  const powerupMagnetGold = new PBRMetallicRoughnessMaterial('sr-powerup-magnet-gold-mat', scene);
+  powerupMagnetGold.baseColor = Color3.FromHexString(ART_PALETTE.reward);
+  powerupMagnetGold.emissiveColor = Color3.FromHexString('#FFB833').scale(1.35);
+  powerupMagnetGold.metallic = 0.6;
+  powerupMagnetGold.roughness = 0.2;
+
+  const powerupMagnetField = new StandardMaterial('sr-powerup-magnet-field-mat', scene);
+  powerupMagnetField.disableLighting = true;
+  powerupMagnetField.emissiveColor = Color3.FromHexString(ART_PALETTE.reward);
+  powerupMagnetField.alpha = 0.68;
+  powerupMagnetField.alphaMode = Constants.ALPHA_ADD;
+  powerupMagnetField.backFaceCulling = false;
+
+  const powerupShieldCyan = new PBRMetallicRoughnessMaterial('sr-powerup-shield-cyan-mat', scene);
+  powerupShieldCyan.baseColor = Color3.FromHexString(ART_PALETTE.edge);
+  powerupShieldCyan.emissiveColor = Color3.FromHexString(ART_PALETTE.edge).scale(1.4);
+  powerupShieldCyan.metallic = 0.35;
+  powerupShieldCyan.roughness = 0.22;
+
+  const powerupShieldCore = new StandardMaterial('sr-powerup-shield-core-mat', scene);
+  powerupShieldCore.disableLighting = true;
+  powerupShieldCore.emissiveColor = Color3.FromHexString('#7EF2FF');
+  powerupShieldCore.alpha = 0.42;
+  powerupShieldCore.alphaMode = Constants.ALPHA_ADD;
+  powerupShieldCore.backFaceCulling = false;
+
   return {
     dangerWarningRing,
     movingGuideRail,
@@ -212,6 +253,10 @@ export function createLevelSharedMaterials(scene: Scene): LevelSharedMaterials {
     bumperCore,
     bumperRingGold,
     collapsingFrame,
+    powerupMagnetGold,
+    powerupMagnetField,
+    powerupShieldCyan,
+    powerupShieldCore,
     all: [
       dangerWarningRing,
       movingGuideRail,
@@ -225,6 +270,10 @@ export function createLevelSharedMaterials(scene: Scene): LevelSharedMaterials {
       bumperCore,
       bumperRingGold,
       collapsingFrame,
+      powerupMagnetGold,
+      powerupMagnetField,
+      powerupShieldCyan,
+      powerupShieldCore,
     ],
   };
 }
@@ -1609,10 +1658,25 @@ export function createCoinEntity(
   inst.root.scaling.set(scale, scale, scale);
 
   let collected = false;
+  let overridePosition: Vec3 | null = null;
 
   const setCollected = (nextCollected: boolean) => {
     collected = nextCollected;
     inst.root.setEnabled(!collected);
+  };
+
+  const setVisualPosition = (position: Vec3) => {
+    overridePosition = [position[0], position[1], position[2]];
+    if (!inst.root.isDisposed()) {
+      inst.root.position.set(position[0], position[1], position[2]);
+    }
+  };
+
+  const getVisualPosition = (): Vec3 => {
+    if (overridePosition) {
+      return [...overridePosition];
+    }
+    return [...config.position];
   };
 
   const update = (elapsedSec: number, reducedMotion = false) => {
@@ -1622,10 +1686,19 @@ export function createCoinEntity(
     const spinSpeed = reducedMotion ? 0.65 : 2.2;
     const bobAmp = reducedMotion ? 0 : 0.08;
     inst.root.rotation.y = elapsedSec * spinSpeed + config.position[2] * 0.25;
-    inst.root.position.y = baseY + Math.sin(elapsedSec * 3.1 + config.position[2] * 0.5) * bobAmp;
+    if (overridePosition) {
+      inst.root.position.set(overridePosition[0], overridePosition[1], overridePosition[2]);
+    } else {
+      inst.root.position.set(
+        config.position[0],
+        baseY + Math.sin(elapsedSec * 3.1 + config.position[2] * 0.5) * bobAmp,
+        config.position[2],
+      );
+    }
   };
 
   const reset = () => {
+    overridePosition = null;
     setCollected(false);
     inst.root.position.set(config.position[0], baseY, config.position[2]);
     inst.root.rotation.y = 0;
@@ -1639,7 +1712,137 @@ export function createCoinEntity(
     update,
     reset,
     setCollected,
+    setVisualPosition,
+    getVisualPosition,
     dispose: () => inst.dispose(),
+  };
+}
+
+export function createPowerupEntity(
+  config: PowerupConfig,
+  ctx: BabylonEntityContext,
+): PowerupEntityHandle {
+  const { scene, materials } = ctx;
+  const [px, py, pz] = config.position;
+  const root = new TransformNode(`powerup_root_${config.id}`, scene);
+  root.position.set(px, py, pz);
+
+  const createdMeshes: Mesh[] = [];
+  let primaryRing: Mesh;
+  let secondaryRing: Mesh;
+
+  if (config.type === 'magnet') {
+    const coreOrb = CreateSphere(
+      `powerup_magnet_orb_${config.id}`,
+      { diameter: 0.46, segments: 14 },
+      scene,
+    );
+    coreOrb.parent = root;
+    coreOrb.material = materials.powerupMagnetGold;
+    coreOrb.isPickable = false;
+
+    primaryRing = CreateTorus(
+      `powerup_magnet_ring_a_${config.id}`,
+      { diameter: 1.02, thickness: 0.075, tessellation: 26 },
+      scene,
+    );
+    primaryRing.parent = root;
+    primaryRing.material = materials.powerupMagnetField;
+    primaryRing.rotation.x = Math.PI * 0.34;
+    primaryRing.isPickable = false;
+
+    secondaryRing = CreateTorus(
+      `powerup_magnet_ring_b_${config.id}`,
+      { diameter: 0.78, thickness: 0.055, tessellation: 22 },
+      scene,
+    );
+    secondaryRing.parent = root;
+    secondaryRing.material = materials.powerupMagnetGold;
+    secondaryRing.rotation.z = Math.PI * 0.42;
+    secondaryRing.isPickable = false;
+
+    createdMeshes.push(coreOrb, primaryRing, secondaryRing);
+  } else {
+    const coreOrb = CreateSphere(
+      `powerup_shield_core_${config.id}`,
+      { diameter: 0.48, segments: 14 },
+      scene,
+    );
+    coreOrb.parent = root;
+    coreOrb.material = materials.powerupShieldCore;
+    coreOrb.isPickable = false;
+
+    primaryRing = CreateTorus(
+      `powerup_shield_hex_outer_${config.id}`,
+      { diameter: 1.12, thickness: 0.08, tessellation: 6 },
+      scene,
+    );
+    primaryRing.parent = root;
+    primaryRing.material = materials.powerupShieldCyan;
+    primaryRing.rotation.x = Math.PI * 0.5;
+    primaryRing.isPickable = false;
+
+    secondaryRing = CreateTorus(
+      `powerup_shield_hex_inner_${config.id}`,
+      { diameter: 0.78, thickness: 0.055, tessellation: 6 },
+      scene,
+    );
+    secondaryRing.parent = root;
+    secondaryRing.material = materials.powerupShieldCyan;
+    secondaryRing.rotation.x = Math.PI * 0.25;
+    secondaryRing.rotation.z = Math.PI * 0.3;
+    secondaryRing.isPickable = false;
+
+    createdMeshes.push(coreOrb, primaryRing, secondaryRing);
+  }
+
+  let collected = false;
+
+  const setCollected = (nextCollected: boolean) => {
+    collected = nextCollected;
+    root.setEnabled(!collected);
+  };
+
+  const update = (elapsedSec: number, reducedMotion = false) => {
+    if (collected || root.isDisposed()) {
+      return;
+    }
+    const bobAmp = reducedMotion ? 0 : 0.12;
+    root.position.y = py + Math.sin(elapsedSec * 2.8 + pz * 0.35) * bobAmp;
+    if (!reducedMotion) {
+      root.rotation.y = elapsedSec * (config.type === 'magnet' ? 1.85 : 1.45);
+      primaryRing.rotation.z = elapsedSec * (config.type === 'magnet' ? 1.4 : -1.25);
+      secondaryRing.rotation.y = -elapsedSec * 2.1;
+    }
+  };
+
+  const reset = () => {
+    setCollected(false);
+    root.position.set(px, py, pz);
+    root.rotation.set(0, 0, 0);
+  };
+
+  const dispose = () => {
+    for (const mesh of createdMeshes) {
+      if (!mesh.isDisposed()) {
+        mesh.dispose(false, false);
+      }
+    }
+    if (!root.isDisposed()) {
+      root.dispose(false, false);
+    }
+  };
+
+  return {
+    id: config.id,
+    type: config.type,
+    position: [...config.position],
+    meshes: [...createdMeshes],
+    aggregates: [],
+    update,
+    reset,
+    setCollected,
+    dispose,
   };
 }
 

@@ -1,15 +1,18 @@
 import { create } from 'zustand';
 import { BUILTIN_LEVEL_CATALOG } from '@/content/levels';
 import {
+  DEFAULT_CAMERA_PRESET,
   DEFAULT_COMBO_WINDOW_MS,
   DEFAULT_TOUCH_LAYOUT,
   DEFAULT_TOUCH_SENSITIVITY,
   MAX_TOUCH_SENSITIVITY,
   MIN_TOUCH_SENSITIVITY,
   SAVE_SCHEMA_VERSION,
+  type AbilityHudSnapshot,
   type AchievementDefinition,
   type AchievementUnlockRecord,
   type AudioSettings,
+  type CameraPresetId,
   type CheckpointProgressTick,
   type CheckpointSplitSnapshot,
   type GameSessionSnapshot,
@@ -31,6 +34,7 @@ import {
 import {
   createProgressionService,
   recordLevelGhost as mergeLevelGhostIntoSave,
+  resolveCameraPreset,
   resolveGuardrailAssist,
   resolveTouchSettings,
   updateTouchSettings as mergeTouchSettingsIntoSave,
@@ -56,6 +60,27 @@ function areCheckpointTicksEqual(
     }
   }
   return true;
+}
+
+function areAbilityHudsEqual(
+  prev: AbilityHudSnapshot | null,
+  next: AbilityHudSnapshot | null,
+): boolean {
+  if (prev === next) {
+    return true;
+  }
+  if (!prev || !next) {
+    return false;
+  }
+  return (
+    prev.speedMps === next.speedMps &&
+    prev.boostActive === next.boostActive &&
+    prev.dashCooldownRatio === next.dashCooldownRatio &&
+    prev.dashReady === next.dashReady &&
+    prev.magnetRemainingMs === next.magnetRemainingMs &&
+    prev.shieldActive === next.shieldActive &&
+    prev.cameraPreset === next.cameraPreset
+  );
 }
 
 function clampSensitivity(value: number): number {
@@ -107,6 +132,7 @@ interface AppState {
   levelRecords: Record<string, LevelRecordSummary>;
   scoreHud: ScoreHudSnapshot;
   scoreGainSeq: number;
+  abilityHud: AbilityHudSnapshot | null;
   robotMessage: RobotMessage | null;
   latestSplit: CheckpointSplitSnapshot | null;
   gamepadConnected: boolean;
@@ -133,6 +159,7 @@ interface AppState {
   touchLayout: TouchLayoutMode;
   touchSensitivity: number;
   guardrailAssist: boolean;
+  cameraPreset: CameraPresetId;
   capabilities: RuntimeCapabilities;
   canvasSize: CanvasSize;
   applySessionSnapshot: (
@@ -163,6 +190,7 @@ interface AppState {
   setTouchLayout: (layout: TouchLayoutMode) => void;
   setTouchSensitivity: (sensitivity: number) => void;
   setGuardrailAssist: (enabled: boolean) => void;
+  setCameraPreset: (preset: CameraPresetId) => void;
   setCapabilities: (capabilities: RuntimeCapabilities) => void;
   setCanvasSize: (size: CanvasSize) => void;
 }
@@ -193,6 +221,7 @@ function buildSaveDataFromState(state: AppState): SaveDataV2 {
       touchLayout: state.touchLayout,
       touchSensitivity: state.touchSensitivity,
       guardrailAssist: state.guardrailAssist,
+      cameraPreset: state.cameraPreset,
     },
     selectedSkinId: state.ballSkinId,
     unlockedSkinIds: state.unlockedSkinIds,
@@ -249,6 +278,7 @@ function hydrateInitialSaveState(service: ProgressionService) {
     touchLayout: touchSettings.touchLayout,
     touchSensitivity: touchSettings.touchSensitivity,
     guardrailAssist: resolveGuardrailAssist(data.settings),
+    cameraPreset: resolveCameraPreset(data.settings),
     saveNotice: loaded.notice,
     saveNoticeTone,
   };
@@ -264,6 +294,7 @@ export const useAppStore = create<AppState>((set) => ({
   levelProgress: null,
   scoreHud: INITIAL_SCORE_HUD,
   scoreGainSeq: 0,
+  abilityHud: null,
   robotMessage: null,
   latestSplit: null,
   gamepadConnected: false,
@@ -327,6 +358,10 @@ export const useAppStore = create<AppState>((set) => ({
           : state.gamepadConnected;
       const sameGamepad = state.gamepadConnected === nextGamepad;
 
+      const nextAbilityHud =
+        snapshot.abilityHud !== undefined ? snapshot.abilityHud : state.abilityHud;
+      const sameAbilityHud = areAbilityHudsEqual(state.abilityHud, nextAbilityHud);
+
       let growthPatch: Partial<AppState> = {};
       let growthChanged = false;
       const settlement = snapshot.phase === 'completed' ? snapshot.scoreHud.settlement : null;
@@ -377,6 +412,7 @@ export const useAppStore = create<AppState>((set) => ({
         sameRobot &&
         sameSplit &&
         sameGamepad &&
+        sameAbilityHud &&
         !growthChanged
       ) {
         return state;
@@ -393,6 +429,7 @@ export const useAppStore = create<AppState>((set) => ({
         levelProgress: snapshot.levelProgress,
         scoreHud: snapshot.scoreHud,
         scoreGainSeq: resetScore ? 0 : gained ? state.scoreGainSeq + 1 : state.scoreGainSeq,
+        abilityHud: nextAbilityHud,
         robotMessage: nextRobot,
         latestSplit: nextSplit,
         gamepadConnected: nextGamepad,
@@ -478,6 +515,8 @@ export const useAppStore = create<AppState>((set) => ({
         touchLayout: touchSettings.touchLayout ?? DEFAULT_TOUCH_LAYOUT,
         touchSensitivity: touchSettings.touchSensitivity ?? DEFAULT_TOUCH_SENSITIVITY,
         guardrailAssist: resolveGuardrailAssist(fresh.settings),
+        cameraPreset: resolveCameraPreset(fresh.settings) ?? DEFAULT_CAMERA_PRESET,
+        abilityHud: null,
         latestSplit: null,
         achievementQueue: [],
         activeAchievementToast: null,
@@ -493,6 +532,7 @@ export const useAppStore = create<AppState>((set) => ({
       }
       return {
         ...hydrateInitialSaveState(activeProgressionService),
+        abilityHud: null,
         latestSplit: null,
         achievementQueue: [],
         activeAchievementToast: null,
@@ -595,6 +635,18 @@ export const useAppStore = create<AppState>((set) => ({
       const resolved = resolveGuardrailAssist(nextSave.settings);
       return {
         guardrailAssist: resolved,
+        ...persistSaveAndCaptureNotice(nextSave),
+      };
+    }),
+  setCameraPreset: (preset) =>
+    set((state) => {
+      const nextSave = activeProgressionService.updateCameraPreset(
+        buildSaveDataFromState(state),
+        preset,
+      );
+      const resolved = resolveCameraPreset(nextSave.settings);
+      return {
+        cameraPreset: resolved,
         ...persistSaveAndCaptureNotice(nextSave),
       };
     }),

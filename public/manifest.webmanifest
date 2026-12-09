@@ -1,0 +1,20 @@
+{
+  "name": "StarRoam · 星球漫游",
+  "short_name": "StarRoam",
+  "description": "StarRoam 星球漫游 — 第三人称 3D 太空滚球物理闯关游戏",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#080D20",
+  "background_color": "#080D20",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

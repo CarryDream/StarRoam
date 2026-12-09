@@ -3,6 +3,7 @@ import { BUILTIN_LEVEL_CATALOG, DEFAULT_LEVEL_ID, getNextLevelId } from '@/conte
 import {
   ACHIEVEMENT_DEFINITIONS,
   BALL_SKIN_PRESETS,
+  CAMERA_PRESET_IDS,
   STYLE_VERSION,
   type AudioSettings,
   type LevelSettlement,
@@ -24,6 +25,7 @@ import { PauseOverlay } from '@/app/components/PauseOverlay';
 import { RobotGuideToast } from '@/app/components/RobotGuideToast';
 import { SaveNoticeBanner } from '@/app/components/SaveNoticeBanner';
 import { SettlementOverlay } from '@/app/components/SettlementOverlay';
+import { SpeedOverlay } from '@/app/components/SpeedOverlay';
 import { SplitDeltaToast } from '@/app/components/SplitDeltaToast';
 import { TitleOverlay } from '@/app/components/TitleOverlay';
 import { TouchControls } from '@/app/components/TouchControls';
@@ -105,6 +107,7 @@ export function GamePage({
   const levelRecords = useAppStore((state) => state.levelRecords);
   const scoreHud = useAppStore((state) => state.scoreHud);
   const scoreGainSeq = useAppStore((state) => state.scoreGainSeq);
+  const abilityHud = useAppStore((state) => state.abilityHud);
   const robotMessage = useAppStore((state) => state.robotMessage);
   const latestSplit = useAppStore((state) => state.latestSplit);
   const gamepadConnected = useAppStore((state) => state.gamepadConnected);
@@ -127,6 +130,7 @@ export function GamePage({
   const touchLayout = useAppStore((state) => state.touchLayout);
   const touchSensitivity = useAppStore((state) => state.touchSensitivity);
   const guardrailAssist = useAppStore((state) => state.guardrailAssist);
+  const cameraPreset = useAppStore((state) => state.cameraPreset);
   const locale = useAppStore((state) => state.locale);
   const setCapabilities = useAppStore((state) => state.setCapabilities);
   const setQualityPreset = useAppStore((state) => state.setQualityPreset);
@@ -138,6 +142,7 @@ export function GamePage({
   const setTouchLayout = useAppStore((state) => state.setTouchLayout);
   const setTouchSensitivity = useAppStore((state) => state.setTouchSensitivity);
   const setGuardrailAssist = useAppStore((state) => state.setGuardrailAssist);
+  const setCameraPreset = useAppStore((state) => state.setCameraPreset);
   const setLocale = useAppStore((state) => state.setLocale);
   const setRespawnModeStore = useAppStore((state) => state.setRespawnMode);
   const applySessionSnapshot = useAppStore((state) => state.applySessionSnapshot);
@@ -187,6 +192,10 @@ export function GamePage({
   useEffect(() => {
     sessionRef.current?.setGuardrailAssist?.(guardrailAssist);
   }, [guardrailAssist]);
+
+  useEffect(() => {
+    sessionRef.current?.setCameraPreset?.(cameraPreset);
+  }, [cameraPreset]);
 
   useEffect(() => {
     sessionRef.current?.setTitleOrbitMode?.(titleOpen);
@@ -263,12 +272,25 @@ export function GamePage({
         const id = latest.levelId ?? latest.levelProgress?.levelId ?? defaultLevelId;
         session.setGhostPlayback?.(latest.ghosts[id] ?? null);
         session.setGuardrailAssist?.(latest.guardrailAssist);
+        session.setCameraPreset?.(latest.cameraPreset);
       });
     },
     [defaultLevelId, resetTelemetryMetrics, setLatestSplit],
   );
 
-  // 暂停快捷键 Esc / P（若选关或成长弹窗打开则优先关闭弹窗）与速通重开快捷键 R
+  const handleCycleCameraPreset = useCallback(
+    (event?: React.MouseEvent<HTMLButtonElement>) => {
+      event?.currentTarget.blur();
+      sessionRef.current?.playUiClick?.();
+      const currentPreset = useAppStore.getState().cameraPreset;
+      const idx = CAMERA_PRESET_IDS.indexOf(currentPreset);
+      const nextPreset = CAMERA_PRESET_IDS[(idx + 1) % CAMERA_PRESET_IDS.length] ?? 'standard';
+      setCameraPreset(nextPreset);
+    },
+    [setCameraPreset],
+  );
+
+  // 暂停快捷键 Esc / P（若选关或成长弹窗打开则优先关闭弹窗）、速通重开快捷键 R 与视角切换快捷键 C
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || isEditableTarget(event.target)) {
@@ -318,6 +340,30 @@ export function GamePage({
         }
         return;
       }
+      if (
+        event.code === 'KeyC' &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !levelSelectOpen &&
+        !growthOpen &&
+        !settingsOpen
+      ) {
+        const session = sessionRef.current;
+        if (!session) {
+          return;
+        }
+        const currentPhase = session.getPhase();
+        if (
+          currentPhase === 'playing' ||
+          currentPhase === 'paused' ||
+          currentPhase === 'ready'
+        ) {
+          event.preventDefault();
+          handleCycleCameraPreset();
+        }
+        return;
+      }
       if (event.code !== 'Escape' && event.code !== 'KeyP') {
         return;
       }
@@ -338,7 +384,7 @@ export function GamePage({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [growthOpen, handleRestart, levelSelectOpen, settingsOpen, titleOpen]);
+  }, [growthOpen, handleCycleCameraPreset, handleRestart, levelSelectOpen, settingsOpen, titleOpen]);
 
   const controlsHintContextActive =
     canvasMounted &&
@@ -394,6 +440,7 @@ export function GamePage({
       session.setAudioSettings?.(storeState.audioSettings);
       session.setTouchSensitivity?.(storeState.touchSensitivity);
       session.setGuardrailAssist?.(storeState.guardrailAssist);
+      session.setCameraPreset?.(storeState.cameraPreset);
       session.setFeedbackSettings?.({
         screenShakeEnabled: storeState.screenShakeEnabled,
         hapticsEnabled: storeState.hapticsEnabled,
@@ -447,6 +494,7 @@ export function GamePage({
         const latestState = useAppStore.getState();
         session.setGhostPlayback?.(latestState.ghosts[defaultLevelId] ?? null);
         session.setGuardrailAssist?.(latestState.guardrailAssist);
+        session.setCameraPreset?.(latestState.cameraPreset);
         if (session.getPhase() === 'ready') {
           if (titleOpenRef.current) {
             session.setTitleOrbitMode?.(true);
@@ -495,6 +543,10 @@ export function GamePage({
 
   const handleTouchJump = useCallback((pressed: boolean) => {
     sessionRef.current?.setTouchJump(pressed);
+  }, []);
+
+  const handleTouchDash = useCallback((pressed: boolean) => {
+    sessionRef.current?.setTouchDash?.(pressed);
   }, []);
 
   const readJoystickMotion = useCallback(() => {
@@ -697,8 +749,10 @@ export function GamePage({
       session.setGhostPlayback?.(null);
       session.setTouchSensitivity?.(useAppStore.getState().touchSensitivity);
       session.setGuardrailAssist?.(useAppStore.getState().guardrailAssist);
+      session.setCameraPreset?.(useAppStore.getState().cameraPreset);
       void session.load(defaultLevelId).then(() => {
         session.setGuardrailAssist?.(useAppStore.getState().guardrailAssist);
+        session.setCameraPreset?.(useAppStore.getState().cameraPreset);
         if (session.getPhase() === 'ready') {
           if (titleOpenRef.current) {
             session.setTitleOrbitMode?.(true);
@@ -711,33 +765,52 @@ export function GamePage({
     }
   };
 
+  const launchTargetLevel = useCallback(
+    (targetLevelId: string) => {
+      const session = sessionRef.current;
+      if (!session) {
+        return;
+      }
+      session.unlockAudio?.();
+      session.playUiClick?.();
+      pausedByModalRef.current = false;
+      setTitleOpen(false);
+      titleOpenRef.current = false;
+      session.setTitleOrbitMode?.(false);
+      setLevelSelectOpen(false);
+      setGrowthOpen(false);
+      setSettingsOpen(false);
+      resetTelemetryMetrics();
+      setLatestSplit(null);
+      void session.load(targetLevelId).then(() => {
+        const latestState = useAppStore.getState();
+        session.setGhostPlayback?.(latestState.ghosts[targetLevelId] ?? null);
+        session.setGuardrailAssist?.(latestState.guardrailAssist);
+        session.setCameraPreset?.(latestState.cameraPreset);
+        if (autoStart && session.getPhase() === 'ready') {
+          session.start();
+        }
+      });
+    },
+    [autoStart, resetTelemetryMetrics, setLatestSplit],
+  );
+
   const handleSelectLevel = (targetLevelId: string) => {
-    const session = sessionRef.current;
     const store = useAppStore.getState();
     const record = store.levelRecords[targetLevelId];
-    if (!session || !record?.unlocked) {
+    if (!record?.unlocked) {
       return;
     }
-    session.unlockAudio?.();
-    session.playUiClick?.();
-    pausedByModalRef.current = false;
-    setTitleOpen(false);
-    titleOpenRef.current = false;
-    session.setTitleOrbitMode?.(false);
-    setLevelSelectOpen(false);
-    setGrowthOpen(false);
-    setSettingsOpen(false);
-    resetTelemetryMetrics();
-    setLatestSplit(null);
-    void session.load(targetLevelId).then(() => {
-      const latestState = useAppStore.getState();
-      session.setGhostPlayback?.(latestState.ghosts[targetLevelId] ?? null);
-      session.setGuardrailAssist?.(latestState.guardrailAssist);
-      if (autoStart && session.getPhase() === 'ready') {
-        session.start();
-      }
-    });
+    launchTargetLevel(targetLevelId);
   };
+
+  const handleFreePlayLevel = useCallback(
+    (targetLevelId: string) => {
+      // 自由试玩直接加载指定关卡，不修改 levelRecords 主线解锁进度
+      launchTargetLevel(targetLevelId);
+    },
+    [launchTargetLevel],
+  );
 
   const activeLevelId = currentLevelId ?? levelProgress?.levelId ?? defaultLevelId;
   const nextLevelId = getNextLevelId(activeLevelId);
@@ -765,6 +838,24 @@ export function GamePage({
   const isGameplayFailure =
     canvasMounted && phase === 'failed' && errorMessage === null && scoreHud.failureSummary !== null;
   const touchDisabled = !canvasMounted || titleOpen || phase !== 'playing';
+  const touchControlsVisible =
+    touchVisible && !titleOpen && canvasMounted && phase !== 'failed' && phase !== 'completed';
+  const effectiveAbilityHud = abilityHud ?? {
+    speedMps: 0,
+    boostActive: false,
+    dashCooldownRatio: 1,
+    dashReady: true,
+    magnetRemainingMs: 0,
+    shieldActive: false,
+    cameraPreset,
+  };
+  const showSpeedOverlay =
+    canvasMounted &&
+    !titleOpen &&
+    phase === 'playing' &&
+    !levelSelectOpen &&
+    !growthOpen &&
+    !settingsOpen;
 
   const shouldGateCapabilities =
     enforceCapabilitiesCheck ?? sessionFactory === createGameSession;
@@ -879,6 +970,7 @@ export function GamePage({
             setLocale(locale === 'zh-CN' ? 'en-US' : 'zh-CN');
           }}
           onOpenShowcase={onOpenShowcase}
+          onFreePlayChapter2={() => handleFreePlayLevel('orbit-06')}
         />
 
         <AudioSettingsPanel
@@ -892,6 +984,7 @@ export function GamePage({
           hapticsSupported={hapticsSupported}
           locale={locale}
           guardrailAssist={guardrailAssist}
+          cameraPreset={cameraPreset}
           touchLayout={touchLayout}
           touchSensitivity={touchSensitivity}
           telemetry={{ landingCount, jumpCount, respawnCount }}
@@ -899,6 +992,7 @@ export function GamePage({
           onSelectQuality={(preset) => setQualityPreset(preset)}
           onSelectBallSkin={(skinId) => setBallSkinId(skinId)}
           onToggleGuardrailAssist={() => setGuardrailAssist(!guardrailAssist)}
+          onSelectCameraPreset={(preset) => setCameraPreset(preset)}
           onSelectTouchLayout={(layout) => setTouchLayout(layout)}
           onChangeTouchSensitivity={(sensitivity) => setTouchSensitivity(sensitivity)}
           onToggleScreenShake={() => setScreenShakeEnabled(!screenShakeEnabled)}
@@ -1021,6 +1115,7 @@ export function GamePage({
           reducedMotion={reducedMotion}
           locale={locale}
           onSelectLevel={handleSelectLevel}
+          onFreePlayLevel={handleFreePlayLevel}
           onClose={handleCloseLevelSelect}
         />
 
@@ -1061,17 +1156,26 @@ export function GamePage({
           </section>
         )}
 
+        <SpeedOverlay
+          visible={showSpeedOverlay}
+          abilityHud={effectiveAbilityHud}
+          reducedMotion={reducedMotion}
+          locale={locale}
+          touchOffset={touchControlsVisible && touchLayout === 'right-jump'}
+        />
+
         <TouchControls
-          visible={
-            touchVisible && !titleOpen && canvasMounted && phase !== 'failed' && phase !== 'completed'
-          }
+          visible={touchControlsVisible}
           disabled={touchDisabled}
           reducedMotion={reducedMotion}
           layout={touchLayout}
           locale={locale}
+          dashReady={effectiveAbilityHud.dashReady}
+          dashCooldownRatio={effectiveAbilityHud.dashCooldownRatio}
           readMotion={readJoystickMotion}
           onMove={handleTouchMove}
           onJumpChange={handleTouchJump}
+          onDashChange={handleTouchDash}
         />
 
         {controlsHintContextActive && (
@@ -1110,133 +1214,146 @@ export function GamePage({
         {!titleOpen && (
           <footer className="sr-bottombar" aria-label={t.dock.ariaLabel}>
             <div className="sr-control-bar sr-arcade-dock">
-              <button
-                type="button"
-                className="sr-btn sr-btn-primary sr-btn-sm sr-dock-btn"
-                disabled={
-                  !canvasMounted || (phase !== 'playing' && phase !== 'paused' && phase !== 'ready')
-                }
-                onClick={handleTogglePause}
-              >
-                {phase === 'playing'
-                  ? t.dock.pause
-                  : phase === 'paused'
-                    ? t.dock.resume
-                    : t.dock.start}
-              </button>
-              <button
-                type="button"
-                className="sr-btn sr-btn-secondary sr-btn-sm sr-dock-btn"
-                data-testid="restart-level-btn"
-                aria-label={t.dock.restartAria}
-                title={t.dock.restartTitle}
-                disabled={!canvasMounted || phase === 'loading' || phase === 'disposed'}
-                onClick={handleRestart}
-              >
-                {t.dock.restart}
-              </button>
-              <button
-                type="button"
-                className="sr-btn sr-btn-secondary sr-btn-sm sr-dock-btn"
-                data-testid="toggle-engine-mount-btn"
-                onClick={handleToggleEngineMount}
-              >
-                {canvasMounted ? t.dock.exitEngine : t.dock.enterEngine}
-              </button>
-              <span className="sr-control-divider" aria-hidden="true" />
-              <button
-                type="button"
-                className="sr-dock-chip"
-                data-testid="toggle-respawn-mode-btn"
-                title={t.dock.respawnTitle}
-                aria-pressed={respawnMode === 'prompt'}
-                onClick={(event) => {
-                  event.currentTarget.blur();
-                  handleToggleRespawnMode();
-                }}
-              >
-                {respawnMode === 'prompt' ? t.dock.respawnPrompt : t.dock.respawnAuto}
-              </button>
-              <button
-                type="button"
-                className={`sr-dock-chip sr-dock-guardrail-chip ${guardrailAssist ? 'sr-dock-guardrail-active' : ''}`}
-                data-testid="toggle-guardrail-assist-btn"
-                title={t.dock.guardrailAssistTitle}
-                aria-pressed={guardrailAssist}
-                onClick={(event) => {
-                  event.currentTarget.blur();
-                  sessionRef.current?.playUiClick?.();
-                  setGuardrailAssist(!guardrailAssist);
-                }}
-              >
-                {guardrailAssist ? t.dock.guardrailAssistOn : t.dock.guardrailAssistOff}
-              </button>
-              <button
-                type="button"
-                className="sr-dock-chip"
-                data-testid="toggle-touch-btn"
-                aria-pressed={touchVisible}
-                onClick={(event) => {
-                  event.currentTarget.blur();
-                  sessionRef.current?.playUiClick?.();
-                  setTouchVisible((prev) => !prev);
-                }}
-              >
-                {touchVisible ? t.dock.touchOn : t.dock.touchOff}
-              </button>
-              <button
-                type="button"
-                className="sr-dock-chip"
-                data-testid="toggle-reduced-motion-btn"
-                aria-pressed={reducedMotion}
-                onClick={(event) => {
-                  event.currentTarget.blur();
-                  sessionRef.current?.playUiClick?.();
-                  setReducedMotion(!reducedMotion);
-                }}
-              >
-                {reducedMotion ? t.dock.reducedMotionOn : t.dock.reducedMotionOff}
-              </button>
-              {onOpenShowcase && (
+              <div className="sr-dock-primary-group">
                 <button
                   type="button"
-                  className="sr-dock-chip"
-                  data-testid="open-showcase-btn"
-                  title={t.dock.showcaseTitle}
+                  className="sr-btn sr-btn-primary sr-btn-sm sr-dock-btn"
+                  disabled={
+                    !canvasMounted || (phase !== 'playing' && phase !== 'paused' && phase !== 'ready')
+                  }
+                  onClick={handleTogglePause}
+                >
+                  {phase === 'playing'
+                    ? t.dock.pause
+                    : phase === 'paused'
+                      ? t.dock.resume
+                      : t.dock.start}
+                </button>
+                <button
+                  type="button"
+                  className="sr-btn sr-btn-secondary sr-btn-sm sr-dock-btn"
+                  data-testid="restart-level-btn"
+                  aria-label={t.dock.restartAria}
+                  title={t.dock.restartTitle}
+                  disabled={!canvasMounted || phase === 'loading' || phase === 'disposed'}
+                  onClick={handleRestart}
+                >
+                  {t.dock.restart}
+                </button>
+                <button
+                  type="button"
+                  className={`sr-dock-chip sr-dock-guardrail-chip ${guardrailAssist ? 'sr-dock-guardrail-active' : ''}`}
+                  data-testid="toggle-guardrail-assist-btn"
+                  title={t.dock.guardrailAssistTitle}
+                  aria-pressed={guardrailAssist}
                   onClick={(event) => {
                     event.currentTarget.blur();
                     sessionRef.current?.playUiClick?.();
-                    onOpenShowcase();
+                    setGuardrailAssist(!guardrailAssist);
                   }}
                 >
-                  {t.dock.showcaseBtn}
+                  {guardrailAssist ? t.dock.guardrailAssistOn : t.dock.guardrailAssistOff}
                 </button>
-              )}
-              <button
-                type="button"
-                className={`sr-dock-chip sr-dock-telemetry-toggle ${telemetryOpen ? 'sr-dock-chip-active' : ''}`}
-                data-testid="toggle-telemetry-btn"
-                aria-expanded={telemetryOpen}
-                title={telemetryOpen ? t.dock.telemetryCollapseTitle : t.dock.telemetryExpandTitle}
-                onClick={(event) => {
-                  event.currentTarget.blur();
-                  sessionRef.current?.playUiClick?.();
-                  setTelemetryOpen((prev) => !prev);
-                }}
-              >
-                {t.dock.telemetryBtn}
-              </button>
-              <span
-                className={`sr-dock-telemetry ${telemetryOpen ? 'sr-dock-telemetry-expanded' : 'sr-dock-telemetry-collapsed'}`}
-                data-testid="dock-telemetry-readout"
-                data-expanded={telemetryOpen ? 'true' : 'false'}
-                aria-label={t.dock.telemetryAria}
-              >
-                <span data-testid="landing-counter">{t.dock.landingCount(landingCount)}</span>
-                <span data-testid="jump-counter">{t.dock.jumpCount(jumpCount)}</span>
-                <span data-testid="respawn-counter">{t.dock.respawnCount(respawnCount)}</span>
-                <span>Style v{STYLE_VERSION}</span>
-              </span>
+                <button
+                  type="button"
+                  className="sr-dock-chip sr-dock-camera-chip"
+                  data-testid="cycle-camera-btn"
+                  title={t.camera.dockTitle}
+                  onClick={handleCycleCameraPreset}
+                >
+                  {t.camera.dockBtn(t.camera.presets[cameraPreset])}
+                </button>
+                <button
+                  type="button"
+                  className="sr-dock-chip"
+                  data-testid="toggle-touch-btn"
+                  aria-pressed={touchVisible}
+                  onClick={(event) => {
+                    event.currentTarget.blur();
+                    sessionRef.current?.playUiClick?.();
+                    setTouchVisible((prev) => !prev);
+                  }}
+                >
+                  {touchVisible ? t.dock.touchOn : t.dock.touchOff}
+                </button>
+              </div>
+              <span className="sr-control-divider" aria-hidden="true" />
+              <div className="sr-dock-utility-group">
+                <button
+                  type="button"
+                  className="sr-dock-chip sr-dock-utility-chip"
+                  data-testid="toggle-respawn-mode-btn"
+                  title={t.dock.respawnTitle}
+                  aria-pressed={respawnMode === 'prompt'}
+                  onClick={(event) => {
+                    event.currentTarget.blur();
+                    handleToggleRespawnMode();
+                  }}
+                >
+                  {respawnMode === 'prompt' ? t.dock.respawnPrompt : t.dock.respawnAuto}
+                </button>
+                <button
+                  type="button"
+                  className="sr-dock-chip sr-dock-utility-chip"
+                  data-testid="toggle-reduced-motion-btn"
+                  aria-pressed={reducedMotion}
+                  onClick={(event) => {
+                    event.currentTarget.blur();
+                    sessionRef.current?.playUiClick?.();
+                    setReducedMotion(!reducedMotion);
+                  }}
+                >
+                  {reducedMotion ? t.dock.reducedMotionOn : t.dock.reducedMotionOff}
+                </button>
+                {onOpenShowcase && (
+                  <button
+                    type="button"
+                    className="sr-dock-chip sr-dock-utility-chip"
+                    data-testid="open-showcase-btn"
+                    title={t.dock.showcaseTitle}
+                    onClick={(event) => {
+                      event.currentTarget.blur();
+                      sessionRef.current?.playUiClick?.();
+                      onOpenShowcase();
+                    }}
+                  >
+                    {t.dock.showcaseBtn}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="sr-dock-chip sr-dock-utility-chip"
+                  data-testid="toggle-engine-mount-btn"
+                  onClick={handleToggleEngineMount}
+                >
+                  {canvasMounted ? t.dock.exitEngine : t.dock.enterEngine}
+                </button>
+                <button
+                  type="button"
+                  className={`sr-dock-chip sr-dock-utility-chip sr-dock-telemetry-toggle ${telemetryOpen ? 'sr-dock-chip-active' : ''}`}
+                  data-testid="toggle-telemetry-btn"
+                  aria-expanded={telemetryOpen}
+                  title={telemetryOpen ? t.dock.telemetryCollapseTitle : t.dock.telemetryExpandTitle}
+                  onClick={(event) => {
+                    event.currentTarget.blur();
+                    sessionRef.current?.playUiClick?.();
+                    setTelemetryOpen((prev) => !prev);
+                  }}
+                >
+                  {t.dock.telemetryBtn}
+                </button>
+                <span
+                  className={`sr-dock-telemetry ${telemetryOpen ? 'sr-dock-telemetry-expanded' : 'sr-dock-telemetry-collapsed'}`}
+                  data-testid="dock-telemetry-readout"
+                  data-expanded={telemetryOpen ? 'true' : 'false'}
+                  aria-label={t.dock.telemetryAria}
+                >
+                  <span data-testid="landing-counter">{t.dock.landingCount(landingCount)}</span>
+                  <span data-testid="jump-counter">{t.dock.jumpCount(jumpCount)}</span>
+                  <span data-testid="respawn-counter">{t.dock.respawnCount(respawnCount)}</span>
+                  <span>Style v{STYLE_VERSION}</span>
+                </span>
+              </div>
             </div>
           </footer>
         )}

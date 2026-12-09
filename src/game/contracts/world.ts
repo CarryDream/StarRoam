@@ -1,4 +1,9 @@
-import type { CollapsingPlatformPhase, LevelConfig, LevelEntityCounts } from './level';
+import type {
+  CollapsingPlatformPhase,
+  LevelConfig,
+  LevelEntityCounts,
+  PowerupKind,
+} from './level';
 import type { CameraPose, GroundContact } from './physics';
 import type { QualityPreset, Vec3 } from './types';
 import type { AssetLoadSummary, VisualRuntimeOptions } from './visual';
@@ -21,6 +26,9 @@ export interface WorldAdapter {
   loadLevelConfig?(level: LevelConfig): Promise<void>;
   updateLevelEntities?(elapsedSec: number): void;
   markCoinCollected?(coinId: string): void;
+  setCoinVisualPosition?(coinId: string, position: Vec3): void;
+  markPowerupCollected?(powerupId: string): void;
+  resetPowerups?(): void;
   markCheckpointReached?(checkpointId: string): void;
   getLevelEntityCounts?(): LevelEntityCounts;
   setVisualSettings?(options: Partial<VisualRuntimeOptions>): void;
@@ -36,12 +44,16 @@ export interface WorldAdapter {
   triggerBoostPadEffect?(padId: string, position: Vec3, direction: [number, number]): void;
   triggerJumpPadEffect?(padId: string, position: Vec3): void;
   triggerBumperEffect?(bumperId: string, position: Vec3): void;
+  triggerDashEffect?(position: Vec3, direction: [number, number]): void;
+  triggerPowerupEffect?(type: PowerupKind, position: Vec3): void;
+  triggerShieldBreakEffect?(position: Vec3): void;
+  syncBallPowerupAuras?(magnetActive: boolean, shieldActive: boolean): void;
   syncCollapsingPlatform?(
     platformId: string,
     phase: CollapsingPlatformPhase,
     phaseProgress: number,
   ): void;
-  updateCameraSpeedFov?(horizontalSpeed: number): void;
+  updateCameraSpeedFov?(horizontalSpeed: number, dashBoostActive?: boolean): void;
   getAssetLoadSummary?(): AssetLoadSummary;
   resetEntities(): void;
   stepPhysics(fixedStepSec: number): void;

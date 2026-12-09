@@ -1,4 +1,4 @@
-import type { CollapsingPlatformPhase } from './level';
+import type { CollapsingPlatformPhase, PowerupKind } from './level';
 import type { FailReason, Phase, Vec3 } from './types';
 
 export interface CheckpointSplitSnapshot {
@@ -13,9 +13,28 @@ export interface GameEvents {
   'coin:collected': { id: string; value: number; timeMs: number };
   'combo:changed': { count: number; multiplier: number };
   'player:jump': { timeMs: number };
+  'player:dash': {
+    position: Vec3;
+    direction: [number, number];
+    speed: number;
+    timeMs: number;
+  };
   'player:land': { impact: number };
   'player:collision': { impact: number; position: Vec3 };
   'player:teleported': { id: string; from: Vec3; to: Vec3 };
+  'powerup:collected': {
+    id: string;
+    type: PowerupKind;
+    position: Vec3;
+    durationSec: number;
+    timeMs: number;
+  };
+  'shield:absorbed': {
+    obstacleId: string;
+    position: Vec3;
+    graceSec: number;
+    timeMs: number;
+  };
   'pad:boost': {
     id: string;
     position: Vec3;

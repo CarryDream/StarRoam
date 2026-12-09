@@ -10,6 +10,7 @@ const MOVE_KEYS_RIGHT = new Set(['KeyD', 'ArrowRight']);
 const MOVE_KEYS_FORWARD = new Set(['KeyW', 'ArrowUp']);
 const MOVE_KEYS_BACKWARD = new Set(['KeyS', 'ArrowDown']);
 const JUMP_KEYS = new Set(['Space']);
+const DASH_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
 
 const PREVENT_DEFAULT_KEYS = new Set([
   'ArrowUp',
@@ -24,6 +25,7 @@ export const GAMEPAD_STICK_DEADZONE = 0.15;
 
 const GAMEPAD_BUTTON_JUMP = 0;
 const GAMEPAD_BUTTON_RESTART_ALT = 1;
+const GAMEPAD_BUTTON_DASH = 2;
 const GAMEPAD_BUTTON_SELECT = 8;
 const GAMEPAD_BUTTON_START = 9;
 const GAMEPAD_BUTTON_DPAD_UP = 12;
@@ -44,6 +46,7 @@ export interface InputSystemOptions {
 export interface PollGamepadOptions {
   triggerActions?: boolean;
   captureJump?: boolean;
+  captureDash?: boolean;
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -98,15 +101,18 @@ export class InputSystem {
   private touchMoveZ = 0;
   private touchSensitivity = DEFAULT_TOUCH_SENSITIVITY;
   private touchJumpHeld = false;
+  private touchDashHeld = false;
 
   private gamepadConnected = false;
   private gamepadMoveX = 0;
   private gamepadMoveZ = 0;
   private gamepadJumpHeld = false;
+  private gamepadDashHeld = false;
   private gamepadStartHeld = false;
   private gamepadRestartHeld = false;
 
   private jumpEdgePending = false;
+  private dashEdgePending = false;
   private domCleanups: Array<() => void> = [];
 
   public constructor(options: InputSystemOptions = {}) {
@@ -158,6 +164,7 @@ export class InputSystem {
     this.clear();
     this.gamepadConnected = false;
     this.gamepadJumpHeld = false;
+    this.gamepadDashHeld = false;
     this.gamepadStartHeld = false;
     this.gamepadRestartHeld = false;
   }
@@ -188,6 +195,7 @@ export class InputSystem {
   public pollGamepad(options: PollGamepadOptions = {}): boolean {
     const triggerActions = options.triggerActions ?? true;
     const captureJump = options.captureJump ?? true;
+    const captureDash = options.captureDash ?? captureJump;
 
     const pads = this.readGamepads();
     const activePad = pads.find((pad): pad is Gamepad => pad !== null && pad.connected !== false) ?? null;
@@ -197,6 +205,7 @@ export class InputSystem {
       this.gamepadMoveX = 0;
       this.gamepadMoveZ = 0;
       this.gamepadJumpHeld = false;
+      this.gamepadDashHeld = false;
       this.gamepadStartHeld = false;
       this.gamepadRestartHeld = false;
       return false;
@@ -246,6 +255,13 @@ export class InputSystem {
     }
     this.gamepadJumpHeld = jumpNow;
 
+    // X / Square (2) 上升沿能量冲刺
+    const dashNow = isGamepadButtonPressed(activePad, GAMEPAD_BUTTON_DASH);
+    if (captureDash && dashNow && !this.gamepadDashHeld) {
+      this.dashEdgePending = true;
+    }
+    this.gamepadDashHeld = dashNow;
+
     // Start (9) 上升沿暂停/恢复，B/Select (1/8) 上升沿快捷重开
     const startNow = isGamepadButtonPressed(activePad, GAMEPAD_BUTTON_START);
     const startTriggered = startNow && !this.gamepadStartHeld;
@@ -275,6 +291,9 @@ export class InputSystem {
       if (JUMP_KEYS.has(code) && !wasDown && !isRepeat) {
         this.jumpEdgePending = true;
       }
+      if (DASH_KEYS.has(code) && !wasDown && !isRepeat) {
+        this.dashEdgePending = true;
+      }
     } else {
       this.pressedCodes.delete(code);
     }
@@ -293,6 +312,13 @@ export class InputSystem {
     this.touchJumpHeld = pressed;
   }
 
+  public setTouchDash(pressed: boolean): void {
+    if (pressed && !this.touchDashHeld) {
+      this.dashEdgePending = true;
+    }
+    this.touchDashHeld = pressed;
+  }
+
   public clear(): void {
     this.pressedCodes.clear();
     this.rawTouchMoveX = 0;
@@ -300,26 +326,37 @@ export class InputSystem {
     this.touchMoveX = 0;
     this.touchMoveZ = 0;
     this.touchJumpHeld = false;
+    this.touchDashHeld = false;
     this.gamepadMoveX = 0;
     this.gamepadMoveZ = 0;
     this.jumpEdgePending = false;
+    this.dashEdgePending = false;
   }
 
   public peekFrame(): InputFrame {
     const { x, z } = this.computeNormalizedAxes();
-    return {
-      x,
-      z,
-      jumpPressed: this.jumpEdgePending,
-    };
+    return this.dashEdgePending
+      ? {
+          x,
+          z,
+          jumpPressed: this.jumpEdgePending,
+          dashPressed: true,
+        }
+      : {
+          x,
+          z,
+          jumpPressed: this.jumpEdgePending,
+        };
   }
 
   public sampleFrame(): InputFrame {
-    this.pollGamepad({ triggerActions: true, captureJump: true });
+    this.pollGamepad({ triggerActions: true, captureJump: true, captureDash: true });
     const { x, z } = this.computeNormalizedAxes();
     const jumpPressed = this.jumpEdgePending;
+    const dashPressed = this.dashEdgePending;
     this.jumpEdgePending = false;
-    return { x, z, jumpPressed };
+    this.dashEdgePending = false;
+    return dashPressed ? { x, z, jumpPressed, dashPressed: true } : { x, z, jumpPressed };
   }
 
   private recomputeTouchMove(): void {

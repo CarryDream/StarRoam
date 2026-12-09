@@ -275,6 +275,25 @@
       "label": "星环跃迁"
     }
   ],
+  "powerups": [
+    {
+      "id": "o8-pw-magnet-1",
+      "type": "magnet",
+      "position": [0, 0.95, 9.2],
+      "durationSec": 5.5
+    },
+    {
+      "id": "o8-pw-magnet-2",
+      "type": "magnet",
+      "position": [0, 4.95, 120.0],
+      "durationSec": 5.5
+    },
+    {
+      "id": "o8-pw-shield-1",
+      "type": "shield",
+      "position": [0, 6.95, 184.5]
+    }
+  ],
   "decorations": [
     {
       "id": "o8-d-arch-1",

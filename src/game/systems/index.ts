@@ -12,15 +12,26 @@ export {
   interpolateGhostPosition,
   type GhostRecorderOptions,
 } from './GhostRecorder';
-export { PlayerController, type PlayerStepResult } from './PlayerController';
 export {
+  DASH_BURST_SPEED,
+  DASH_COOLDOWN_MS,
+  DASH_DURATION_SEC,
+  PlayerController,
+  type PlayerStepResult,
+} from './PlayerController';
+export {
+  CAMERA_FOLLOW_PRESETS,
   CameraFollowController,
   type CameraOcclusionRaycast,
 } from './CameraFollowController';
 export {
+  DEFAULT_MAGNET_DURATION_SEC,
   LevelManager,
+  MAGNET_ATTRACT_RADIUS_M,
+  SHIELD_HAZARD_GRACE_SEC,
   type CollapsingPlatformSyncFact,
   type CollectedCoinFact,
+  type CollectedPowerupFact,
   type LevelBoostPadTriggerFact,
   type LevelBumperHitFact,
   type LevelCompletionFact,
@@ -28,6 +39,8 @@ export {
   type LevelHazardHitFact,
   type LevelJumpPadTriggerFact,
   type LevelPortalTriggerFact,
+  type LevelShieldAbsorbedFact,
+  type PulledCoinVisualFact,
 } from './LevelManager';
 export {
   computeBoostPadVelocity,

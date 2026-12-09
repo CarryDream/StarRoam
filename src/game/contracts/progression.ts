@@ -1,5 +1,6 @@
 import type { AudioSettings } from './feedback';
 import type { LevelRecordSummary } from './level';
+import type { CameraPresetId } from './physics';
 import type { RespawnMode } from './scoring';
 import type { Locale, QualityPreset, Vec3 } from './types';
 
@@ -65,6 +66,7 @@ export interface PersistedSettings {
   touchLayout?: TouchLayoutMode;
   touchSensitivity?: number;
   guardrailAssist?: boolean;
+  cameraPreset?: CameraPresetId;
 }
 
 export type SavedSettings = PersistedSettings;

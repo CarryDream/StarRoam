@@ -45,6 +45,10 @@ export interface GroundContact {
   surfaceVelocity?: Vec3;
 }
 
+export const CAMERA_PRESET_IDS = ['standard', 'wide', 'racer'] as const;
+export type CameraPresetId = (typeof CAMERA_PRESET_IDS)[number];
+export const DEFAULT_CAMERA_PRESET: CameraPresetId = 'standard';
+
 export interface CameraPose {
   position: Vec3;
   target: Vec3;

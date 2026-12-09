@@ -17,6 +17,7 @@ export interface LevelSelectModalProps {
   reducedMotion: boolean;
   locale?: Locale;
   onSelectLevel: (levelId: string) => void;
+  onFreePlayLevel?: (levelId: string) => void;
   onClose: () => void;
 }
 
@@ -28,6 +29,7 @@ export function LevelSelectModal({
   reducedMotion,
   locale = 'zh-CN',
   onSelectLevel,
+  onFreePlayLevel,
   onClose,
 }: LevelSelectModalProps) {
   if (!open) {
@@ -130,6 +132,19 @@ export function LevelSelectModal({
                     <p className="sr-level-chapter-subtitle">{chapter.subtitle}</p>
                   </div>
                   <div className="sr-level-chapter-stats">
+                    {chapter.id === 2 &&
+                      onFreePlayLevel &&
+                      !records['orbit-06']?.unlocked && (
+                        <button
+                          type="button"
+                          className="sr-btn sr-btn-sm sr-freeplay-ch2-btn"
+                          data-testid="freeplay-orbit-06-btn"
+                          title={t.levelSelect.freePlayOrbit06Title}
+                          onClick={() => onFreePlayLevel('orbit-06')}
+                        >
+                          {t.levelSelect.freePlayOrbit06Btn}
+                        </button>
+                      )}
                     <span className="sr-chapter-chip sr-tabular">
                       {t.levelSelect.chapterSummary(chapterUnlocked, chapter.items.length)}
                     </span>

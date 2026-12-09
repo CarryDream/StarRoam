@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="StarRoam">
+  <defs>
+    <radialGradient id="sr-bg" cx="50%" cy="46%" r="58%">
+      <stop offset="0%" stop-color="#172854" />
+      <stop offset="68%" stop-color="#0B132C" />
+      <stop offset="100%" stop-color="#080D20" />
+    </radialGradient>
+    <linearGradient id="sr-ring" x1="8%" y1="16%" x2="92%" y2="84%">
+      <stop offset="0%" stop-color="#39DFFF" />
+      <stop offset="52%" stop-color="#9165FF" />
+      <stop offset="100%" stop-color="#39DFFF" />
+    </linearGradient>
+    <radialGradient id="sr-orb" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#E8FDFF" />
+      <stop offset="28%" stop-color="#4EE6FF" />
+      <stop offset="66%" stop-color="#5B5CE6" />
+      <stop offset="100%" stop-color="#1E1D5C" />
+    </radialGradient>
+    <radialGradient id="sr-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#39DFFF" stop-opacity="0.55" />
+      <stop offset="62%" stop-color="#9165FF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#080D20" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#sr-bg)" stroke="#39DFFF" stroke-opacity="0.38" stroke-width="1.5" />
+  <circle cx="32" cy="32" r="24" fill="url(#sr-glow)" />
+
+  <ellipse
+    cx="32"
+    cy="33"
+    rx="23.5"
+    ry="8.8"
+    transform="rotate(-24 32 33)"
+    fill="none"
+    stroke="url(#sr-ring)"
+    stroke-width="2.4"
+    stroke-opacity="0.72"
+  />
+
+  <circle cx="32" cy="32" r="14.5" fill="url(#sr-orb)" stroke="#8EF2FF" stroke-width="1.2" />
+  <ellipse cx="27.2" cy="26.8" rx="4.6" ry="3.1" transform="rotate(-28 27.2 26.8)" fill="#FFFFFF" fill-opacity="0.76" />
+  <circle cx="37.8" cy="37.4" r="2.2" fill="#B598FF" fill-opacity="0.6" />
+
+  <path
+    d="M 11.4 42.2 A 23.5 8.8 -24 0 0 53.6 23.8"
+    fill="none"
+    stroke="#67EEFF"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  />
+  <circle cx="49.5" cy="19.8" r="2.2" fill="#FFD35A" />
+  <circle cx="14.2" cy="17.5" r="1.2" fill="#A6F6FF" fill-opacity="0.85" />
+  <circle cx="51.2" cy="46.4" r="1.1" fill="#C4A6FF" fill-opacity="0.78" />
+</svg>

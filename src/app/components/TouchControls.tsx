@@ -23,9 +23,12 @@ export interface TouchControlsProps {
   reducedMotion?: boolean;
   layout?: TouchLayoutMode;
   locale?: Locale;
+  dashReady?: boolean;
+  dashCooldownRatio?: number;
   readMotion?: () => JoystickMotionSample | null;
   onMove: (x: number, z: number) => void;
   onJumpChange: (pressed: boolean) => void;
+  onDashChange?: (pressed: boolean) => void;
 }
 
 const MAX_KNOB_RADIUS_PX = 44;
@@ -57,9 +60,12 @@ export function TouchControls({
   reducedMotion = false,
   layout = 'right-jump',
   locale = 'zh-CN',
+  dashReady = true,
+  dashCooldownRatio = 1,
   readMotion,
   onMove,
   onJumpChange,
+  onDashChange,
 }: TouchControlsProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLDivElement | null>(null);
@@ -67,8 +73,10 @@ export function TouchControls({
   const gyroRingRef = useRef<HTMLDivElement | null>(null);
   const jumpBtnRef = useRef<HTMLButtonElement | null>(null);
   const jumpIconRef = useRef<HTMLSpanElement | null>(null);
+  const dashBtnRef = useRef<HTMLButtonElement | null>(null);
   const stickPointerIdRef = useRef<number | null>(null);
   const jumpPointerIdRef = useRef<number | null>(null);
+  const dashPointerIdRef = useRef<number | null>(null);
 
   const visualStateRef = useRef({
     dx: 0,
@@ -186,6 +194,16 @@ export function TouchControls({
     }
   }, [applyJumpVisualState, onJumpChange, readMotion]);
 
+  const resetDash = useCallback(() => {
+    if (dashPointerIdRef.current !== null) {
+      dashPointerIdRef.current = null;
+      if (dashBtnRef.current) {
+        dashBtnRef.current.dataset.dashing = 'false';
+      }
+      onDashChange?.(false);
+    }
+  }, [onDashChange]);
+
   useEffect(() => {
     if (disabled || !visible) {
       stickPointerIdRef.current = null;
@@ -203,8 +221,15 @@ export function TouchControls({
         jumpPointerIdRef.current = null;
         onJumpChange(false);
       }
+      if (dashPointerIdRef.current !== null) {
+        dashPointerIdRef.current = null;
+        if (dashBtnRef.current) {
+          dashBtnRef.current.dataset.dashing = 'false';
+        }
+        onDashChange?.(false);
+      }
     }
-  }, [disabled, visible, applyVisualState, applyJumpVisualState, onMove, onJumpChange]);
+  }, [disabled, visible, applyVisualState, applyJumpVisualState, onMove, onJumpChange, onDashChange]);
 
   // 球体滚动方向与跳跃弹起实时联动：同步驱动左下方向轮盘与右侧 JUMP 键，零 React 重渲染
   useEffect(() => {
@@ -418,8 +443,36 @@ export function TouchControls({
     resetJump();
   };
 
+  const handleDashDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (disabled || dashPointerIdRef.current !== null) {
+      return;
+    }
+    event.preventDefault();
+    dashPointerIdRef.current = event.pointerId;
+    if (typeof event.currentTarget.setPointerCapture === 'function') {
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // 合成指针不支持 pointer capture 时安全降级
+      }
+    }
+    if (dashBtnRef.current) {
+      dashBtnRef.current.dataset.dashing = 'true';
+    }
+    onDashChange?.(true);
+  };
+
+  const handleDashEnd = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (dashPointerIdRef.current !== event.pointerId) {
+      return;
+    }
+    event.preventDefault();
+    resetDash();
+  };
+
   const t = getUiText(locale);
   const isLeftJump = layout === 'left-jump';
+  const clampedDashRatio = Math.max(0, Math.min(1, dashCooldownRatio));
 
   return (
     <div
@@ -484,26 +537,53 @@ export function TouchControls({
         </div>
       </div>
 
-      <button
-        ref={jumpBtnRef}
-        type="button"
-        className="sr-jump-pad"
-        data-testid="touch-jump-btn"
-        data-jumping="false"
-        data-jump-lift="0"
-        aria-label={t.touch.jumpAria}
-        disabled={disabled}
-        onPointerDown={handleJumpDown}
-        onPointerUp={handleJumpEnd}
-        onPointerCancel={handleJumpEnd}
-        onLostPointerCapture={resetJump}
-      >
-        <span className="sr-jump-pad-pulse" aria-hidden="true" />
-        <span ref={jumpIconRef} className="sr-jump-pad-icon" aria-hidden="true">
-          ▲
-        </span>
-        <span className="sr-jump-pad-label">{t.touch.jumpLabel}</span>
-      </button>
+      <div className="sr-touch-action-cluster">
+        <button
+          ref={dashBtnRef}
+          type="button"
+          className={`sr-dash-pad ${dashReady ? 'sr-dash-pad-ready' : 'sr-dash-pad-recharging'}`}
+          data-testid="touch-dash-btn"
+          data-dash-ready={dashReady ? 'true' : 'false'}
+          data-dashing="false"
+          aria-label={t.touch.dashAria}
+          disabled={disabled}
+          onPointerDown={handleDashDown}
+          onPointerUp={handleDashEnd}
+          onPointerCancel={handleDashEnd}
+          onLostPointerCapture={resetDash}
+        >
+          <span
+            className="sr-dash-pad-charge"
+            style={{ transform: `scaleY(${clampedDashRatio})` }}
+            aria-hidden="true"
+          />
+          <span className="sr-dash-pad-icon" aria-hidden="true">
+            ⚡
+          </span>
+          <span className="sr-dash-pad-label">{t.touch.dashLabel}</span>
+        </button>
+
+        <button
+          ref={jumpBtnRef}
+          type="button"
+          className="sr-jump-pad"
+          data-testid="touch-jump-btn"
+          data-jumping="false"
+          data-jump-lift="0"
+          aria-label={t.touch.jumpAria}
+          disabled={disabled}
+          onPointerDown={handleJumpDown}
+          onPointerUp={handleJumpEnd}
+          onPointerCancel={handleJumpEnd}
+          onLostPointerCapture={resetJump}
+        >
+          <span className="sr-jump-pad-pulse" aria-hidden="true" />
+          <span ref={jumpIconRef} className="sr-jump-pad-icon" aria-hidden="true">
+            ▲
+          </span>
+          <span className="sr-jump-pad-label">{t.touch.jumpLabel}</span>
+        </button>
+      </div>
     </div>
   );
 }

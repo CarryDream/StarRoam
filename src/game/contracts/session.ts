@@ -4,9 +4,11 @@ import type {
   AudioSettings,
   EmotionDiagnostics,
   FeedbackSettings,
+  MusicThemeId,
   RobotMessage,
 } from './feedback';
 import type { LevelCatalogItem, LevelEntityCounts, LevelProgressSnapshot } from './level';
+import type { CameraPresetId } from './physics';
 import type { LevelGhostRecord } from './progression';
 import type { RespawnMode, ScoreHudSnapshot } from './scoring';
 import type { InputFrame, Phase, QualityPreset, Vec3 } from './types';
@@ -24,6 +26,16 @@ export interface GameSession {
   dispose(): void;
 }
 
+export interface AbilityHudSnapshot {
+  speedMps: number;
+  boostActive: boolean;
+  dashCooldownRatio: number;
+  dashReady: boolean;
+  magnetRemainingMs: number;
+  shieldActive: boolean;
+  cameraPreset: CameraPresetId;
+}
+
 export interface GameSessionSnapshot {
   phase: Phase;
   levelId: string | null;
@@ -31,6 +43,7 @@ export interface GameSessionSnapshot {
   errorMessage: string | null;
   levelProgress: LevelProgressSnapshot | null;
   scoreHud: ScoreHudSnapshot;
+  abilityHud?: AbilityHudSnapshot;
   robotMessage?: RobotMessage | null;
   latestSplit?: CheckpointSplitSnapshot | null;
   gamepadConnected?: boolean;
@@ -75,6 +88,11 @@ export interface SessionDiagnostics {
   gamepadConnected: boolean;
   ghostActive: boolean;
   guardrailAssist: boolean;
+  cameraPreset: CameraPresetId;
+  musicTheme: MusicThemeId;
+  dashReady: boolean;
+  shieldActive: boolean;
+  magnetRemainingMs: number;
 }
 
 export interface StarRoamSession extends GameSession {
@@ -90,6 +108,7 @@ export interface StarRoamSession extends GameSession {
   setReducedMotion(enabled: boolean): void;
   setBallSkin(skinId: string): void;
   setGuardrailAssist?(enabled: boolean): void;
+  setCameraPreset?(preset: CameraPresetId): void;
   unlockAudio?(): void;
   playUiClick?(): void;
   setAudioSettings?(settings: Partial<AudioSettings>): void;
@@ -99,6 +118,7 @@ export interface StarRoamSession extends GameSession {
   getLevelCatalog?(): LevelCatalogItem[];
   setTouchMove(x: number, z: number): void;
   setTouchJump(pressed: boolean): void;
+  setTouchDash?(pressed: boolean): void;
   setTouchSensitivity?(sensitivity: number): void;
   setTitleOrbitMode?(active: boolean): void;
   setGhostPlayback?(ghost: LevelGhostRecord | null): void;

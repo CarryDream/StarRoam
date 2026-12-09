@@ -13,6 +13,7 @@ export interface InputFrame {
   x: number;
   z: number;
   jumpPressed: boolean;
+  dashPressed?: boolean;
 }
 
 export type QualityPreset = 'low' | 'medium' | 'high';

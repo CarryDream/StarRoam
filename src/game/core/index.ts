@@ -12,14 +12,20 @@ export { createGameSession, type CreateGameSessionOptions } from './createGameSe
 export {
   createAssetShowcase,
   type AssetShowcaseHandle,
+  type AssetShowcaseOptions,
   type AssetShowcasePreset,
+  type AssetShowcaseReadyStats,
+  type ShowcaseCameraState,
+  type ShowcaseInspectableItem,
 } from './createAssetShowcase';
 export {
   createProgressionService,
   recordLevelCompletion,
   recordLevelGhost,
+  resolveCameraPreset,
   resolveGuardrailAssist,
   resolveTouchSettings,
+  updateCameraPreset,
   updateGuardrailAssist,
   updateTouchSettings,
   type CreateProgressionServiceOptions,

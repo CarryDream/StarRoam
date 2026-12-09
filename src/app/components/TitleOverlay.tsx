@@ -20,6 +20,7 @@ export interface TitleOverlayProps {
   onOpenSettings: () => void;
   onToggleLocale: () => void;
   onOpenShowcase?: () => void;
+  onFreePlayChapter2?: () => void;
 }
 
 /**
@@ -45,6 +46,7 @@ export function TitleOverlay({
   onOpenSettings,
   onToggleLocale,
   onOpenShowcase,
+  onFreePlayChapter2,
 }: TitleOverlayProps) {
   if (!open) {
     return null;
@@ -126,6 +128,18 @@ export function TitleOverlay({
         </div>
 
         <div className="sr-title-secondary-row">
+          {onFreePlayChapter2 && (
+            <button
+              type="button"
+              className="sr-toggle-btn sr-title-pill-btn sr-title-freeplay-btn"
+              data-testid="title-try-ch2-btn"
+              title={t.title.tryChapter2Title}
+              disabled={isLoading}
+              onClick={onFreePlayChapter2}
+            >
+              {t.title.tryChapter2Btn}
+            </button>
+          )}
           <button
             type="button"
             className="sr-toggle-btn sr-title-pill-btn"

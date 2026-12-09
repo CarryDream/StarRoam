@@ -6,6 +6,7 @@ import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TrailMesh } from '@babylonjs/core/Meshes/trailMesh';
@@ -17,6 +18,7 @@ import {
   DEFAULT_BALL_SKIN_ID,
   QUALITY_PROFILES,
   resolveBallSkinPreset,
+  type PowerupKind,
   type QualityPreset,
   type Vec3,
 } from '@/game/contracts';
@@ -126,6 +128,12 @@ export class UnifiedEffectsRig {
   private contactShadowMesh: Mesh | null = null;
   private comboHaloMesh: Mesh | null = null;
   private comboHaloMaterial: StandardMaterial | null = null;
+  private magnetAuraMesh: Mesh | null = null;
+  private magnetAuraMaterial: StandardMaterial | null = null;
+  private shieldDomeMesh: Mesh | null = null;
+  private shieldDomeMaterial: StandardMaterial | null = null;
+  private shieldRingMesh: Mesh | null = null;
+  private shieldRingMaterial: StandardMaterial | null = null;
   private coinBurstEmitter: TransformNode | null = null;
   private coinBurstSystem: ParticleSystem | null = null;
   private collisionEmitter: TransformNode | null = null;
@@ -139,6 +147,9 @@ export class UnifiedEffectsRig {
   private reducedMotion = false;
   private skinId: string = DEFAULT_BALL_SKIN_ID;
   private comboCount = 0;
+  private magnetAuraActive = false;
+  private shieldAuraActive = false;
+  private auraPulseSec = 0;
   private disposed = false;
 
   private readonly shadowDiscLocalNormal = new Vector3(0, 0, -1);
@@ -296,6 +307,68 @@ export class UnifiedEffectsRig {
     halo.setEnabled(false);
     this.comboHaloMesh = halo;
 
+    // 磁铁激活光环（金色琥珀双环，围绕能量球顺滑旋转）
+    const magnetMat = new StandardMaterial('sr-vfx-magnet-aura-mat', this.scene);
+    magnetMat.disableLighting = true;
+    magnetMat.emissiveColor = Color3.FromHexString(ART_PALETTE.reward);
+    magnetMat.alpha = 0.62;
+    magnetMat.alphaMode = Constants.ALPHA_ADD;
+    magnetMat.backFaceCulling = false;
+    this.magnetAuraMaterial = magnetMat;
+
+    const magnetAura = CreateTorus(
+      'sr-vfx-magnet-aura',
+      { diameter: 1.56, thickness: 0.055, tessellation: 28 },
+      this.scene,
+    );
+    magnetAura.material = magnetMat;
+    magnetAura.isPickable = false;
+    magnetAura.parent = anchor;
+    magnetAura.rotation.x = 0.32;
+    magnetAura.setEnabled(this.magnetAuraActive);
+    this.magnetAuraMesh = magnetAura;
+
+    // 能量护盾穹顶与六边形能量环（青蓝半透明防护罩，不遮挡前方赛道）
+    const shieldDomeMat = new StandardMaterial('sr-vfx-shield-dome-mat', this.scene);
+    shieldDomeMat.disableLighting = true;
+    shieldDomeMat.emissiveColor = Color3.FromHexString(ART_PALETTE.edge);
+    shieldDomeMat.alpha = 0.24;
+    shieldDomeMat.alphaMode = Constants.ALPHA_ADD;
+    shieldDomeMat.backFaceCulling = false;
+    shieldDomeMat.disableDepthWrite = true;
+    this.shieldDomeMaterial = shieldDomeMat;
+
+    const shieldDome = CreateSphere(
+      'sr-vfx-shield-dome',
+      { diameter: 1.32, segments: 18 },
+      this.scene,
+    );
+    shieldDome.material = shieldDomeMat;
+    shieldDome.isPickable = false;
+    shieldDome.parent = anchor;
+    shieldDome.setEnabled(this.shieldAuraActive);
+    this.shieldDomeMesh = shieldDome;
+
+    const shieldRingMat = new StandardMaterial('sr-vfx-shield-ring-mat', this.scene);
+    shieldRingMat.disableLighting = true;
+    shieldRingMat.emissiveColor = Color3.FromHexString('#7EF2FF');
+    shieldRingMat.alpha = 0.68;
+    shieldRingMat.alphaMode = Constants.ALPHA_ADD;
+    shieldRingMat.backFaceCulling = false;
+    this.shieldRingMaterial = shieldRingMat;
+
+    const shieldRing = CreateTorus(
+      'sr-vfx-shield-ring',
+      { diameter: 1.38, thickness: 0.042, tessellation: 6 },
+      this.scene,
+    );
+    shieldRing.material = shieldRingMat;
+    shieldRing.isPickable = false;
+    shieldRing.parent = anchor;
+    shieldRing.rotation.x = 0.22;
+    shieldRing.setEnabled(this.shieldAuraActive);
+    this.shieldRingMesh = shieldRing;
+
     // 球体正下方实时接触投影圆晕与跳跃落点定位环（按法向四元数贴合斜坡/平台）
     const shadow = CreateDisc('sr-ball-contact-shadow', { radius: 0.62, tessellation: 24 }, this.scene);
     shadow.rotationQuaternion = Quaternion.FromUnitVectorsToRef(
@@ -395,6 +468,37 @@ export class UnifiedEffectsRig {
     } else if (this.comboHaloMesh) {
       this.comboHaloMesh.setEnabled(false);
     }
+
+    this.auraPulseSec += Math.max(0, dtSec);
+    if (this.magnetAuraMesh && this.magnetAuraMaterial) {
+      this.magnetAuraMesh.setEnabled(this.magnetAuraActive);
+      if (this.magnetAuraActive) {
+        const pulse = this.reducedMotion ? 1 : 0.94 + Math.sin(this.auraPulseSec * 6.5) * 0.08;
+        this.magnetAuraMesh.scaling.set(pulse, pulse, pulse);
+        if (!this.reducedMotion) {
+          this.magnetAuraMesh.rotation.y += dtSec * 3.2;
+          this.magnetAuraMesh.rotation.z = Math.sin(this.auraPulseSec * 2.8) * 0.35;
+        }
+        this.magnetAuraMaterial.alpha = this.reducedMotion ? 0.5 : 0.65;
+      }
+    }
+
+    if (this.shieldDomeMesh && this.shieldDomeMaterial && this.shieldRingMesh && this.shieldRingMaterial) {
+      this.shieldDomeMesh.setEnabled(this.shieldAuraActive);
+      this.shieldRingMesh.setEnabled(this.shieldAuraActive);
+      if (this.shieldAuraActive) {
+        const breathe = this.reducedMotion ? 1 : 1 + Math.sin(this.auraPulseSec * 4.2) * 0.035;
+        this.shieldDomeMesh.scaling.set(breathe, breathe, breathe);
+        this.shieldDomeMaterial.alpha = this.reducedMotion
+          ? 0.22
+          : 0.22 + Math.sin(this.auraPulseSec * 5.0) * 0.05;
+        if (!this.reducedMotion) {
+          this.shieldRingMesh.rotation.y -= dtSec * 2.4;
+          this.shieldRingMesh.rotation.z = Math.cos(this.auraPulseSec * 2.2) * 0.26;
+        }
+        this.shieldRingMaterial.alpha = this.reducedMotion ? 0.52 : 0.7;
+      }
+    }
   }
 
   public resetBallTrail(position?: Vec3): void {
@@ -424,6 +528,36 @@ export class UnifiedEffectsRig {
       this.comboHaloMaterial.dispose(false, true);
       this.comboHaloMaterial = null;
     }
+    if (this.magnetAuraMesh) {
+      if (!this.magnetAuraMesh.isDisposed()) {
+        this.magnetAuraMesh.dispose(false, false);
+      }
+      this.magnetAuraMesh = null;
+    }
+    if (this.magnetAuraMaterial) {
+      this.magnetAuraMaterial.dispose(false, true);
+      this.magnetAuraMaterial = null;
+    }
+    if (this.shieldDomeMesh) {
+      if (!this.shieldDomeMesh.isDisposed()) {
+        this.shieldDomeMesh.dispose(false, false);
+      }
+      this.shieldDomeMesh = null;
+    }
+    if (this.shieldDomeMaterial) {
+      this.shieldDomeMaterial.dispose(false, true);
+      this.shieldDomeMaterial = null;
+    }
+    if (this.shieldRingMesh) {
+      if (!this.shieldRingMesh.isDisposed()) {
+        this.shieldRingMesh.dispose(false, false);
+      }
+      this.shieldRingMesh = null;
+    }
+    if (this.shieldRingMaterial) {
+      this.shieldRingMaterial.dispose(false, true);
+      this.shieldRingMaterial = null;
+    }
     if (this.contactShadowMesh) {
       if (!this.contactShadowMesh.isDisposed()) {
         this.contactShadowMesh.dispose(false, false);
@@ -448,6 +582,20 @@ export class UnifiedEffectsRig {
     this.comboCount = Math.max(0, count);
     if (this.trailMesh && !this.trailMesh.isDisposed()) {
       this.trailMesh.diameter = resolveTrailDiameter(this.comboCount);
+    }
+  }
+
+  public setPowerupAuras(magnetActive: boolean, shieldActive: boolean): void {
+    this.magnetAuraActive = Boolean(magnetActive);
+    this.shieldAuraActive = Boolean(shieldActive);
+    if (this.magnetAuraMesh && !this.magnetAuraMesh.isDisposed()) {
+      this.magnetAuraMesh.setEnabled(this.magnetAuraActive);
+    }
+    if (this.shieldDomeMesh && !this.shieldDomeMesh.isDisposed()) {
+      this.shieldDomeMesh.setEnabled(this.shieldAuraActive);
+    }
+    if (this.shieldRingMesh && !this.shieldRingMesh.isDisposed()) {
+      this.shieldRingMesh.setEnabled(this.shieldAuraActive);
     }
   }
 
@@ -480,6 +628,8 @@ export class UnifiedEffectsRig {
     }
     if (this.collisionEmitter && this.collisionSystem) {
       this.collisionEmitter.position.set(position[0], position[1], position[2]);
+      this.collisionSystem.color1 = Color4.FromHexString(`${ART_PALETTE.danger}FF`);
+      this.collisionSystem.color2 = Color4.FromHexString(`${ART_PALETTE.reward}FF`);
       const budget = QUALITY_PROFILES[this.qualityPreset].particleBudget;
       this.collisionSystem.manualEmitCount = this.reducedMotion
         ? Math.min(6, budget)
@@ -640,6 +790,103 @@ export class UnifiedEffectsRig {
     }
   }
 
+  public spawnDashBurst(position: Vec3, direction: readonly [number, number]): void {
+    if (this.disposed) {
+      return;
+    }
+    const burstPos: Vec3 = [
+      position[0] - direction[0] * 0.28,
+      position[1],
+      position[2] - direction[1] * 0.28,
+    ];
+    this.triggerRing(
+      burstPos,
+      ART_PALETTE.edge,
+      0.48,
+      2.65,
+      this.reducedMotion ? 0.18 : 0.32,
+      0.92,
+      true,
+    );
+    if (!this.reducedMotion) {
+      this.triggerRing(
+        [position[0], position[1] - 0.12, position[2]],
+        ART_PALETTE.accent,
+        0.55,
+        2.35,
+        0.28,
+        0.84,
+      );
+    }
+    if (this.coinBurstEmitter && this.coinBurstSystem) {
+      this.coinBurstEmitter.position.set(burstPos[0], burstPos[1], burstPos[2]);
+      this.coinBurstSystem.color1 = Color4.FromHexString(`${ART_PALETTE.edge}FF`);
+      this.coinBurstSystem.color2 = Color4.FromHexString(`${ART_PALETTE.accent}FF`);
+      const budget = QUALITY_PROFILES[this.qualityPreset].particleBudget;
+      this.coinBurstSystem.manualEmitCount = this.reducedMotion
+        ? Math.min(6, budget)
+        : Math.min(budget, 22);
+      this.coinBurstSystem.start();
+    }
+  }
+
+  public spawnPowerupPickupBurst(type: PowerupKind, position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    const primaryColor = type === 'magnet' ? ART_PALETTE.reward : ART_PALETTE.edge;
+    const secondaryColor = type === 'magnet' ? '#FFB833' : '#9165FF';
+    this.triggerRing(
+      position,
+      primaryColor,
+      0.5,
+      2.65,
+      this.reducedMotion ? 0.2 : 0.38,
+      0.92,
+    );
+    if (!this.reducedMotion) {
+      this.triggerRing(position, secondaryColor, 0.38, 2.05, 0.32, 0.82, true);
+    }
+    if (this.coinBurstEmitter && this.coinBurstSystem) {
+      this.coinBurstEmitter.position.set(position[0], position[1], position[2]);
+      this.coinBurstSystem.color1 = Color4.FromHexString(`${primaryColor}FF`);
+      this.coinBurstSystem.color2 = Color4.FromHexString(`${secondaryColor}FF`);
+      const budget = QUALITY_PROFILES[this.qualityPreset].particleBudget;
+      this.coinBurstSystem.manualEmitCount = this.reducedMotion
+        ? Math.min(8, budget)
+        : Math.min(budget, 20);
+      this.coinBurstSystem.start();
+    }
+  }
+
+  public spawnShieldBreakBurst(position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.triggerRing(
+      position,
+      ART_PALETTE.edge,
+      0.7,
+      3.45,
+      this.reducedMotion ? 0.22 : 0.42,
+      0.96,
+    );
+    if (!this.reducedMotion) {
+      this.triggerRing(position, '#E8FCFF', 0.55, 2.85, 0.34, 0.9, true);
+      this.triggerRing(position, ART_PALETTE.accent, 0.48, 2.55, 0.38, 0.8);
+    }
+    if (this.collisionEmitter && this.collisionSystem) {
+      this.collisionEmitter.position.set(position[0], position[1], position[2]);
+      this.collisionSystem.color1 = Color4.FromHexString(`${ART_PALETTE.edge}FF`);
+      this.collisionSystem.color2 = Color4.FromHexString('#E8FCFFFF');
+      const budget = QUALITY_PROFILES[this.qualityPreset].particleBudget;
+      this.collisionSystem.manualEmitCount = this.reducedMotion
+        ? Math.min(8, budget)
+        : Math.min(budget, 26);
+      this.collisionSystem.start();
+    }
+  }
+
   public spawnCoinBurst(position: Vec3, comboCount = this.comboCount): void {
     if (this.disposed) {
       return;
@@ -766,6 +1013,8 @@ export class UnifiedEffectsRig {
 
   public clearLevelEffects(): void {
     this.comboCount = 0;
+    this.magnetAuraActive = false;
+    this.shieldAuraActive = false;
     this.detachBallEffects();
     for (const item of this.ringPool) {
       item.active = false;

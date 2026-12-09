@@ -1,9 +1,12 @@
 import { BUILTIN_LEVEL_CATALOG } from '@/content/levels';
 import { LocalStorageAdapter } from '@/game/adapters';
 import {
+  CAMERA_PRESET_IDS,
+  DEFAULT_CAMERA_PRESET,
   DEFAULT_GUARDRAIL_ASSIST,
   DEFAULT_TOUCH_LAYOUT,
   DEFAULT_TOUCH_SENSITIVITY,
+  type CameraPresetId,
   type LevelCatalogItem,
   type LevelGhostRecord,
   type LevelSettlement,
@@ -61,6 +64,7 @@ export interface ProgressionService {
     ghost?: LevelGhostRecord | null,
   ): GrowthEvaluationResult;
   updateGuardrailAssist(save: SaveDataV2, enabled: boolean): SaveDataV2;
+  updateCameraPreset(save: SaveDataV2, preset: CameraPresetId): SaveDataV2;
 }
 
 export interface CreateProgressionServiceOptions {
@@ -95,6 +99,39 @@ export function updateGuardrailAssist(
     settings: {
       ...save.settings,
       guardrailAssist: nextEnabled,
+    },
+  };
+}
+
+export function resolveCameraPreset(settings?: PersistedSettings | null): CameraPresetId {
+  const candidate = settings?.cameraPreset;
+  if (candidate && (CAMERA_PRESET_IDS as readonly string[]).includes(candidate)) {
+    return candidate;
+  }
+  return DEFAULT_CAMERA_PRESET;
+}
+
+/**
+ * 更新第三人称相机视角预设（standard / wide / racer）
+ */
+export function updateCameraPreset(
+  save: SaveDataV2,
+  preset: CameraPresetId,
+  nowMs: number = Date.now(),
+): SaveDataV2 {
+  if (!(CAMERA_PRESET_IDS as readonly string[]).includes(preset)) {
+    return save;
+  }
+  if (save.settings.cameraPreset === preset) {
+    return save;
+  }
+
+  return {
+    ...save,
+    updatedAt: Math.max(0, Math.round(nowMs)),
+    settings: {
+      ...save.settings,
+      cameraPreset: preset,
     },
   };
 }
@@ -279,5 +316,6 @@ export function createProgressionService(
     recordLevelCompletion: (save, settlement, ghost) =>
       evaluateProgress(save, { settlement, ghost }),
     updateGuardrailAssist: (save, enabled) => updateGuardrailAssist(save, enabled, nowMs()),
+    updateCameraPreset: (save, preset) => updateCameraPreset(save, preset, nowMs()),
   };
 }

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   ACHIEVEMENT_DEFINITIONS,
   BALL_SKIN_PRESETS,
+  CAMERA_PRESET_IDS,
   DEFAULT_AUDIO_SETTINGS,
   DEFAULT_FEEDBACK_SETTINGS,
   DEFAULT_TOUCH_SENSITIVITY,
@@ -69,6 +70,7 @@ const QualityPresetSchema = z.enum(['low', 'medium', 'high']);
 const LocaleSchema = z.enum(['zh-CN', 'en-US']);
 const RespawnModeSchema = z.enum(['auto', 'prompt']);
 const TouchLayoutModeSchema = z.enum(['right-jump', 'left-jump']);
+const CameraPresetIdSchema = z.enum(CAMERA_PRESET_IDS);
 const TouchSensitivitySchema = z
   .number()
   .finite()
@@ -103,6 +105,7 @@ const PersistedSettingsV2Schema = z.object({
   touchLayout: TouchLayoutModeSchema.optional(),
   touchSensitivity: TouchSensitivitySchema.optional(),
   guardrailAssist: z.boolean().optional(),
+  cameraPreset: CameraPresetIdSchema.optional(),
 });
 
 const LevelRecordSummaryV2Schema = z.object({
@@ -158,6 +161,7 @@ const PersistedSettingsV1Schema = z.object({
   touchLayout: TouchLayoutModeSchema.optional(),
   touchSensitivity: TouchSensitivitySchema.optional(),
   guardrailAssist: z.boolean().optional(),
+  cameraPreset: CameraPresetIdSchema.optional(),
 });
 
 const LevelRecordSummaryV1Schema = z.object({
@@ -418,6 +422,11 @@ export function normalizeSaveData(
     ...(data.settings.guardrailAssist !== undefined
       ? { guardrailAssist: Boolean(data.settings.guardrailAssist) }
       : {}),
+    ...(data.settings.cameraPreset === 'standard' ||
+    data.settings.cameraPreset === 'wide' ||
+    data.settings.cameraPreset === 'racer'
+      ? { cameraPreset: data.settings.cameraPreset }
+      : {}),
   };
 
   const normalizedStats: GrowthStatsSnapshot = {
@@ -502,6 +511,7 @@ function migrateV1ToV2(
     ...(v1.settings?.guardrailAssist !== undefined
       ? { guardrailAssist: Boolean(v1.settings.guardrailAssist) }
       : {}),
+    ...(v1.settings?.cameraPreset ? { cameraPreset: v1.settings.cameraPreset } : {}),
   };
 
   const mergedStats: GrowthStatsSnapshot = {

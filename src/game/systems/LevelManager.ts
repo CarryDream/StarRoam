@@ -5,6 +5,8 @@ import {
   type LevelCatalogItem,
   type LevelConfig,
   type LevelProgressSnapshot,
+  type PowerupKind,
+  type SpinnerObstacleConfig,
   type Vec3,
 } from '@/game/contracts';
 import {
@@ -21,9 +23,36 @@ import {
   type CollapsingPlatformState,
 } from './mechanismMath';
 
+export const DEFAULT_MAGNET_DURATION_SEC = 5.5;
+export const MAGNET_ATTRACT_RADIUS_M = 5.5;
+export const SHIELD_HAZARD_GRACE_SEC = 1.2;
+const POWERUP_PICKUP_RADIUS_M = 0.72;
+const MAGNET_CAPTURE_RADIUS_M = 1.35;
+
 export interface CollectedCoinFact {
   id: string;
   value: number;
+  timeMs: number;
+}
+
+export interface CollectedPowerupFact {
+  id: string;
+  type: PowerupKind;
+  position: Vec3;
+  durationSec: number;
+  timeMs: number;
+}
+
+export interface PulledCoinVisualFact {
+  id: string;
+  position: Vec3;
+}
+
+export interface LevelShieldAbsorbedFact {
+  obstacleId: string;
+  obstacleType: 'laser' | 'spinner';
+  position: Vec3;
+  graceSec: number;
   timeMs: number;
 }
 
@@ -36,7 +65,7 @@ export interface LevelCompletionFact {
 
 export interface LevelHazardHitFact {
   obstacleId: string;
-  type: 'laser';
+  type: 'laser' | 'spinner';
   position: Vec3;
 }
 
@@ -82,8 +111,11 @@ export interface CollapsingPlatformSyncFact {
 
 export interface LevelEvaluationResult {
   collectedCoins: CollectedCoinFact[];
+  collectedPowerups: CollectedPowerupFact[];
+  pulledCoins: PulledCoinVisualFact[];
   reachedCheckpoints: string[];
   hazardHit: LevelHazardHitFact | null;
+  shieldAbsorbed: LevelShieldAbsorbedFact | null;
   portalTrigger: LevelPortalTriggerFact | null;
   boostPadTrigger: LevelBoostPadTriggerFact | null;
   jumpPadTrigger: LevelJumpPadTriggerFact | null;
@@ -102,6 +134,9 @@ export class LevelManager {
 
   private activeLevel: LevelConfig | null = null;
   private readonly collectedCoinIds = new Set<string>();
+  private readonly collectedPowerupIds = new Set<string>();
+  private readonly attractedCoinIds = new Set<string>();
+  private readonly coinVisualPositions = new Map<string, Vec3>();
   private readonly reachedCheckpointIds = new Set<string>();
   private readonly portalCooldownUntilMs = new Map<string, number>();
   private readonly boostPadCooldownUntilMs = new Map<string, number>();
@@ -109,6 +144,9 @@ export class LevelManager {
   private readonly bumperCooldownUntilMs = new Map<string, number>();
   private readonly collapsingStates = new Map<string, CollapsingPlatformState>();
   private lastEvaluateElapsedMs: number | null = null;
+  private magnetRemainingMs = 0;
+  private shieldActive = false;
+  private hazardGraceRemainingMs = 0;
   private activeCheckpointId: string | null = null;
   private activeRespawnPosition: Vec3 = [0, 1.5, 0];
   private deaths = 0;
@@ -233,6 +271,51 @@ export class LevelManager {
     return this.collectedCoinIds.has(coinId);
   }
 
+  public hasCollectedPowerup(powerupId: string): boolean {
+    return this.collectedPowerupIds.has(powerupId);
+  }
+
+  public getMagnetRemainingMs(): number {
+    return Math.max(0, Math.round(this.magnetRemainingMs));
+  }
+
+  public isShieldActive(): boolean {
+    return this.shieldActive;
+  }
+
+  public getHazardGraceRemainingMs(): number {
+    return Math.max(0, Math.round(this.hazardGraceRemainingMs));
+  }
+
+  public getCoinVisualPosition(coinId: string): Vec3 | null {
+    const pos = this.coinVisualPositions.get(coinId);
+    return pos ? [...pos] : null;
+  }
+
+  /**
+   * 重生后清除激活中的道具增益、无敌保护与被磁铁半途拉动但未拾取的金币偏移，
+   * 返回需归位视觉坐标的未拾取金币列表。
+   */
+  public resetPowerupsForRespawn(): PulledCoinVisualFact[] {
+    this.magnetRemainingMs = 0;
+    this.shieldActive = false;
+    this.hazardGraceRemainingMs = 0;
+    this.collectedPowerupIds.clear();
+    const restored: PulledCoinVisualFact[] = [];
+    const level = this.activeLevel;
+    if (level) {
+      for (const coin of level.coins) {
+        if (!this.collectedCoinIds.has(coin.id) && this.attractedCoinIds.has(coin.id)) {
+          const home: Vec3 = [...coin.position];
+          this.coinVisualPositions.set(coin.id, home);
+          restored.push({ id: coin.id, position: home });
+        }
+      }
+    }
+    this.attractedCoinIds.clear();
+    return restored;
+  }
+
   public hasReachedCheckpoint(checkpointId: string): boolean {
     return this.reachedCheckpointIds.has(checkpointId);
   }
@@ -309,8 +392,11 @@ export class LevelManager {
     if (!level || this.completed) {
       return {
         collectedCoins: [],
+        collectedPowerups: [],
+        pulledCoins: [],
         reachedCheckpoints: [],
         hazardHit: null,
+        shieldAbsorbed: null,
         portalTrigger: null,
         boostPadTrigger: null,
         jumpPadTrigger: null,
@@ -328,34 +414,98 @@ export class LevelManager {
           : Math.max(0, (elapsedMs - this.lastEvaluateElapsedMs) / 1000);
     this.lastEvaluateElapsedMs = elapsedMs;
 
+    const stepDtMs = stepDtSec * 1000;
+    if (stepDtMs > 0) {
+      this.magnetRemainingMs = Math.max(0, this.magnetRemainingMs - stepDtMs);
+      this.hazardGraceRemainingMs = Math.max(0, this.hazardGraceRemainingMs - stepDtMs);
+    }
+
     const collectedCoins: CollectedCoinFact[] = [];
+    const collectedPowerups: CollectedPowerupFact[] = [];
+    const pulledCoins: PulledCoinVisualFact[] = [];
     const reachedCheckpoints: string[] = [];
     const collapsingUpdates: CollapsingPlatformSyncFact[] = [];
+    let shieldAbsorbed: LevelShieldAbsorbedFact | null = null;
     const roundedTimeMs = Math.round(elapsedMs);
     const elapsedSec = elapsedMs / 1000;
     this.currentProgress = this.computeProgress(ballPosition);
 
-    // 0. 周期激光危害检测（与视觉同步，命中立即中止本步并返回 hazardHit）
-    for (const obstacle of level.obstacles) {
-      if (
-        obstacle.type === 'laser' &&
-        isBallTouchingActiveLaser(ballPosition, ballRadius, obstacle, elapsedSec)
-      ) {
-        return {
-          collectedCoins,
-          reachedCheckpoints,
-          hazardHit: {
-            obstacleId: obstacle.id,
-            type: 'laser',
-            position: [...ballPosition],
-          },
-          portalTrigger: null,
-          boostPadTrigger: null,
-          jumpPadTrigger: null,
-          bumperHit: null,
-          collapsingUpdates,
-          completion: null,
-        };
+    // 0. 强化道具拾取（磁铁 / 能量护盾）：优先于危害判定，确保边缘拾取护盾立即生效
+    for (const powerup of level.powerups) {
+      if (this.collectedPowerupIds.has(powerup.id)) {
+        continue;
+      }
+      const dist = distance3D(ballPosition, powerup.position);
+      if (dist <= POWERUP_PICKUP_RADIUS_M + ballRadius) {
+        this.collectedPowerupIds.add(powerup.id);
+        const durationSec =
+          powerup.type === 'magnet'
+            ? (powerup.durationSec ?? DEFAULT_MAGNET_DURATION_SEC)
+            : (powerup.durationSec ?? 0);
+        if (powerup.type === 'magnet') {
+          this.magnetRemainingMs = Math.max(this.magnetRemainingMs, durationSec * 1000);
+        } else {
+          this.shieldActive = true;
+        }
+        collectedPowerups.push({
+          id: powerup.id,
+          type: powerup.type,
+          position: [...powerup.position],
+          durationSec,
+          timeMs: roundedTimeMs,
+        });
+      }
+    }
+
+    // 0.2 周期激光与危害旋转扫杆检测（能量护盾激活时吸收一次伤害并赋予 1.2s 危害无敌窗口）
+    if (this.hazardGraceRemainingMs <= 0) {
+      for (const obstacle of level.obstacles) {
+        let hitType: 'laser' | 'spinner' | null = null;
+        if (
+          obstacle.type === 'laser' &&
+          isBallTouchingActiveLaser(ballPosition, ballRadius, obstacle, elapsedSec)
+        ) {
+          hitType = 'laser';
+        } else if (
+          obstacle.type === 'spinner' &&
+          obstacle.hazard &&
+          isBallTouchingHazardSpinner(ballPosition, ballRadius, obstacle, elapsedSec)
+        ) {
+          hitType = 'spinner';
+        }
+
+        if (hitType) {
+          if (this.shieldActive) {
+            this.shieldActive = false;
+            this.hazardGraceRemainingMs = SHIELD_HAZARD_GRACE_SEC * 1000;
+            shieldAbsorbed = {
+              obstacleId: obstacle.id,
+              obstacleType: hitType,
+              position: [...ballPosition],
+              graceSec: SHIELD_HAZARD_GRACE_SEC,
+              timeMs: roundedTimeMs,
+            };
+            break;
+          }
+          return {
+            collectedCoins,
+            collectedPowerups,
+            pulledCoins,
+            reachedCheckpoints,
+            hazardHit: {
+              obstacleId: obstacle.id,
+              type: hitType,
+              position: [...ballPosition],
+            },
+            shieldAbsorbed: null,
+            portalTrigger: null,
+            boostPadTrigger: null,
+            jumpPadTrigger: null,
+            bumperHit: null,
+            collapsingUpdates,
+            completion: null,
+          };
+        }
       }
     }
 
@@ -439,14 +589,41 @@ export class LevelManager {
       }
     }
 
-    // 1. 金币采集（严格按 ID 去重）
+    // 1. 金币采集（严格按 ID 去重；磁铁激活时 5.5m 范围内吸附平滑飞向球心并扩大拾取半径）
+    const magnetActive = this.magnetRemainingMs > 0;
     for (const coin of level.coins) {
       if (this.collectedCoinIds.has(coin.id)) {
         continue;
       }
-      const dist = distance3D(ballPosition, coin.position);
-      if (dist <= coin.radius + ballRadius) {
+      let currentPos = this.coinVisualPositions.get(coin.id) ?? coin.position;
+      let dist = distance3D(ballPosition, currentPos);
+
+      if (magnetActive && (dist <= MAGNET_ATTRACT_RADIUS_M || this.attractedCoinIds.has(coin.id))) {
+        this.attractedCoinIds.add(coin.id);
+        if (stepDtSec > 0 && dist > 1e-4) {
+          const pullStep = Math.min(
+            dist,
+            Math.max(16.0 * stepDtSec, dist * Math.min(0.45, stepDtSec * 14)),
+          );
+          const ratio = pullStep / dist;
+          const nextPos: Vec3 = [
+            currentPos[0] + (ballPosition[0] - currentPos[0]) * ratio,
+            currentPos[1] + (ballPosition[1] - currentPos[1]) * ratio,
+            currentPos[2] + (ballPosition[2] - currentPos[2]) * ratio,
+          ];
+          this.coinVisualPositions.set(coin.id, nextPos);
+          pulledCoins.push({ id: coin.id, position: [...nextPos] });
+          currentPos = nextPos;
+          dist = distance3D(ballPosition, currentPos);
+        }
+      }
+
+      const captureRadius = magnetActive
+        ? Math.max(coin.radius + ballRadius, MAGNET_CAPTURE_RADIUS_M)
+        : coin.radius + ballRadius;
+      if (dist <= captureRadius) {
         this.collectedCoinIds.add(coin.id);
+        this.attractedCoinIds.delete(coin.id);
         this.rawScore += coin.value;
         collectedCoins.push({
           id: coin.id,
@@ -544,8 +721,11 @@ export class LevelManager {
 
     return {
       collectedCoins,
+      collectedPowerups,
+      pulledCoins,
       reachedCheckpoints,
       hazardHit: null,
+      shieldAbsorbed,
       portalTrigger,
       boostPadTrigger,
       jumpPadTrigger,
@@ -583,6 +763,9 @@ export class LevelManager {
 
   private resetRunState(): void {
     this.collectedCoinIds.clear();
+    this.collectedPowerupIds.clear();
+    this.attractedCoinIds.clear();
+    this.coinVisualPositions.clear();
     this.reachedCheckpointIds.clear();
     this.portalCooldownUntilMs.clear();
     this.boostPadCooldownUntilMs.clear();
@@ -590,7 +773,13 @@ export class LevelManager {
     this.bumperCooldownUntilMs.clear();
     this.collapsingStates.clear();
     this.lastEvaluateElapsedMs = null;
+    this.magnetRemainingMs = 0;
+    this.shieldActive = false;
+    this.hazardGraceRemainingMs = 0;
     if (this.activeLevel) {
+      for (const coin of this.activeLevel.coins) {
+        this.coinVisualPositions.set(coin.id, [...coin.position]);
+      }
       for (const platform of this.activeLevel.platforms) {
         if (platform.type === 'collapsing') {
           this.collapsingStates.set(platform.id, createCollapsingPlatformState());
@@ -608,6 +797,40 @@ export class LevelManager {
 
 function distance3D(a: Vec3, b: Vec3): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+function clampValue(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function isBallTouchingHazardSpinner(
+  ballPosition: Vec3,
+  ballRadius: number,
+  config: SpinnerObstacleConfig,
+  elapsedSec: number,
+): boolean {
+  const angle = config.initialAngle + config.angularSpeed * Math.max(0, elapsedSec);
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  const dx = ballPosition[0] - config.position[0];
+  const dy = ballPosition[1] - config.position[1];
+  const dz = ballPosition[2] - config.position[2];
+
+  // Babylon 左手系绕 +Y 轴正向旋转的逆变换
+  const localX = dx * cosA - dz * sinA;
+  const localZ = dx * sinA + dz * cosA;
+
+  const halfX = config.armLength;
+  const halfY = config.armHeight * 0.5;
+  const halfZ = config.armThickness * 0.5;
+
+  const cx = clampValue(localX, -halfX, halfX);
+  const cy = clampValue(dy, -halfY, halfY);
+  const cz = clampValue(localZ, -halfZ, halfZ);
+
+  const distSq = (localX - cx) ** 2 + (dy - cy) ** 2 + (localZ - cz) ** 2;
+  const hitRadius = ballRadius + 0.08;
+  return distSq <= hitRadius * hitRadius;
 }
 
 function isBallInPortalAperture(

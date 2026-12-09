@@ -39,6 +39,7 @@ import {
   type LevelConfig,
   type LevelEntityCounts,
   type PlatformConfig,
+  type PowerupKind,
   type QualityPreset,
   type Vec3,
   type WorldAdapter,
@@ -71,9 +72,11 @@ import {
 import {
   createAssistGuardrailEntity,
   createDefaultPadRegistry,
+  createPowerupEntity,
   type BumperEntityHandle,
   type CollapsingPlatformEntityHandle,
   type PadEntityHandle,
+  type PowerupEntityHandle,
 } from '@/game/entities/babylonFactories';
 import { applyUnifiedSceneEnvironment, type UnifiedEnvironmentHandle } from '@/game/themes';
 import { loadHavokRuntime } from './havokLoader';
@@ -88,6 +91,7 @@ const SOLID_SPHERE_INERTIA_FACTOR = 0.4;
 /** 远景视距裁剪面（确保 200m+ 长赛道、深空星门与宏大宇宙天体群全程清晰无裁剪） */
 export const CAMERA_FAR_CLIP = 750;
 export const CAMERA_SPEED_MAX_FOV_BOOST_RAD = (7.5 * Math.PI) / 180;
+export const CAMERA_DASH_FOV_KICK_RAD = (3.6 * Math.PI) / 180;
 export const CAMERA_SPEED_MAX_PULLBACK_M = 0.9;
 export const CAMERA_SPEED_MAX_LOOKAHEAD_LIFT_M = 0.22;
 export const CAMERA_SPEED_MAX_LOOKAHEAD_LEAD_M = 1.15;
@@ -198,6 +202,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private currentLevelPlatforms: PlatformConfig[] = [];
   private goalPortalHandle: LevelEntityHandle | null = null;
   private coinHandles = new Map<string, CoinEntityHandle>();
+  private powerupHandles = new Map<string, PowerupEntityHandle>();
   private checkpointHandles = new Map<string, CheckpointEntityHandle>();
   private collapsingHandles = new Map<string, CollapsingPlatformEntityHandle>();
   private bumperHandles = new Map<string, BumperEntityHandle>();
@@ -214,6 +219,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
   private reducedMotion = false;
   private ballSkinId: string = DEFAULT_BALL_SKIN_ID;
   private ballSquashAmount = 0;
+  private dashFovKickAmount = 0;
   private currentCameraFov = CAMERA_DEFAULTS.fovRadians;
   private smoothedCameraPullbackZ = 0;
   private smoothedCameraTargetLiftY = 0;
@@ -376,6 +382,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
       pads: [],
       checkpoints: [],
       portals: [],
+      powerups: [],
       decorations: [],
       goal: { position: [0, 1.1, 10], radius: 1.4 },
     });
@@ -487,6 +494,12 @@ export class BabylonWorldAdapter implements WorldAdapter {
       this.levelEntityHandles.push(portalHandle);
     }
 
+    for (const powerupCfg of level.powerups) {
+      const powerupHandle = createPowerupEntity(powerupCfg, entityContext);
+      this.powerupHandles.set(powerupCfg.id, powerupHandle);
+      this.levelEntityHandles.push(powerupHandle);
+    }
+
     for (const decorCfg of level.decorations) {
       const decorHandle = createDecorationEntity(decorCfg, entityContext);
       this.levelEntityHandles.push(decorHandle);
@@ -550,8 +563,33 @@ export class BabylonWorldAdapter implements WorldAdapter {
     if (!coin) {
       return;
     }
+    const burstPos = coin.getVisualPosition ? coin.getVisualPosition() : coin.position;
     coin.setCollected(true);
-    this.effectsRig?.spawnCoinBurst(coin.position);
+    this.effectsRig?.spawnCoinBurst(burstPos);
+  }
+
+  public setCoinVisualPosition(coinId: string, position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.coinHandles.get(coinId)?.setVisualPosition?.(position);
+  }
+
+  public markPowerupCollected(powerupId: string): void {
+    const powerup = this.powerupHandles.get(powerupId);
+    if (!powerup) {
+      return;
+    }
+    powerup.setCollected(true);
+  }
+
+  public resetPowerups(): void {
+    if (this.disposed) {
+      return;
+    }
+    for (const powerup of this.powerupHandles.values()) {
+      powerup.reset?.();
+    }
   }
 
   public markCheckpointReached(checkpointId: string): void {
@@ -639,6 +677,41 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.effectsRig?.spawnBumperShockwave(position);
   }
 
+  public triggerDashEffect(position: Vec3, direction: [number, number]): void {
+    if (this.disposed) {
+      return;
+    }
+    if (!this.reducedMotion) {
+      this.ballSquashAmount = -0.11;
+      this.dashFovKickAmount = 1.0;
+    }
+    this.effectsRig?.spawnDashBurst(position, direction);
+  }
+
+  public triggerPowerupEffect(type: PowerupKind, position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    this.effectsRig?.spawnPowerupPickupBurst(type, position);
+  }
+
+  public triggerShieldBreakEffect(position: Vec3): void {
+    if (this.disposed) {
+      return;
+    }
+    if (!this.reducedMotion) {
+      this.ballSquashAmount = -0.16;
+    }
+    this.effectsRig?.spawnShieldBreakBurst(position);
+  }
+
+  public syncBallPowerupAuras(magnetActive: boolean, shieldActive: boolean): void {
+    if (this.disposed) {
+      return;
+    }
+    this.effectsRig?.setPowerupAuras(magnetActive, shieldActive);
+  }
+
   public syncCollapsingPlatform(
     platformId: string,
     phase: CollapsingPlatformPhase,
@@ -664,7 +737,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.syncAssistGuardrails();
   }
 
-  public updateCameraSpeedFov(horizontalSpeed: number): void {
+  public updateCameraSpeedFov(horizontalSpeed: number, dashBoostActive = false): void {
     if (!this.camera || this.disposed) {
       return;
     }
@@ -674,8 +747,17 @@ export class BabylonWorldAdapter implements WorldAdapter {
       return;
     }
     const target = computeDynamicSightlineState(horizontalSpeed, false);
+    if (dashBoostActive) {
+      this.dashFovKickAmount = Math.max(this.dashFovKickAmount, 0.85);
+    } else {
+      this.dashFovKickAmount *= 0.88;
+      if (this.dashFovKickAmount < 0.01) {
+        this.dashFovKickAmount = 0;
+      }
+    }
+    const targetFov = target.fovRadians + this.dashFovKickAmount * CAMERA_DASH_FOV_KICK_RAD;
     const blend = 0.12;
-    this.currentCameraFov += (target.fovRadians - this.currentCameraFov) * blend;
+    this.currentCameraFov += (targetFov - this.currentCameraFov) * blend;
     this.smoothedCameraPullbackZ += (target.pullbackZ - this.smoothedCameraPullbackZ) * blend;
     this.smoothedCameraTargetLiftY += (target.targetLiftY - this.smoothedCameraTargetLiftY) * blend;
     this.smoothedCameraTargetLeadZ += (target.targetLeadZ - this.smoothedCameraTargetLeadZ) * blend;
@@ -1206,6 +1288,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
   }
 
   private resetDynamicSightlineState(): void {
+    this.dashFovKickAmount = 0;
     this.currentCameraFov = CAMERA_DEFAULTS.fovRadians;
     this.smoothedCameraPullbackZ = 0;
     this.smoothedCameraTargetLiftY = 0;
@@ -1220,7 +1303,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
       return;
     }
     const baseForwardDist = this.baseCameraTarget.z - this.baseCameraPos.z;
-    const unobstructed = baseForwardDist >= DEFAULT_CAMERA_FOLLOW_CONFIG.distance * 0.9;
+    const unobstructed = baseForwardDist >= 4.2;
     const pullbackZ = unobstructed ? this.smoothedCameraPullbackZ : 0;
     const pullbackLiftY = unobstructed ? pullbackZ * 0.16 : 0;
 
@@ -1710,6 +1793,7 @@ export class BabylonWorldAdapter implements WorldAdapter {
     this.levelEntityHandles = [];
     this.currentLevelPlatforms = [];
     this.coinHandles.clear();
+    this.powerupHandles.clear();
     this.checkpointHandles.clear();
     this.collapsingHandles.clear();
     this.bumperHandles.clear();
