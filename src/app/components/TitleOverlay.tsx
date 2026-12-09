@@ -21,6 +21,8 @@ export interface TitleOverlayProps {
   onToggleLocale: () => void;
   onOpenShowcase?: () => void;
   onFreePlayChapter2?: () => void;
+  onOpenEndless?: () => void;
+  onOpenWorkshop?: () => void;
 }
 
 /**
@@ -47,6 +49,8 @@ export function TitleOverlay({
   onToggleLocale,
   onOpenShowcase,
   onFreePlayChapter2,
+  onOpenEndless,
+  onOpenWorkshop,
 }: TitleOverlayProps) {
   if (!open) {
     return null;
@@ -128,6 +132,30 @@ export function TitleOverlay({
         </div>
 
         <div className="sr-title-secondary-row">
+          {onOpenEndless && (
+            <button
+              type="button"
+              className="sr-toggle-btn sr-title-pill-btn sr-title-endless-btn"
+              data-testid="title-endless-btn"
+              title={t.title.endlessTitle}
+              disabled={isLoading}
+              onClick={onOpenEndless}
+            >
+              {t.title.endlessBtn}
+            </button>
+          )}
+          {onOpenWorkshop && (
+            <button
+              type="button"
+              className="sr-toggle-btn sr-title-pill-btn sr-title-workshop-btn"
+              data-testid="title-workshop-btn"
+              title={t.title.workshopTitle}
+              disabled={isLoading}
+              onClick={onOpenWorkshop}
+            >
+              {t.title.workshopBtn}
+            </button>
+          )}
           {onFreePlayChapter2 && (
             <button
               type="button"

@@ -18,6 +18,8 @@ export interface LevelSelectModalProps {
   locale?: Locale;
   onSelectLevel: (levelId: string) => void;
   onFreePlayLevel?: (levelId: string) => void;
+  onOpenEndless?: () => void;
+  onOpenWorkshop?: () => void;
   onClose: () => void;
 }
 
@@ -30,6 +32,8 @@ export function LevelSelectModal({
   locale = 'zh-CN',
   onSelectLevel,
   onFreePlayLevel,
+  onOpenEndless,
+  onOpenWorkshop,
   onClose,
 }: LevelSelectModalProps) {
   if (!open) {
@@ -93,6 +97,26 @@ export function LevelSelectModal({
             <span className="sr-meta-chip sr-chip-reward sr-tabular" data-testid="level-stars-summary">
               ★ {totalStars} / {maxStars}
             </span>
+            {onOpenEndless && (
+              <button
+                type="button"
+                className="sr-btn sr-btn-sm sr-header-mode-btn sr-header-endless-btn"
+                data-testid="open-endless-from-levels-btn"
+                onClick={onOpenEndless}
+              >
+                {t.levelSelect.endlessBtn}
+              </button>
+            )}
+            {onOpenWorkshop && (
+              <button
+                type="button"
+                className="sr-btn sr-btn-sm sr-header-mode-btn sr-header-workshop-btn"
+                data-testid="open-workshop-from-levels-btn"
+                onClick={onOpenWorkshop}
+              >
+                {t.levelSelect.workshopBtn}
+              </button>
+            )}
             <button
               type="button"
               className="sr-btn sr-btn-secondary sr-btn-sm"

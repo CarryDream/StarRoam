@@ -79,6 +79,23 @@ function readMonotonicNowMs(): number {
   return Date.now();
 }
 
+function resolveEngineMusicTheme(levelId: string): MusicThemeId {
+  const normalized = levelId.trim().toLowerCase();
+  if (normalized.startsWith('endless-hyperway')) {
+    return 'hyperway';
+  }
+  if (normalized.startsWith('endless-crystal')) {
+    return 'crystal';
+  }
+  if (normalized.startsWith('endless-zerog')) {
+    return 'zerog';
+  }
+  if (normalized.startsWith('endless-orbit')) {
+    return 'orbit';
+  }
+  return resolveMusicThemeForLevel(levelId);
+}
+
 /**
  * 引擎核心协调器（P4 接入事件驱动 ComboManager / ScoreManager 与失败/通关结算）：
  * - 统一管理 WorldAdapter 生命周期、DOM 与输入解绑、固定 60Hz 物理驱动
@@ -562,7 +579,7 @@ export class GameEngine {
 
     const levelSwitched = this.activeLevelId !== null && this.activeLevelId !== levelId;
     this.activeLevelId = levelId;
-    this.musicTheme = resolveMusicThemeForLevel(levelId);
+    this.musicTheme = resolveEngineMusicTheme(levelId);
     this.audioManager.setMusicTheme(this.musicTheme);
     this.audioManager.setMusicIntensity(0);
     this.effectManager.resetComboState();

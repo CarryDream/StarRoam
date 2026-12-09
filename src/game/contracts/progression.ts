@@ -1,11 +1,12 @@
 import type { AudioSettings } from './feedback';
-import type { LevelRecordSummary } from './level';
+import type { LevelConfig, LevelRecordSummary } from './level';
 import type { CameraPresetId } from './physics';
 import type { RespawnMode } from './scoring';
 import type { Locale, QualityPreset, Vec3 } from './types';
 
 export const SAVE_STORAGE_KEY = 'starroam.save' as const;
 export const SAVE_SCHEMA_VERSION = 2 as const;
+export const MAX_CUSTOM_LEVELS = 12;
 
 export type TouchLayoutMode = 'right-jump' | 'left-jump';
 
@@ -79,6 +80,73 @@ export interface GrowthStatsSnapshot {
   zeroDeathClears: number;
 }
 
+export interface EndlessBestRecord {
+  bestDistanceM: number;
+  bestScore: number;
+  dailyDateKey: string | null;
+  dailyBestDistanceM: number;
+  dailyBestScore: number;
+  runsPlayed: number;
+}
+
+export const DEFAULT_ENDLESS_RECORD: Readonly<EndlessBestRecord> = {
+  bestDistanceM: 0,
+  bestScore: 0,
+  dailyDateKey: null,
+  dailyBestDistanceM: 0,
+  dailyBestScore: 0,
+  runsPlayed: 0,
+};
+
+export interface CustomLevelEntry {
+  id: string;
+  name: string;
+  updatedAt: number;
+  config: LevelConfig;
+}
+
+export const ENDLESS_THEME_CHOICES = ['orbit', 'hyperway', 'crystal', 'zerog'] as const;
+export type EndlessThemeChoice = (typeof ENDLESS_THEME_CHOICES)[number];
+
+export interface EndlessGenerateOptions {
+  seed: string | number;
+  mode: 'daily' | 'free';
+  theme?: EndlessThemeChoice;
+  sectorCount?: number;
+}
+
+export interface EndlessGeneratedCourse {
+  level: LevelConfig;
+  seedLabel: string;
+  estimatedLengthM: number;
+  theme: EndlessThemeChoice;
+}
+
+export const WORKSHOP_BLOCK_TYPES = [
+  'box',
+  'ramp',
+  'moving',
+  'collapsing',
+  'coin',
+  'spinner',
+  'laser',
+  'bumper',
+  'boost',
+  'jump',
+  'checkpoint',
+  'magnet',
+  'shield',
+  'goal',
+] as const;
+
+export type WorkshopBlockType = (typeof WORKSHOP_BLOCK_TYPES)[number];
+
+export interface WorkshopValidationResult {
+  valid: boolean;
+  errors: string[];
+  config: LevelConfig | null;
+}
+
 export interface SaveDataV2 {
   schemaVersion: typeof SAVE_SCHEMA_VERSION;
   updatedAt: number;
@@ -89,6 +157,8 @@ export interface SaveDataV2 {
   achievements: Record<string, AchievementUnlockRecord>;
   stats: GrowthStatsSnapshot;
   ghosts?: Record<string, LevelGhostRecord>;
+  endlessRecord?: EndlessBestRecord;
+  customLevels?: CustomLevelEntry[];
 }
 
 export type SaveLoadStatus = 'ok' | 'empty' | 'migrated' | 'corrupted-reset' | 'unavailable';

@@ -4,7 +4,9 @@ import type {
   CameraPresetId,
   ComboTier,
   FailReason,
+  GuardrailSideMode,
   Locale,
+  MusicThemeId,
   Phase,
   QualityPreset,
 } from '@/game/contracts';
@@ -58,6 +60,10 @@ export interface UiTranslationDictionary {
     readonly comboFrozen: string;
     readonly gamepadBadge: string;
     readonly gamepadTitle: string;
+    readonly endlessDistance: (distanceM: number, bestM: number) => string;
+    readonly endlessDistanceTitle: string;
+    readonly returnToWorkshopBtn: string;
+    readonly returnToWorkshopTitle: string;
   };
   readonly dock: {
     readonly ariaLabel: string;
@@ -117,6 +123,10 @@ export interface UiTranslationDictionary {
     readonly showcaseBtn: string;
     readonly tryChapter2Btn: string;
     readonly tryChapter2Title: string;
+    readonly endlessBtn: string;
+    readonly endlessTitle: string;
+    readonly workshopBtn: string;
+    readonly workshopTitle: string;
   };
   readonly loading: {
     readonly eyebrow: string;
@@ -194,6 +204,8 @@ export interface UiTranslationDictionary {
     readonly playBtn: string;
     readonly freePlayOrbit06Btn: string;
     readonly freePlayOrbit06Title: string;
+    readonly endlessBtn: string;
+    readonly workshopBtn: string;
   };
   readonly growth: {
     readonly ariaLabel: string;
@@ -331,6 +343,128 @@ export interface UiTranslationDictionary {
     readonly magnetBadge: (secondsText: string) => string;
     readonly shieldBadge: string;
   };
+  readonly endless: {
+    readonly ariaLabel: string;
+    readonly eyebrow: string;
+    readonly title: string;
+    readonly subtitle: string;
+    readonly dailyBadge: string;
+    readonly dailyTitle: string;
+    readonly dailyDesc: string;
+    readonly dailySeedLabel: string;
+    readonly dailyBestDistance: string;
+    readonly dailyBestScore: string;
+    readonly startDailyBtn: string;
+    readonly freeBadge: string;
+    readonly freeTitle: string;
+    readonly freeDesc: string;
+    readonly themeLabel: string;
+    readonly themes: Record<MusicThemeId, string>;
+    readonly seedLabel: string;
+    readonly seedPlaceholder: string;
+    readonly randomSeedBtn: string;
+    readonly allTimeBestDistance: string;
+    readonly allTimeBestScore: string;
+    readonly totalRunsLabel: string;
+    readonly startFreeBtn: string;
+    readonly footerNote: string;
+  };
+  readonly workshop: {
+    readonly ariaLabel: string;
+    readonly eyebrow: string;
+    readonly title: string;
+    readonly levelNameAria: string;
+    readonly levelNamePlaceholder: string;
+    readonly templateAria: string;
+    readonly templateStarterSpeedway: string;
+    readonly templatePinballPlaza: string;
+    readonly undoBtn: string;
+    readonly redoBtn: string;
+    readonly saveBtn: string;
+    readonly savedToast: string;
+    readonly shareBtn: string;
+    readonly playtestBtn: string;
+    readonly statusValid: string;
+    readonly statusErrors: (count: number) => string;
+    readonly paletteTitle: string;
+    readonly sectionPlatforms: string;
+    readonly sectionPadsPickups: string;
+    readonly sectionHazards: string;
+    readonly sectionSaved: string;
+    readonly toolBox: string;
+    readonly toolRamp: string;
+    readonly toolMoving: string;
+    readonly toolCollapsing: string;
+    readonly toolBoost: string;
+    readonly toolJump: string;
+    readonly toolCoin: string;
+    readonly toolMagnet: string;
+    readonly toolShield: string;
+    readonly toolCheckpoint: string;
+    readonly toolBumper: string;
+    readonly toolSpinner: string;
+    readonly toolLaser: string;
+    readonly noSavedLevels: string;
+    readonly loadSavedBtn: string;
+    readonly deleteSavedBtn: string;
+    readonly canvasAria: string;
+    readonly canvasHint: string;
+    readonly legendSpawn: string;
+    readonly legendGoal: string;
+    readonly legendGuardrail: string;
+    readonly zoomOutTitle: string;
+    readonly zoomInTitle: string;
+    readonly resetViewBtn: string;
+    readonly inspectorTitle: string;
+    readonly noSelectionHint: string;
+    readonly itemTypes: {
+      readonly spawn: string;
+      readonly goal: string;
+      readonly box: string;
+      readonly ramp: string;
+      readonly moving: string;
+      readonly collapsing: string;
+      readonly boost: string;
+      readonly jump: string;
+      readonly coin: string;
+      readonly magnet: string;
+      readonly shield: string;
+      readonly checkpoint: string;
+      readonly bumper: string;
+      readonly spinner: string;
+      readonly laser: string;
+    };
+    readonly fieldId: string;
+    readonly fieldPosX: string;
+    readonly fieldPosY: string;
+    readonly fieldPosZ: string;
+    readonly fieldWidth: string;
+    readonly fieldHeight: string;
+    readonly fieldDepth: string;
+    readonly fieldRadius: string;
+    readonly fieldGuardrails: string;
+    readonly guardrailModes: Record<GuardrailSideMode, string>;
+    readonly fieldArmLength: string;
+    readonly fieldAngularSpeed: string;
+    readonly fieldLaserWidth: string;
+    readonly fieldBoostSpeed: string;
+    readonly fieldLaunchY: string;
+    readonly fieldParSeconds: string;
+    readonly fieldFallY: string;
+    readonly fieldGravityY: string;
+    readonly deleteItemBtn: string;
+    readonly levelSettingsTitle: string;
+    readonly validationErrorsTitle: string;
+    readonly shareTitle: string;
+    readonly shareCodeLabel: string;
+    readonly copyCodeBtn: string;
+    readonly copiedCodeBtn: string;
+    readonly importLabel: string;
+    readonly importPlaceholder: string;
+    readonly importBtn: string;
+    readonly importSuccess: string;
+    readonly importFailedPrefix: string;
+  };
   readonly levels: Record<string, LocalizedLevelCopy>;
   readonly mechanics: Record<string, string>;
   readonly skins: Record<string, LocalizedSkinCopy>;
@@ -390,6 +524,10 @@ const ZH_CN: UiTranslationDictionary = {
     comboFrozen: '已冻结',
     gamepadBadge: '🎮 手柄',
     gamepadTitle: '已连接游戏手柄，支持左摇杆/十字键移动与 A 键跳跃',
+    endlessDistance: (distanceM, bestM) => `航程 ${distanceM}m · 最佳 ${bestM}m`,
+    endlessDistanceTitle: '无尽航线实时里程与历史最佳距离',
+    returnToWorkshopBtn: '🛠 返回工坊',
+    returnToWorkshopTitle: '结束试玩并返回关卡工坊继续编辑',
   },
   dock: {
     ariaLabel: '游戏控制栏',
@@ -449,6 +587,10 @@ const ZH_CN: UiTranslationDictionary = {
     showcaseBtn: '资产展台',
     tryChapter2Btn: '⚡ 自由试玩：霓虹高速',
     tryChapter2Title: '直接体验第二章「霓虹高速」与新道具，不改变主线关卡解锁进度',
+    endlessBtn: '∞ 无尽星海',
+    endlessTitle: '开启每日种子挑战或自定义主题无尽程序化星际航线',
+    workshopBtn: '🛠 关卡工坊',
+    workshopTitle: '在浏览器蓝图工作室自建关卡、生成分享码并一键 3D 试玩',
   },
   loading: {
     eyebrow: 'INITIALIZING BABYLON + HAVOK',
@@ -531,6 +673,8 @@ const ZH_CN: UiTranslationDictionary = {
     playBtn: '开始挑战',
     freePlayOrbit06Btn: '⚡ 自由试玩：霓虹高速',
     freePlayOrbit06Title: '直接试玩第二章「霓虹高速」（不改变主线关卡解锁进度）',
+    endlessBtn: '∞ 无尽模式',
+    workshopBtn: '🛠 关卡工坊',
   },
   growth: {
     ariaLabel: '星际成长图鉴与能量球皮肤',
@@ -685,6 +829,138 @@ const ZH_CN: UiTranslationDictionary = {
     magnetBadge: (secondsText) => `磁铁 ${secondsText}s`,
     shieldBadge: '护盾就绪',
   },
+  endless: {
+    ariaLabel: '无尽星海高速中心',
+    eyebrow: 'ENDLESS COSMIC HIGHWAY · PROCEDURAL SEED',
+    title: '无尽星海航线',
+    subtitle: '护轨高速段、加速带与弹跳阵程序化无缝拼接，挑战每日统一种子或定制专属主题航线。',
+    dailyBadge: 'DAILY SEED',
+    dailyTitle: '每日星海挑战',
+    dailyDesc: '全球同步今日日期种子赛道，每天一次全新程序化布局，刷新当日最高航程与积分纪录。',
+    dailySeedLabel: '今日种子',
+    dailyBestDistance: '今日最佳航程',
+    dailyBestScore: '今日最佳得分',
+    startDailyBtn: '▶ 开启今日挑战',
+    freeBadge: 'FREE RUN',
+    freeTitle: '自由无尽航线',
+    freeDesc: '自选星际视觉主题与种子口令，随时生成高燃护轨长途冲刺赛道。',
+    themeLabel: '赛道主题',
+    themes: {
+      orbit: '星际',
+      hyperway: '霓虹高速',
+      crystal: '水晶冰原',
+      zerog: '失重星环',
+    },
+    seedLabel: '自定义种子（可选）',
+    seedPlaceholder: '留空自动随机，或输入任意口令…',
+    randomSeedBtn: '🎲 随机',
+    allTimeBestDistance: '历史最佳航程',
+    allTimeBestScore: '历史最高得分',
+    totalRunsLabel: '累计出航',
+    startFreeBtn: '▶ 启动自由航线',
+    footerNote: '航程与最高分记录自动写入本地存档 · 掉落或退出时自动结算纪录',
+  },
+  workshop: {
+    ariaLabel: '星际关卡工坊蓝图工作室',
+    eyebrow: 'LEVEL WORKSHOP · BLUEPRINT STUDIO',
+    title: '关卡工坊',
+    levelNameAria: '自定义关卡名称',
+    levelNamePlaceholder: '输入自定义关卡名称…',
+    templateAria: '切换起步模板',
+    templateStarterSpeedway: '入门加速赛道',
+    templatePinballPlaza: '弹射弹珠广场',
+    undoBtn: '撤销',
+    redoBtn: '重做',
+    saveBtn: '保存本地',
+    savedToast: '已保存至本地工坊列表',
+    shareBtn: '分享码 / JSON',
+    playtestBtn: '▶ 一键试玩',
+    statusValid: '校验通过',
+    statusErrors: (count) => `${count} 项校验错误`,
+    paletteTitle: '机关组件库',
+    sectionPlatforms: '轨道平台',
+    sectionPadsPickups: '交互与道具',
+    sectionHazards: '障碍机关',
+    sectionSaved: '已保存关卡',
+    toolBox: '直轨',
+    toolRamp: '斜坡',
+    toolMoving: '移动台',
+    toolCollapsing: '碎裂板',
+    toolBoost: '加速带',
+    toolJump: '弹跳垫',
+    toolCoin: '金币',
+    toolMagnet: '磁铁',
+    toolShield: '护盾',
+    toolCheckpoint: '检查点',
+    toolBumper: '弹射柱',
+    toolSpinner: '旋转杆',
+    toolLaser: '激光门',
+    noSavedLevels: '暂无本地保存关卡，点击顶部「保存本地」即可存档。',
+    loadSavedBtn: '载入',
+    deleteSavedBtn: '删除',
+    canvasAria: '2D 俯视关卡蓝图画布',
+    canvasHint: '点击选中元素，直接拖拽调整 X / Z 坐标（1m 网格吸附）',
+    legendSpawn: 'S 出生点',
+    legendGoal: 'G 终点星门',
+    legendGuardrail: '青色边线=能量护轨',
+    zoomOutTitle: '缩小蓝图',
+    zoomInTitle: '放大蓝图',
+    resetViewBtn: '重置视角',
+    inspectorTitle: '属性检视器',
+    noSelectionHint: '点击画布中任意平台、道具或机关即可微调坐标、尺寸与护轨。',
+    itemTypes: {
+      spawn: '出生点 (Spawn)',
+      goal: '终点星门 (Goal)',
+      box: '直轨平台',
+      ramp: '斜坡平台',
+      moving: '移动平台',
+      collapsing: '碎裂踏板',
+      boost: '加速带',
+      jump: '弹跳垫',
+      coin: '星际金币',
+      magnet: '金币磁铁',
+      shield: '能量护盾',
+      checkpoint: '检查点',
+      bumper: '弹射柱',
+      spinner: '旋转扫杆',
+      laser: '周期激光门',
+    },
+    fieldId: '实体 ID',
+    fieldPosX: '位置 X',
+    fieldPosY: '位置 Y',
+    fieldPosZ: '位置 Z',
+    fieldWidth: '宽度 W',
+    fieldHeight: '高度 H',
+    fieldDepth: '长度 D',
+    fieldRadius: '半径 R',
+    fieldGuardrails: '能量护轨',
+    guardrailModes: {
+      none: '无',
+      both: '双侧',
+      left: '左侧',
+      right: '右侧',
+    },
+    fieldArmLength: '扫臂长度',
+    fieldAngularSpeed: '角速度',
+    fieldLaserWidth: '闸门宽度',
+    fieldBoostSpeed: '加速目标速度',
+    fieldLaunchY: '弹跳初速 Y',
+    fieldParSeconds: '目标用时 (s)',
+    fieldFallY: '跌落高度 fallY',
+    fieldGravityY: '重力 Y',
+    deleteItemBtn: '删除选中元素',
+    levelSettingsTitle: '关卡全局参数',
+    validationErrorsTitle: 'Zod 实时校验问题',
+    shareTitle: '关卡分享码 & JSON 导入导出',
+    shareCodeLabel: '当前关卡分享码 (SR1:)',
+    copyCodeBtn: '复制分享码',
+    copiedCodeBtn: '已复制 ✓',
+    importLabel: '粘贴 SR1: 分享码或完整关卡 JSON',
+    importPlaceholder: '粘贴 SR1:... 分享码或 JSON 文本后点击导入…',
+    importBtn: '验证并导入',
+    importSuccess: '导入成功，已通过 Zod 严格校验！',
+    importFailedPrefix: '导入失败：',
+  },
   levels: {
     'orbit-01': {
       name: '星际起点',
@@ -818,6 +1094,10 @@ const EN_US: UiTranslationDictionary = {
     comboFrozen: 'Frozen',
     gamepadBadge: '🎮 GAMEPAD',
     gamepadTitle: 'Gamepad connected: Left Stick / D-Pad to steer, A to jump',
+    endlessDistance: (distanceM, bestM) => `${distanceM}m · PB ${bestM}m`,
+    endlessDistanceTitle: 'Live Endless Highway distance & personal best',
+    returnToWorkshopBtn: '🛠 Back to Workshop',
+    returnToWorkshopTitle: 'Return to Level Workshop Studio to continue editing',
   },
   dock: {
     ariaLabel: 'Game controls',
@@ -879,6 +1159,10 @@ const EN_US: UiTranslationDictionary = {
     showcaseBtn: 'Showcase',
     tryChapter2Btn: '⚡ Try Neon Hyperway',
     tryChapter2Title: 'Jump into Chapter 2 "Neon Hyperway" in Free-Play without changing unlocks',
+    endlessBtn: '∞ Endless',
+    endlessTitle: 'Launch Daily Seeded Challenge or custom themed Endless Highway runs',
+    workshopBtn: '🛠 Workshop',
+    workshopTitle: 'Build custom levels in the visual blueprint studio, share codes, and 1-click playtest in 3D',
   },
   loading: {
     eyebrow: 'INITIALIZING BABYLON + HAVOK',
@@ -962,6 +1246,8 @@ const EN_US: UiTranslationDictionary = {
     playBtn: 'Start Stage',
     freePlayOrbit06Btn: '⚡ Try Neon Hyperway',
     freePlayOrbit06Title: 'Play Chapter 2 "Neon Hyperway" directly in Free-Play without changing campaign unlocks',
+    endlessBtn: '∞ Endless',
+    workshopBtn: '🛠 Workshop',
   },
   growth: {
     ariaLabel: 'Orbital Progression Archive and Ball Skins',
@@ -1117,6 +1403,141 @@ const EN_US: UiTranslationDictionary = {
     dashKeyHint: 'Shift',
     magnetBadge: (secondsText) => `Magnet ${secondsText}s`,
     shieldBadge: 'Shield Ready',
+  },
+  endless: {
+    ariaLabel: 'Endless Cosmic Highway Hub',
+    eyebrow: 'ENDLESS COSMIC HIGHWAY · PROCEDURAL SEED',
+    title: 'Endless Cosmic Highway',
+    subtitle:
+      'Procedural guarded highways, boost strips, and jump vaults stitched seamlessly. Compete on the daily seed or customize your own run.',
+    dailyBadge: 'DAILY SEED',
+    dailyTitle: 'Daily Seeded Run',
+    dailyDesc:
+      'Deterministic course seeded by today’s UTC date. Beat your daily best distance and high score.',
+    dailySeedLabel: 'Today’s Seed',
+    dailyBestDistance: 'Daily Best',
+    dailyBestScore: 'Daily Score',
+    startDailyBtn: '▶ Launch Daily Run',
+    freeBadge: 'FREE RUN',
+    freeTitle: 'Free Endless Run',
+    freeDesc:
+      'Pick a cosmic track theme and optional seed phrase to launch an endless guarded speedway.',
+    themeLabel: 'Course Theme',
+    themes: {
+      orbit: 'Orbit',
+      hyperway: 'Neon Hyperway',
+      crystal: 'Crystal Glaciers',
+      zerog: 'Zero-G Ringway',
+    },
+    seedLabel: 'Custom Seed (Optional)',
+    seedPlaceholder: 'Leave empty for random, or enter any seed…',
+    randomSeedBtn: '🎲 Random',
+    allTimeBestDistance: 'All-Time Best',
+    allTimeBestScore: 'Best Score',
+    totalRunsLabel: 'Total Runs',
+    startFreeBtn: '▶ Launch Free Run',
+    footerNote: 'Distance & score records save locally · Recorded automatically on clear or exit',
+  },
+  workshop: {
+    ariaLabel: 'StarRoam Interactive Level Workshop Studio',
+    eyebrow: 'LEVEL WORKSHOP · BLUEPRINT STUDIO',
+    title: 'Level Workshop',
+    levelNameAria: 'Custom level name',
+    levelNamePlaceholder: 'Enter custom level name…',
+    templateAria: 'Switch starter template',
+    templateStarterSpeedway: 'Starter Speedway',
+    templatePinballPlaza: 'Pinball Plaza',
+    undoBtn: 'Undo',
+    redoBtn: 'Redo',
+    saveBtn: 'Save Locally',
+    savedToast: 'Saved to local workshop library',
+    shareBtn: 'Share / JSON',
+    playtestBtn: '▶ Playtest',
+    statusValid: 'Valid',
+    statusErrors: (count) => `${count} Errors`,
+    paletteTitle: 'Palette',
+    sectionPlatforms: 'Platforms',
+    sectionPadsPickups: 'Pads & Pickups',
+    sectionHazards: 'Hazards',
+    sectionSaved: 'Saved Levels',
+    toolBox: 'Track',
+    toolRamp: 'Ramp',
+    toolMoving: 'Moving',
+    toolCollapsing: 'Collapsing',
+    toolBoost: 'Boost Pad',
+    toolJump: 'Jump Pad',
+    toolCoin: 'Coin',
+    toolMagnet: 'Magnet',
+    toolShield: 'Shield',
+    toolCheckpoint: 'Checkpoint',
+    toolBumper: 'Bumper',
+    toolSpinner: 'Spinner',
+    toolLaser: 'Laser Gate',
+    noSavedLevels: 'No saved custom levels yet. Click "Save Locally" above to store your blueprint.',
+    loadSavedBtn: 'Load',
+    deleteSavedBtn: 'Delete',
+    canvasAria: '2D Top-Down Blueprint Canvas',
+    canvasHint: 'Click any item to inspect; drag directly on canvas to reposition X / Z (1m snap)',
+    legendSpawn: 'S Spawn',
+    legendGoal: 'G Goal Portal',
+    legendGuardrail: 'Cyan edge = Guardrails',
+    zoomOutTitle: 'Zoom out blueprint',
+    zoomInTitle: 'Zoom in blueprint',
+    resetViewBtn: 'Fit',
+    inspectorTitle: 'Inspector',
+    noSelectionHint: 'Select any platform, pad, pickup, or hazard on the canvas to edit coordinates, size, and guardrails.',
+    itemTypes: {
+      spawn: 'Spawn Point',
+      goal: 'Goal Portal',
+      box: 'Box Platform',
+      ramp: 'Ramp Platform',
+      moving: 'Moving Platform',
+      collapsing: 'Collapsing Tile',
+      boost: 'Boost Pad',
+      jump: 'Jump Pad',
+      coin: 'Star Coin',
+      magnet: 'Coin Magnet',
+      shield: 'Energy Shield',
+      checkpoint: 'Checkpoint',
+      bumper: 'Pinball Bumper',
+      spinner: 'Spinner Bar',
+      laser: 'Laser Gate',
+    },
+    fieldId: 'Entity ID',
+    fieldPosX: 'Pos X',
+    fieldPosY: 'Pos Y',
+    fieldPosZ: 'Pos Z',
+    fieldWidth: 'Width W',
+    fieldHeight: 'Height H',
+    fieldDepth: 'Depth D',
+    fieldRadius: 'Radius R',
+    fieldGuardrails: 'Guardrails',
+    guardrailModes: {
+      none: 'None',
+      both: 'Both',
+      left: 'Left',
+      right: 'Right',
+    },
+    fieldArmLength: 'Arm Length',
+    fieldAngularSpeed: 'Angular Speed',
+    fieldLaserWidth: 'Gate Width',
+    fieldBoostSpeed: 'Boost Speed',
+    fieldLaunchY: 'Launch Vel Y',
+    fieldParSeconds: 'Par Time (s)',
+    fieldFallY: 'Fall Y',
+    fieldGravityY: 'Gravity Y',
+    deleteItemBtn: 'Delete Selected',
+    levelSettingsTitle: 'Level Settings',
+    validationErrorsTitle: 'Live Zod Validation Issues',
+    shareTitle: 'Share Code & JSON Import / Export',
+    shareCodeLabel: 'Share Code (SR1:)',
+    copyCodeBtn: 'Copy Code',
+    copiedCodeBtn: 'Copied ✓',
+    importLabel: 'Paste SR1: Share Code or Level JSON',
+    importPlaceholder: 'Paste SR1:... share code or JSON payload, then click Import…',
+    importBtn: 'Validate & Import',
+    importSuccess: 'Imported cleanly and validated by Zod!',
+    importFailedPrefix: 'Import failed: ',
   },
   levels: {
     'orbit-01': {

@@ -15,6 +15,8 @@ import {
   type CameraPresetId,
   type CheckpointProgressTick,
   type CheckpointSplitSnapshot,
+  type CustomLevelEntry,
+  type EndlessBestRecord,
   type GameSessionSnapshot,
   type GrowthStatsSnapshot,
   type LevelGhostRecord,
@@ -33,11 +35,18 @@ import {
 } from '@/game/contracts';
 import {
   createProgressionService,
+  deleteCustomLevelEntry as removeCustomLevelFromSave,
+  recordEndlessRun as mergeEndlessRunIntoSave,
   recordLevelGhost as mergeLevelGhostIntoSave,
   resolveCameraPreset,
+  resolveCustomLevels,
+  resolveEndlessRecord,
   resolveGuardrailAssist,
   resolveTouchSettings,
+  saveCustomLevelEntry as upsertCustomLevelInSave,
   updateTouchSettings as mergeTouchSettingsIntoSave,
+  type CustomLevelSaveInput,
+  type EndlessRunRecordInput,
   type ProgressionService,
 } from '@/game/core';
 import { createInitialLevelRecords } from './levelProgression';
@@ -148,6 +157,8 @@ interface AppState {
   achievements: Record<string, AchievementUnlockRecord>;
   stats: GrowthStatsSnapshot;
   ghosts: Record<string, LevelGhostRecord>;
+  endlessRecord: EndlessBestRecord;
+  customLevels: CustomLevelEntry[];
   achievementQueue: AchievementDefinition[];
   activeAchievementToast: AchievementDefinition | null;
   saveNotice: string | null;
@@ -168,6 +179,9 @@ interface AppState {
   ) => void;
   setLatestSplit: (split: CheckpointSplitSnapshot | null) => void;
   recordLevelGhost: (levelId: string, ghost: LevelGhostRecord | null) => void;
+  recordEndlessRun: (input: EndlessRunRecordInput) => void;
+  saveCustomLevel: (entry: CustomLevelSaveInput) => void;
+  deleteCustomLevel: (id: string) => void;
   recordGrowthDelta: (delta: GrowthDeltaInput) => void;
   dismissAchievementToast: () => void;
   dismissSaveNotice: () => void;
@@ -228,6 +242,8 @@ function buildSaveDataFromState(state: AppState): SaveDataV2 {
     achievements: state.achievements,
     stats: state.stats,
     ghosts: state.ghosts,
+    endlessRecord: state.endlessRecord,
+    customLevels: state.customLevels,
   };
 }
 
@@ -271,6 +287,8 @@ function hydrateInitialSaveState(service: ProgressionService) {
     achievements: { ...data.achievements },
     stats: { ...data.stats },
     ghosts: { ...(data.ghosts ?? {}) },
+    endlessRecord: resolveEndlessRecord(data),
+    customLevels: resolveCustomLevels(data),
     reducedMotion,
     audioSettings: { ...data.settings.audio },
     screenShakeEnabled: data.settings.screenShakeEnabled,
@@ -454,6 +472,39 @@ export const useAppStore = create<AppState>((set) => ({
         ...writePatch,
       };
     }),
+  recordEndlessRun: (input) =>
+    set((state) => {
+      const currentSave = buildSaveDataFromState(state);
+      const nextSave = mergeEndlessRunIntoSave(currentSave, input);
+      const nextEndlessRecord = resolveEndlessRecord(nextSave);
+      const writePatch = persistSaveAndCaptureNotice(nextSave);
+      return {
+        endlessRecord: nextEndlessRecord,
+        ...writePatch,
+      };
+    }),
+  saveCustomLevel: (entry) =>
+    set((state) => {
+      const currentSave = buildSaveDataFromState(state);
+      const nextSave = upsertCustomLevelInSave(currentSave, entry);
+      const nextCustomLevels = resolveCustomLevels(nextSave);
+      const writePatch = persistSaveAndCaptureNotice(nextSave);
+      return {
+        customLevels: nextCustomLevels,
+        ...writePatch,
+      };
+    }),
+  deleteCustomLevel: (id) =>
+    set((state) => {
+      const currentSave = buildSaveDataFromState(state);
+      const nextSave = removeCustomLevelFromSave(currentSave, id);
+      const nextCustomLevels = resolveCustomLevels(nextSave);
+      const writePatch = persistSaveAndCaptureNotice(nextSave);
+      return {
+        customLevels: nextCustomLevels,
+        ...writePatch,
+      };
+    }),
   recordGrowthDelta: (delta) =>
     set((state) => {
       const currentSave = buildSaveDataFromState(state);
@@ -508,6 +559,8 @@ export const useAppStore = create<AppState>((set) => ({
         achievements: { ...fresh.achievements },
         stats: { ...fresh.stats },
         ghosts: { ...(fresh.ghosts ?? {}) },
+        endlessRecord: resolveEndlessRecord(fresh),
+        customLevels: resolveCustomLevels(fresh),
         reducedMotion: fresh.settings.reducedMotion,
         audioSettings: { ...fresh.settings.audio },
         screenShakeEnabled: fresh.settings.screenShakeEnabled,

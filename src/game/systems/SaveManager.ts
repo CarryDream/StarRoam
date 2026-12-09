@@ -4,8 +4,11 @@ import {
   BALL_SKIN_PRESETS,
   CAMERA_PRESET_IDS,
   DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_ENDLESS_RECORD,
   DEFAULT_FEEDBACK_SETTINGS,
   DEFAULT_TOUCH_SENSITIVITY,
+  LevelConfigSchema,
+  MAX_CUSTOM_LEVELS,
   MAX_GHOST_SAMPLES,
   MAX_TOUCH_SENSITIVITY,
   MIN_TOUCH_SENSITIVITY,
@@ -14,6 +17,8 @@ import {
   STARTER_UNLOCKED_SKIN_IDS,
   type AchievementId,
   type AchievementUnlockRecord,
+  type CustomLevelEntry,
+  type EndlessBestRecord,
   type GrowthStatsSnapshot,
   type LevelCatalogItem,
   type LevelGhostRecord,
@@ -129,6 +134,22 @@ const GrowthStatsV2Schema = z.object({
   zeroDeathClears: NonNegIntSchema,
 });
 
+const EndlessBestRecordSchema = z.object({
+  bestDistanceM: z.number().finite().min(0),
+  bestScore: z.number().finite().min(0),
+  dailyDateKey: z.string().trim().min(1).max(32).nullable(),
+  dailyBestDistanceM: z.number().finite().min(0),
+  dailyBestScore: z.number().finite().min(0),
+  runsPlayed: NonNegIntSchema,
+});
+
+const CustomLevelEntrySchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(64),
+  updatedAt: z.number().finite().min(0),
+  config: LevelConfigSchema,
+});
+
 export const SaveDataV2Schema = z.object({
   schemaVersion: z.literal(SAVE_SCHEMA_VERSION),
   updatedAt: z.number().finite().min(0),
@@ -139,6 +160,8 @@ export const SaveDataV2Schema = z.object({
   achievements: z.record(z.string(), AchievementUnlockRecordSchema),
   stats: GrowthStatsV2Schema,
   ghosts: z.record(z.string(), LevelGhostRecordSchema).optional(),
+  endlessRecord: EndlessBestRecordSchema.optional(),
+  customLevels: z.array(CustomLevelEntrySchema).optional(),
 });
 
 const AudioSettingsV1Schema = z.object({
@@ -233,6 +256,92 @@ export function clampTouchSensitivity(value: number): number {
   }
   const clamped = Math.max(MIN_TOUCH_SENSITIVITY, Math.min(MAX_TOUCH_SENSITIVITY, value));
   return Math.round(clamped * 100) / 100;
+}
+
+function normalizeNonNegativeDistance(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return 0;
+  }
+  return Math.round(value * 10) / 10;
+}
+
+function normalizeNonNegativeScore(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return 0;
+  }
+  return Math.round(value);
+}
+
+export function normalizeEndlessRecord(
+  record?: Partial<EndlessBestRecord> | null,
+): EndlessBestRecord {
+  if (!record) {
+    return { ...DEFAULT_ENDLESS_RECORD };
+  }
+  const trimmedKey =
+    typeof record.dailyDateKey === 'string' && record.dailyDateKey.trim().length > 0
+      ? record.dailyDateKey.trim().slice(0, 32)
+      : null;
+  const dailyBestDistanceM = trimmedKey
+    ? normalizeNonNegativeDistance(record.dailyBestDistanceM)
+    : 0;
+  const dailyBestScore = trimmedKey ? normalizeNonNegativeScore(record.dailyBestScore) : 0;
+
+  return {
+    bestDistanceM: Math.max(
+      normalizeNonNegativeDistance(record.bestDistanceM),
+      dailyBestDistanceM,
+    ),
+    bestScore: Math.max(normalizeNonNegativeScore(record.bestScore), dailyBestScore),
+    dailyDateKey: trimmedKey,
+    dailyBestDistanceM,
+    dailyBestScore,
+    runsPlayed:
+      typeof record.runsPlayed === 'number' && Number.isFinite(record.runsPlayed)
+        ? Math.max(0, Math.floor(record.runsPlayed))
+        : 0,
+  };
+}
+
+export function normalizeCustomLevelEntries(
+  entries?: readonly CustomLevelEntry[] | null,
+): CustomLevelEntry[] {
+  if (!entries || entries.length === 0) {
+    return [];
+  }
+
+  const deduped = new Map<string, CustomLevelEntry>();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+    const id = typeof entry.id === 'string' ? entry.id.trim().slice(0, 64) : '';
+    if (!id) {
+      continue;
+    }
+    const parsedConfig = LevelConfigSchema.safeParse(entry.config);
+    if (!parsedConfig.success) {
+      continue;
+    }
+    const rawName = typeof entry.name === 'string' ? entry.name.trim() : '';
+    const name = (rawName || parsedConfig.data.name || id).slice(0, 64);
+    const updatedAt = normalizeTimestamp(entry.updatedAt);
+    const normalized: CustomLevelEntry = {
+      id,
+      name,
+      updatedAt,
+      config: parsedConfig.data,
+    };
+
+    const existing = deduped.get(id);
+    if (!existing || normalized.updatedAt >= existing.updatedAt) {
+      deduped.set(id, normalized);
+    }
+  }
+
+  return Array.from(deduped.values())
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, MAX_CUSTOM_LEVELS);
 }
 
 export function normalizeGhostRecord(record: LevelGhostRecord): LevelGhostRecord {
@@ -446,6 +555,11 @@ export function normalizeSaveData(
     }
   }
 
+  const normalizedEndlessRecord =
+    data.endlessRecord !== undefined ? normalizeEndlessRecord(data.endlessRecord) : undefined;
+  const normalizedCustomLevels =
+    data.customLevels !== undefined ? normalizeCustomLevelEntries(data.customLevels) : undefined;
+
   return {
     schemaVersion: SAVE_SCHEMA_VERSION,
     updatedAt: normalizeTimestamp(data.updatedAt),
@@ -456,6 +570,8 @@ export function normalizeSaveData(
     achievements: normalizedAchievements,
     stats: normalizedStats,
     ghosts: normalizedGhosts,
+    ...(normalizedEndlessRecord !== undefined ? { endlessRecord: normalizedEndlessRecord } : {}),
+    ...(normalizedCustomLevels !== undefined ? { customLevels: normalizedCustomLevels } : {}),
   };
 }
 

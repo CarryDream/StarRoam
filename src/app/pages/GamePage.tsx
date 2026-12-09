@@ -6,21 +6,30 @@ import {
   CAMERA_PRESET_IDS,
   STYLE_VERSION,
   type AudioSettings,
+  type EndlessThemeChoice,
+  type LevelConfig,
   type LevelSettlement,
   type QualityPreset,
   type SessionDiagnostics,
   type StarRoamSession,
   type WorldLifecycleCounters,
 } from '@/game/contracts';
-import { createGameSession, getWorldLifecycleCounters } from '@/game/core';
+import {
+  createGameSession,
+  generateEndlessLevel,
+  getDailyEndlessDateKey,
+  getWorldLifecycleCounters,
+} from '@/game/core';
 import { AchievementToast } from '@/app/components/AchievementToast';
 import { AudioSettingsPanel } from '@/app/components/AudioSettingsPanel';
 import { CanvasHost } from '@/app/components/CanvasHost';
 import { CompatibilityFallback } from '@/app/components/CompatibilityFallback';
+import { EndlessModal } from '@/app/components/EndlessModal';
 import { FailureOverlay } from '@/app/components/FailureOverlay';
 import { GameHud } from '@/app/components/GameHud';
 import { GrowthModal } from '@/app/components/GrowthModal';
 import { LevelSelectModal } from '@/app/components/LevelSelectModal';
+import { LevelWorkshopModal } from '@/app/components/LevelWorkshopModal';
 import { PauseOverlay } from '@/app/components/PauseOverlay';
 import { RobotGuideToast } from '@/app/components/RobotGuideToast';
 import { SaveNoticeBanner } from '@/app/components/SaveNoticeBanner';
@@ -90,10 +99,25 @@ export function GamePage({
   const [controlsHintDismissed, setControlsHintDismissed] = useState(false);
   const [levelSelectOpen, setLevelSelectOpen] = useState(false);
   const [growthOpen, setGrowthOpen] = useState(false);
+  const [endlessOpen, setEndlessOpen] = useState(false);
+  const [workshopOpen, setWorkshopOpen] = useState(false);
+  const [workshopDraft, setWorkshopDraft] = useState<LevelConfig | null>(null);
+  const [activeEndlessMode, setActiveEndlessMode] = useState<'daily' | 'free' | null>(null);
+  const [endlessDistanceM, setEndlessDistanceM] = useState<number | null>(null);
+  const [playtestingWorkshop, setPlaytestingWorkshop] = useState(false);
   const [revealedSettlement, setRevealedSettlement] = useState<LevelSettlement | null>(null);
   const pausedByModalRef = useRef(false);
   const titleOpenRef = useRef(titleOpen);
   const sessionRef = useRef<StarRoamSession | null>(null);
+  const activeEndlessRef = useRef<{
+    levelId: string;
+    mode: 'daily' | 'free';
+    dailyDateKey?: string;
+    peakDistanceM: number;
+    lastScore: number;
+    recorded: boolean;
+  } | null>(null);
+  const endlessDistanceRef = useRef<number | null>(null);
 
   useEffect(() => {
     titleOpenRef.current = titleOpen;
@@ -120,6 +144,8 @@ export function GamePage({
   const unlockedSkinIds = useAppStore((state) => state.unlockedSkinIds);
   const achievements = useAppStore((state) => state.achievements);
   const stats = useAppStore((state) => state.stats);
+  const endlessRecord = useAppStore((state) => state.endlessRecord);
+  const customLevels = useAppStore((state) => state.customLevels);
   const activeAchievementToast = useAppStore((state) => state.activeAchievementToast);
   const saveNotice = useAppStore((state) => state.saveNotice);
   const saveNoticeTone = useAppStore((state) => state.saveNoticeTone);
@@ -148,6 +174,9 @@ export function GamePage({
   const applySessionSnapshot = useAppStore((state) => state.applySessionSnapshot);
   const setLatestSplit = useAppStore((state) => state.setLatestSplit);
   const recordLevelGhost = useAppStore((state) => state.recordLevelGhost);
+  const recordEndlessRun = useAppStore((state) => state.recordEndlessRun);
+  const saveCustomLevel = useAppStore((state) => state.saveCustomLevel);
+  const deleteCustomLevel = useAppStore((state) => state.deleteCustomLevel);
   const recordGrowthDelta = useAppStore((state) => state.recordGrowthDelta);
   const dismissAchievementToast = useAppStore((state) => state.dismissAchievementToast);
   const dismissSaveNotice = useAppStore((state) => state.dismissSaveNotice);
@@ -254,12 +283,51 @@ export function GamePage({
     };
   }, [activeAchievementToast, dismissAchievementToast]);
 
+  const commitActiveEndlessRun = useCallback(
+    (scoreOverride?: number) => {
+      const run = activeEndlessRef.current;
+      if (!run || run.recorded) {
+        return;
+      }
+      const finalScore = scoreOverride ?? run.lastScore;
+      if (run.peakDistanceM <= 0 && finalScore <= 0) {
+        return;
+      }
+      run.recorded = true;
+      recordEndlessRun({
+        distanceM: run.peakDistanceM,
+        score: finalScore,
+        dailyDateKey: run.dailyDateKey,
+      });
+    },
+    [recordEndlessRun],
+  );
+
+  const clearActiveEndlessRun = useCallback(() => {
+    commitActiveEndlessRun();
+    activeEndlessRef.current = null;
+    endlessDistanceRef.current = null;
+    setActiveEndlessMode(null);
+    setEndlessDistanceM(null);
+  }, [commitActiveEndlessRun]);
+
   const handleRestart = useCallback(
     (event?: React.MouseEvent<HTMLButtonElement>) => {
       event?.currentTarget.blur();
       const session = sessionRef.current;
       if (!session) {
         return;
+      }
+      if (activeEndlessRef.current) {
+        commitActiveEndlessRun();
+        activeEndlessRef.current = {
+          ...activeEndlessRef.current,
+          peakDistanceM: 0,
+          lastScore: 0,
+          recorded: false,
+        };
+        endlessDistanceRef.current = 0;
+        setEndlessDistanceM(0);
       }
       session.playUiClick?.();
       resetTelemetryMetrics();
@@ -275,7 +343,7 @@ export function GamePage({
         session.setCameraPreset?.(latest.cameraPreset);
       });
     },
-    [defaultLevelId, resetTelemetryMetrics, setLatestSplit],
+    [commitActiveEndlessRun, defaultLevelId, resetTelemetryMetrics, setLatestSplit],
   );
 
   const handleCycleCameraPreset = useCallback(
@@ -290,17 +358,21 @@ export function GamePage({
     [setCameraPreset],
   );
 
-  // 暂停快捷键 Esc / P（若选关或成长弹窗打开则优先关闭弹窗）、速通重开快捷键 R 与视角切换快捷键 C
+  // 暂停快捷键 Esc / P（若模态弹窗打开则优先关闭弹窗）、速通重开快捷键 R 与视角切换快捷键 C
   useEffect(() => {
+    const anyModalOpen =
+      levelSelectOpen || growthOpen || settingsOpen || endlessOpen || workshopOpen;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || isEditableTarget(event.target)) {
         return;
       }
-      if (event.code === 'Escape' && (levelSelectOpen || growthOpen || settingsOpen)) {
+      if (event.code === 'Escape' && anyModalOpen) {
         event.preventDefault();
         setLevelSelectOpen(false);
         setGrowthOpen(false);
         setSettingsOpen(false);
+        setEndlessOpen(false);
+        setWorkshopOpen(false);
         const session = sessionRef.current;
         if (
           !titleOpenRef.current &&
@@ -321,9 +393,7 @@ export function GamePage({
         !event.ctrlKey &&
         !event.metaKey &&
         !event.altKey &&
-        !levelSelectOpen &&
-        !growthOpen &&
-        !settingsOpen
+        !anyModalOpen
       ) {
         const session = sessionRef.current;
         if (!session) {
@@ -345,9 +415,7 @@ export function GamePage({
         !event.ctrlKey &&
         !event.metaKey &&
         !event.altKey &&
-        !levelSelectOpen &&
-        !growthOpen &&
-        !settingsOpen
+        !anyModalOpen
       ) {
         const session = sessionRef.current;
         if (!session) {
@@ -384,7 +452,16 @@ export function GamePage({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [growthOpen, handleCycleCameraPreset, handleRestart, levelSelectOpen, settingsOpen, titleOpen]);
+  }, [
+    endlessOpen,
+    growthOpen,
+    handleCycleCameraPreset,
+    handleRestart,
+    levelSelectOpen,
+    settingsOpen,
+    titleOpen,
+    workshopOpen,
+  ]);
 
   const controlsHintContextActive =
     canvasMounted &&
@@ -392,7 +469,9 @@ export function GamePage({
     phase === 'playing' &&
     !levelSelectOpen &&
     !growthOpen &&
-    !settingsOpen;
+    !settingsOpen &&
+    !endlessOpen &&
+    !workshopOpen;
   const showControlsHint = controlsHintContextActive && !controlsHintDismissed;
 
   // 首次进入游玩后约 4 秒或玩家开始移动/跳跃时自动淡出快捷键提示条
@@ -453,6 +532,23 @@ export function GamePage({
         const completedGhost =
           snapshot.phase === 'completed' ? (session.getLastCompletedGhost?.() ?? null) : null;
         applySessionSnapshot(snapshot, completedGhost);
+
+        const activeEndless = activeEndlessRef.current;
+        if (activeEndless && snapshot.levelId === activeEndless.levelId) {
+          activeEndless.lastScore = snapshot.scoreHud.score;
+          const ballZ = session.getDiagnostics().ball.position[2];
+          const meters = Number.isFinite(ballZ) ? Math.max(0, Math.floor(ballZ)) : 0;
+          if (meters > activeEndless.peakDistanceM) {
+            activeEndless.peakDistanceM = meters;
+          }
+          if (meters !== endlessDistanceRef.current) {
+            endlessDistanceRef.current = meters;
+            setEndlessDistanceM(meters);
+          }
+          if (snapshot.phase === 'completed' || snapshot.phase === 'failed') {
+            commitActiveEndlessRun(snapshot.scoreHud.score);
+          }
+        }
       });
       const unsubscribeLanding = session.events.on('player:land', ({ impact }) => {
         recordLanding(impact);
@@ -507,6 +603,7 @@ export function GamePage({
 
       return () => {
         cancelled = true;
+        commitActiveEndlessRun();
         unsubscribeCompleted();
         unsubscribeSplit();
         unsubscribeTeleport();
@@ -525,6 +622,7 @@ export function GamePage({
     [
       applySessionSnapshot,
       autoStart,
+      commitActiveEndlessRun,
       defaultLevelId,
       recordGrowthDelta,
       recordJump,
@@ -572,6 +670,8 @@ export function GamePage({
     setSettingsOpen(false);
     setLevelSelectOpen(false);
     setGrowthOpen(false);
+    setEndlessOpen(false);
+    setWorkshopOpen(false);
     const session = sessionRef.current;
     if (!session) {
       return;
@@ -590,9 +690,12 @@ export function GamePage({
   const handleReturnToTitle = () => {
     const session = sessionRef.current;
     session?.playUiClick?.();
+    commitActiveEndlessRun();
     setSettingsOpen(false);
     setLevelSelectOpen(false);
     setGrowthOpen(false);
+    setEndlessOpen(false);
+    setWorkshopOpen(false);
     pausedByModalRef.current = false;
     setTitleOpen(true);
     titleOpenRef.current = true;
@@ -642,6 +745,9 @@ export function GamePage({
   const handleToggleEngineMount = (event?: React.MouseEvent<HTMLButtonElement>) => {
     event?.currentTarget.blur();
     const nextMounted = !canvasMounted;
+    if (!nextMounted) {
+      commitActiveEndlessRun();
+    }
     setCanvasMounted(nextMounted);
     if (!nextMounted) {
       setTitleOpen(false);
@@ -690,12 +796,15 @@ export function GamePage({
   const handleOpenLevelSelect = () => {
     const session = sessionRef.current;
     session?.playUiClick?.();
+    const wasOtherModalOpen = growthOpen || endlessOpen || workshopOpen;
     setSettingsOpen(false);
     setGrowthOpen(false);
+    setEndlessOpen(false);
+    setWorkshopOpen(false);
     if (!titleOpen && session && session.getPhase() === 'playing') {
       session.pause();
       pausedByModalRef.current = true;
-    } else if (!growthOpen) {
+    } else if (!wasOtherModalOpen) {
       pausedByModalRef.current = false;
     }
     setLevelSelectOpen(true);
@@ -714,12 +823,15 @@ export function GamePage({
   const handleOpenGrowth = () => {
     const session = sessionRef.current;
     session?.playUiClick?.();
+    const wasOtherModalOpen = levelSelectOpen || endlessOpen || workshopOpen;
     setSettingsOpen(false);
     setLevelSelectOpen(false);
+    setEndlessOpen(false);
+    setWorkshopOpen(false);
     if (!titleOpen && session && session.getPhase() === 'playing') {
       session.pause();
       pausedByModalRef.current = true;
-    } else if (!levelSelectOpen) {
+    } else if (!wasOtherModalOpen) {
       pausedByModalRef.current = false;
     }
     setGrowthOpen(true);
@@ -735,14 +847,72 @@ export function GamePage({
     pausedByModalRef.current = false;
   };
 
+  const handleOpenEndless = () => {
+    const session = sessionRef.current;
+    session?.playUiClick?.();
+    const wasOtherModalOpen = levelSelectOpen || growthOpen || workshopOpen;
+    setSettingsOpen(false);
+    setLevelSelectOpen(false);
+    setGrowthOpen(false);
+    setWorkshopOpen(false);
+    if (!titleOpen && session && session.getPhase() === 'playing') {
+      session.pause();
+      pausedByModalRef.current = true;
+    } else if (!wasOtherModalOpen) {
+      pausedByModalRef.current = false;
+    }
+    setEndlessOpen(true);
+  };
+
+  const handleCloseEndless = () => {
+    const session = sessionRef.current;
+    session?.playUiClick?.();
+    setEndlessOpen(false);
+    if (!titleOpen && pausedByModalRef.current && session && session.getPhase() === 'paused') {
+      session.resume();
+    }
+    pausedByModalRef.current = false;
+  };
+
+  const handleOpenWorkshop = () => {
+    const session = sessionRef.current;
+    session?.playUiClick?.();
+    const wasOtherModalOpen = levelSelectOpen || growthOpen || endlessOpen;
+    setSettingsOpen(false);
+    setLevelSelectOpen(false);
+    setGrowthOpen(false);
+    setEndlessOpen(false);
+    if (!titleOpen && session && session.getPhase() === 'playing') {
+      session.pause();
+      pausedByModalRef.current = true;
+    } else if (!wasOtherModalOpen) {
+      pausedByModalRef.current = false;
+    }
+    setWorkshopOpen(true);
+  };
+
+  const handleCloseWorkshop = () => {
+    const session = sessionRef.current;
+    session?.playUiClick?.();
+    setWorkshopOpen(false);
+    if (!titleOpen && pausedByModalRef.current && session && session.getPhase() === 'paused') {
+      session.resume();
+    }
+    pausedByModalRef.current = false;
+  };
+
   const handleResetSave = () => {
     const session = sessionRef.current;
     session?.playUiClick?.();
+    clearActiveEndlessRun();
+    setPlaytestingWorkshop(false);
     resetSaveData();
     pausedByModalRef.current = false;
     setGrowthOpen(false);
     setLevelSelectOpen(false);
     setSettingsOpen(false);
+    setEndlessOpen(false);
+    setWorkshopOpen(false);
     resetTelemetryMetrics();
     setLatestSplit(null);
     if (session) {
@@ -766,10 +936,19 @@ export function GamePage({
   };
 
   const launchTargetLevel = useCallback(
-    (targetLevelId: string) => {
+    (
+      targetLevelId: string,
+      options?: { preserveEndless?: boolean; preserveWorkshopPlaytest?: boolean },
+    ) => {
       const session = sessionRef.current;
       if (!session) {
         return;
+      }
+      if (!options?.preserveEndless) {
+        clearActiveEndlessRun();
+      }
+      if (!options?.preserveWorkshopPlaytest) {
+        setPlaytestingWorkshop(false);
       }
       session.unlockAudio?.();
       session.playUiClick?.();
@@ -780,6 +959,8 @@ export function GamePage({
       setLevelSelectOpen(false);
       setGrowthOpen(false);
       setSettingsOpen(false);
+      setEndlessOpen(false);
+      setWorkshopOpen(false);
       resetTelemetryMetrics();
       setLatestSplit(null);
       void session.load(targetLevelId).then(() => {
@@ -792,8 +973,80 @@ export function GamePage({
         }
       });
     },
-    [autoStart, resetTelemetryMetrics, setLatestSplit],
+    [autoStart, clearActiveEndlessRun, resetTelemetryMetrics, setLatestSplit],
   );
+
+  const handleStartDailyEndless = () => {
+    const session = sessionRef.current;
+    if (!session) {
+      return;
+    }
+    commitActiveEndlessRun();
+    const dailyDateKey = getDailyEndlessDateKey();
+    const course = generateEndlessLevel({ seed: dailyDateKey, mode: 'daily' });
+    session.registerLevel(course.level);
+    activeEndlessRef.current = {
+      levelId: course.level.id,
+      mode: 'daily',
+      dailyDateKey,
+      peakDistanceM: 0,
+      lastScore: 0,
+      recorded: false,
+    };
+    endlessDistanceRef.current = 0;
+    setActiveEndlessMode('daily');
+    setEndlessDistanceM(0);
+    setPlaytestingWorkshop(false);
+    launchTargetLevel(course.level.id, { preserveEndless: true });
+  };
+
+  const handleStartFreeEndless = ({
+    theme,
+    seed,
+  }: {
+    theme: EndlessThemeChoice;
+    seed: string;
+  }) => {
+    const session = sessionRef.current;
+    if (!session) {
+      return;
+    }
+    commitActiveEndlessRun();
+    const course = generateEndlessLevel({ seed, mode: 'free', theme });
+    session.registerLevel(course.level);
+    activeEndlessRef.current = {
+      levelId: course.level.id,
+      mode: 'free',
+      peakDistanceM: 0,
+      lastScore: 0,
+      recorded: false,
+    };
+    endlessDistanceRef.current = 0;
+    setActiveEndlessMode('free');
+    setEndlessDistanceM(0);
+    setPlaytestingWorkshop(false);
+    launchTargetLevel(course.level.id, { preserveEndless: true });
+  };
+
+  const handleSaveWorkshopLevel = (config: LevelConfig) => {
+    saveCustomLevel({
+      id: config.id,
+      name: config.name,
+      config,
+    });
+  };
+
+  const handlePlaytestWorkshop = (config: LevelConfig) => {
+    const session = sessionRef.current;
+    if (!session) {
+      return;
+    }
+    clearActiveEndlessRun();
+    setWorkshopDraft(config);
+    session.registerLevel(config);
+    setPlaytestingWorkshop(true);
+    launchTargetLevel(config.id, { preserveWorkshopPlaytest: true });
+  };
 
   const handleSelectLevel = (targetLevelId: string) => {
     const store = useAppStore.getState();
@@ -855,7 +1108,18 @@ export function GamePage({
     phase === 'playing' &&
     !levelSelectOpen &&
     !growthOpen &&
-    !settingsOpen;
+    !settingsOpen &&
+    !endlessOpen &&
+    !workshopOpen;
+  const todayDailyKey = getDailyEndlessDateKey();
+  const isTodayDailyRecord = endlessRecord.dailyDateKey === todayDailyKey;
+  const todayDailyBestDistanceM = isTodayDailyRecord ? endlessRecord.dailyBestDistanceM : 0;
+  const todayDailyBestScore = isTodayDailyRecord ? endlessRecord.dailyBestScore : 0;
+  const activeEndlessBestM =
+    activeEndlessMode === 'daily' && isTodayDailyRecord
+      ? endlessRecord.dailyBestDistanceM
+      : endlessRecord.bestDistanceM;
+  const isBuiltinLevel = BUILTIN_LEVEL_CATALOG.some((item) => item.id === activeLevelId);
 
   const shouldGateCapabilities =
     enforceCapabilitiesCheck ?? sessionFactory === createGameSession;
@@ -912,6 +1176,9 @@ export function GamePage({
             totalAchievementCount={ACHIEVEMENT_DEFINITIONS.length}
             onOpenLevelSelect={handleOpenLevelSelect}
             onOpenGrowth={handleOpenGrowth}
+            endlessDistanceM={activeEndlessMode !== null ? endlessDistanceM : null}
+            endlessBestDistanceM={activeEndlessBestM}
+            onReturnToWorkshop={playtestingWorkshop ? handleOpenWorkshop : undefined}
             onCycleQuality={handleCycleQuality}
             onCycleBallSkin={handleCycleBallSkin}
             onToggleMute={handleToggleMute}
@@ -971,6 +1238,8 @@ export function GamePage({
           }}
           onOpenShowcase={onOpenShowcase}
           onFreePlayChapter2={() => handleFreePlayLevel('orbit-06')}
+          onOpenEndless={handleOpenEndless}
+          onOpenWorkshop={handleOpenWorkshop}
         />
 
         <AudioSettingsPanel
@@ -1013,7 +1282,13 @@ export function GamePage({
           </section>
         )}
 
-        {canvasMounted && phase === 'paused' && !titleOpen && !levelSelectOpen && !growthOpen && (
+        {canvasMounted &&
+          phase === 'paused' &&
+          !titleOpen &&
+          !levelSelectOpen &&
+          !growthOpen &&
+          !endlessOpen &&
+          !workshopOpen && (
           <PauseOverlay
             elapsedMs={elapsedMs}
             levelProgress={levelProgress}
@@ -1094,13 +1369,15 @@ export function GamePage({
           scoreHud.settlement &&
           settlementVisible &&
           !levelSelectOpen &&
-          !growthOpen && (
+          !growthOpen &&
+          !endlessOpen &&
+          !workshopOpen && (
             <SettlementOverlay
               settlement={scoreHud.settlement}
               reducedMotion={reducedMotion}
               locale={locale}
               nextLevel={nextLevelMeta ? { id: nextLevelMeta.id, name: nextLevelMeta.name } : null}
-              isFinalCampaignLevel={nextLevelMeta === null}
+              isFinalCampaignLevel={nextLevelMeta === null && isBuiltinLevel}
               onNextLevel={handleNextLevel}
               onOpenLevelSelect={handleOpenLevelSelect}
               onRestart={() => handleRestart()}
@@ -1116,7 +1393,37 @@ export function GamePage({
           locale={locale}
           onSelectLevel={handleSelectLevel}
           onFreePlayLevel={handleFreePlayLevel}
+          onOpenEndless={handleOpenEndless}
+          onOpenWorkshop={handleOpenWorkshop}
           onClose={handleCloseLevelSelect}
+        />
+
+        <EndlessModal
+          open={endlessOpen}
+          locale={locale}
+          reducedMotion={reducedMotion}
+          dailySeed={todayDailyKey}
+          bestDistanceM={endlessRecord.bestDistanceM}
+          bestScore={endlessRecord.bestScore}
+          dailyBestDistanceM={todayDailyBestDistanceM}
+          dailyBestScore={todayDailyBestScore}
+          totalRuns={endlessRecord.runsPlayed}
+          onStartDaily={handleStartDailyEndless}
+          onStartFree={handleStartFreeEndless}
+          onClose={handleCloseEndless}
+        />
+
+        <LevelWorkshopModal
+          open={workshopOpen}
+          locale={locale}
+          reducedMotion={reducedMotion}
+          initialDraft={workshopDraft}
+          savedLevels={customLevels}
+          onDraftChange={setWorkshopDraft}
+          onSaveLevel={handleSaveWorkshopLevel}
+          onDeleteSavedLevel={deleteCustomLevel}
+          onPlaytest={handlePlaytestWorkshop}
+          onClose={handleCloseWorkshop}
         />
 
         <GrowthModal

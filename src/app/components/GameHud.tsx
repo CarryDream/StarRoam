@@ -35,6 +35,9 @@ export interface GameHudProps {
   unlockedAchievementCount?: number;
   totalAchievementCount?: number;
   onOpenGrowth?: () => void;
+  endlessDistanceM?: number | null;
+  endlessBestDistanceM?: number;
+  onReturnToWorkshop?: () => void;
   onCycleQuality: () => void;
   onCycleBallSkin: () => void;
   onToggleMute: () => void;
@@ -66,6 +69,9 @@ export function GameHud({
   unlockedAchievementCount,
   totalAchievementCount,
   onOpenGrowth,
+  endlessDistanceM = null,
+  endlessBestDistanceM = 0,
+  onReturnToWorkshop,
   onCycleQuality,
   onCycleBallSkin,
   onToggleMute,
@@ -161,7 +167,24 @@ export function GameHud({
         </div>
 
         <div className="sr-hud-metrics" aria-label={t.hud.metricsAria}>
-          {levelProgress && (
+          {endlessDistanceM !== null && (
+            <span
+              className="sr-meta-chip sr-endless-distance-pill sr-tabular"
+              data-testid="endless-distance-badge"
+              title={t.hud.endlessDistanceTitle}
+            >
+              <span className="sr-endless-distance-icon" aria-hidden="true">
+                ∞
+              </span>
+              <span>
+                {t.hud.endlessDistance(
+                  endlessDistanceM,
+                  Math.max(endlessDistanceM, endlessBestDistanceM),
+                )}
+              </span>
+            </span>
+          )}
+          {levelProgress && endlessDistanceM === null && (
             <div
               className="sr-course-progress"
               data-testid="course-progress-bar"
@@ -294,6 +317,23 @@ export function GameHud({
           </button>
         </div>
       </header>
+
+      {canvasMounted && onReturnToWorkshop && (
+        <div className="sr-workshop-return-wrap">
+          <button
+            type="button"
+            className="sr-workshop-return-pill"
+            data-testid="return-to-workshop-btn"
+            title={t.hud.returnToWorkshopTitle}
+            onClick={(event) => {
+              event.currentTarget.blur();
+              onReturnToWorkshop();
+            }}
+          >
+            {t.hud.returnToWorkshopBtn}
+          </button>
+        </div>
+      )}
 
       {showComboBadge && (
         <motion.aside
