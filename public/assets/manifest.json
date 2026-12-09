@@ -32,7 +32,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:19a6d6520590b7d7238b920dbb52581ab4143667727d6445ede5fb84a4d374b8",
+      "checksum": "sha256:99c2edcce397ce596f7b3236ee1d0ea41e4e23b309ba3e13e1a2209f46d97581",
       "triangleBudget": 2000,
       "triangles": 1940,
       "blendSource": "public/assets/blend/ball-core.blend",
@@ -66,7 +66,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:ec62e4ce201badbce5270abc920d7d098046583f9608773c2972989b4f426184",
+      "checksum": "sha256:d833d761ffe88d32a6e32e3e351ccf461bc0ab31a068d93d2ae2aa96420f15ed",
       "triangleBudget": 1000,
       "triangles": 760,
       "blendSource": "public/assets/blend/track-straight-4m.blend",
@@ -100,7 +100,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:b780b98c2b00f41919e805b127852a078924acdf61880539f6f79cd08da27e66",
+      "checksum": "sha256:7ea10d5ef224d050cb5173a33520178500bf32eb1c30d76114f70b18c2291004",
       "triangleBudget": 1000,
       "triangles": 276,
       "blendSource": "public/assets/blend/platform-ramp-4m.blend",
@@ -134,7 +134,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:b69bcce2eaf4c1f325ab04125f6a7e571a4af6bca315c116643e98c1ee00f04a",
+      "checksum": "sha256:67bbe828ca739b40701b2fafca140077e9b73bbbccaa2d731c6ff02be2d3f37b",
       "triangleBudget": 1000,
       "triangles": 376,
       "blendSource": "public/assets/blend/platform-moving-4m.blend",
@@ -168,7 +168,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:9f3dd87082ee45ac767c88b02d5f3ca9b935f728c703b86ce1638f66eedd97ba",
+      "checksum": "sha256:34451582b92163688d905ec02c16e9297431b33283f8bebfd0a0bcc66d5ad0f3",
       "triangleBudget": 500,
       "triangles": 492,
       "blendSource": "public/assets/blend/coin-star.blend",
@@ -270,7 +270,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:42f230237a176ad29a35ff9e16b9f458c5ffb0832de8b9a5e698ec18b5334afc",
+      "checksum": "sha256:9722cfbc612ab980562bfac2a97d2b016480ba917c635d05eabad1ba55f368c7",
       "triangleBudget": 1000,
       "triangles": 934,
       "blendSource": "public/assets/blend/checkpoint-beacon.blend",
@@ -304,7 +304,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:b355cfc3a47129f51dae2e7b88fc2064fc7a2e683c39c5247c25270498e063b6",
+      "checksum": "sha256:6594d0c2fb0ab39753363684b4d45221ef8db9d9294a503d34f816fa289ca343",
       "triangleBudget": 2000,
       "triangles": 1656,
       "blendSource": "public/assets/blend/portal-goal.blend",
@@ -338,7 +338,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:a6c5712fcd3dca8cdbc1f1411146ce75da932be92ae7c4c4a20fc5c510bdd975",
+      "checksum": "sha256:84b1748c65c4d9e71ddec613ca26948e5e0a0a685fc2d870930b12b86b3125a8",
       "triangleBudget": 1500,
       "triangles": 446,
       "blendSource": "public/assets/blend/decor-crystal-cluster.blend",
@@ -372,7 +372,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:755f4d6f507c4e9f5f1d3e409d6a73644a9e29002c18ce327e1b489a4fe622db",
+      "checksum": "sha256:a1535984dbdaf3574dae5411815acdba71d14ca7a6de6b066e3a3b61d8107415",
       "triangleBudget": 2500,
       "triangles": 602,
       "blendSource": "public/assets/blend/decor-floating-island.blend",
@@ -406,7 +406,7 @@
         "seed": 42
       },
       "status": "approved",
-      "checksum": "sha256:442bfb4e10b4d3164b0a6aeae98dcfb118638695c4f4c3976196349a2515ea8f",
+      "checksum": "sha256:9deccaea756f6b27cde233e6e3ff327d99d3e1040fda06abd43258ee030631d5",
       "triangleBudget": 2800,
       "triangles": 2144,
       "blendSource": "public/assets/blend/decor-star-arch.blend",

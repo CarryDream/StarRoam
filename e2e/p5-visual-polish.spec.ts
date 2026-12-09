@@ -29,6 +29,14 @@ interface ShowcaseReadyPayload {
   preset: 'ball' | 'skins' | 'board';
   loadedAssets: number;
   meshCount: number;
+  itemCount?: number;
+  getSelectedItemId?: () => string | null;
+  getCameraState?: () => {
+    alpha: number;
+    beta: number;
+    radius: number;
+    target: [number, number, number];
+  } | null;
 }
 
 const SCREENSHOT_DIR =
@@ -177,6 +185,62 @@ test.describe('P5 Visual Polish, GLB Asset Integrity & Fixed-Camera Asset Showca
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'p5-showcase-board.png') });
 
+    // 验证交互式资产预览：鼠标拖动旋转、放大/缩小按钮与滚轮缩放、点击单个资产查看详情与重置视角
+    const readShowcaseCam = () =>
+      page.evaluate(() => {
+        const hook = (
+          globalThis as unknown as {
+            __STARROAM_SHOWCASE_READY__?: {
+              getCameraState?: () => { alpha: number; beta: number; radius: number } | null;
+              getSelectedItemId?: () => string | null;
+            };
+          }
+        ).__STARROAM_SHOWCASE_READY__;
+        return {
+          cam: hook?.getCameraState?.() ?? null,
+          selectedId: hook?.getSelectedItemId?.() ?? null,
+        };
+      });
+
+    const camBeforeDrag = (await readShowcaseCam()).cam!;
+    expect(camBeforeDrag).toBeTruthy();
+
+    // 1. 左键拖动旋转相机（确认 alpha 发生明显变化且不误触发单资产选中）
+    await page.mouse.move(640, 360);
+    await page.mouse.down({ button: 'left' });
+    await page.mouse.move(760, 320, { steps: 8 });
+    await page.mouse.up({ button: 'left' });
+    await page.waitForTimeout(220);
+    const afterDrag = await readShowcaseCam();
+    expect(Math.abs(afterDrag.cam!.alpha - camBeforeDrag.alpha)).toBeGreaterThan(0.08);
+    expect(afterDrag.selectedId).toBeNull();
+
+    // 2. 点击放大 / 缩小按钮与鼠标滚轮缩放，确认相机半径平滑缩放
+    const radiusBeforeZoom = afterDrag.cam!.radius;
+    await page.getByTestId('showcase-zoom-in-btn').click();
+    await expect
+      .poll(async () => (await readShowcaseCam()).cam!.radius, { timeout: 3_000 })
+      .toBeLessThan(radiusBeforeZoom * 0.9);
+    const radiusAfterZoomIn = (await readShowcaseCam()).cam!.radius;
+
+    await page.getByTestId('showcase-zoom-out-btn').click();
+    await expect
+      .poll(async () => (await readShowcaseCam()).cam!.radius, { timeout: 3_000 })
+      .toBeGreaterThan(radiusAfterZoomIn * 1.1);
+
+    // 3. 点击资产清单中单项（星门传送门），验证聚焦动画与单资产详细信息面板
+    await page.getByTestId('showcase-catalog-toggle-btn').click();
+    await expect(page.getByTestId('showcase-catalog-panel')).toBeVisible();
+    await page.getByTestId('showcase-item-board_portal').click();
+    await expect(page.getByTestId('showcase-inspector-card')).toBeVisible();
+    await expect(page.getByTestId('showcase-inspector-asset-id')).toHaveText('portal-goal');
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'p5-showcase-inspect-portal.png') });
+
+    // 4. 点击返回总览恢复视角并隐藏详情卡
+    await page.getByTestId('showcase-overview-btn').click();
+    await expect(page.getByTestId('showcase-inspector-card')).toBeHidden();
+
     // 切换至主角球特写视图
     await page.getByTestId('showcase-tab-ball').click();
     await expect
@@ -184,6 +248,13 @@ test.describe('P5 Visual Polish, GLB Asset Integrity & Fixed-Camera Asset Showca
       .toBe('ball');
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'p5-showcase-ball.png') });
+
+    // 验证直接点击 3D 画布中央主角球触发真实射线拾取并弹出详情面板
+    await page.mouse.click(640, 390);
+    await expect(page.getByTestId('showcase-inspector-card')).toBeVisible({ timeout: 3_000 });
+    await expect(page.getByTestId('showcase-inspector-asset-id')).toHaveText('ball-core');
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'p5-showcase-inspect-ball.png') });
 
     // 切换至 6 款正式皮肤对照视图
     await page.getByTestId('showcase-tab-skins').click();

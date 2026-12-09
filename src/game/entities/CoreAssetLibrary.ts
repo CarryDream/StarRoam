@@ -1,5 +1,6 @@
-// 仅注册 glTF 2.0 核心加载器及 12 个 GLB 实际用到的 2 个材质扩展，避免引入 glTF 1.0 与 40+ 未使用扩展
+// 仅注册 glTF 2.0 核心加载器及 12 个 GLB 实际用到的 3 个扩展（clearcoat / emissive_strength / EXT_texture_webp），避免引入 glTF 1.0 与 40+ 未使用扩展
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
+import '@babylonjs/loaders/glTF/2.0/Extensions/EXT_texture_webp';
 import '@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_clearcoat';
 import '@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_emissive_strength';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';

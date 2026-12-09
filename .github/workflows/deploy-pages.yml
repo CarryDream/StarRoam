@@ -1,0 +1,72 @@
+name: Deploy StarRoam to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build & Deploy GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate 3D assets & level references
+        run: |
+          if [ -f scripts/validate-assets.mjs ]; then
+            npm run validate:assets
+          else
+            echo "Skipping validate:assets (scripts/ not tracked)"
+          fi
+
+      - name: Verify static subpath deployment & PWA probes
+        run: |
+          if [ -f scripts/verify-static-deploy.mjs ]; then
+            npm run verify:deploy
+          else
+            echo "Skipping verify:deploy (scripts/ not tracked)"
+          fi
+
+      - name: Build for GitHub Pages subpath
+        env:
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+        run: npm run build
+
+      - name: Strip Blender authoring sources from static upload
+        run: rm -rf dist/assets/blend
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
