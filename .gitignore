@@ -29,3 +29,7 @@ pnpm-debug.log*
 Thumbs.db
 *.tsbuildinfo
 *.blend1
+
+# Local docs & tooling scripts
+/docs/
+/scripts/
